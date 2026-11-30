@@ -49,15 +49,33 @@ class SpicyError(RuntimeError):
     pass
 
 
+_KEY_ENV_NAMES = (
+    "SPICY_API_KEY",
+    "SPICY",
+    "spicy",
+    "SPICY_KEY",
+    "SPICYAPI_KEY",
+    "SPICYAPI_API_KEY",
+)
+
+
+def _find_key() -> str:
+    for name in _KEY_ENV_NAMES:
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    return ""
+
+
 def _key() -> str:
-    tok = (os.environ.get("SPICY_API_KEY") or "").strip()
+    tok = _find_key()
     if not tok:
-        raise SpicyError("SPICY_API_KEY is not set (env only; format sk-spicy-...).")
+        raise SpicyError("SpicyAPI key env var is not set (expected SPICY or SPICY_API_KEY).")
     return tok
 
 
 def enabled() -> bool:
-    return bool((os.environ.get("SPICY_API_KEY") or "").strip())
+    return bool(_find_key())
 
 
 def _headers(extra: Optional[dict] = None) -> dict:
