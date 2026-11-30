@@ -143,6 +143,7 @@ STUDIO_IMAGE_FAMILIES = (
 )
 
 STUDIO_VIDEO_FAMILIES = (
+    "minimax/h3-spicy",
     "minimax/h3",
 )
 
@@ -630,6 +631,10 @@ def resolve_model_route(
                         raise SpicyError(f"{fam['label']} is text-to-video only — clear reference photos.")
                 else:
                     chosen = routes.get("text")
+                    if not chosen and raw.endswith("-spicy"):
+                        non_spicy = catalog_record(f"{raw[:-6]}/text-to-video")
+                        if non_spicy:
+                            chosen = non_spicy["model"]
                     if not chosen:
                         raise SpicyError(f"{fam['label']} requires at least 1 reference photo in References.")
             rec = catalog_record(chosen)

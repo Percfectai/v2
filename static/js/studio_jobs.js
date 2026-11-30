@@ -344,8 +344,8 @@
 
 /**
  * SpicyAPI Studio Controls, Dynamic Options, Credit Pricing & Moderation Redirect UI
- * - Photos (/studios/photos): dedicated "18+ Generate for Mature Audiences" button (no model dropdown)
- * - Videos (/studios/videos): Grok Imagine (Default) + MiniMax H3 with quality, duration & credit math
+ * - Photos (/studios/photos): dedicated "18+ Generate for Mature Audiences" button
+ * - Videos (/studios/videos): dedicated "18+ Generate / Extend for Mature Audiences" buttons + quality/seconds pricing
  */
 (function (global) {
   if (typeof document === 'undefined') return;
@@ -356,104 +356,111 @@
     maturePhotoCredits: 3,
     nextPhotoModel: '',
     nextPhotoRes: '',
-    videoModels: [],
-    vidModel: 'grok',
-    vidRes: '',
-    vidAspect: 'auto',
+    matureVideoModel: {
+      id: 'minimax/h3-spicy',
+      resolutions: ['480p', '540p', '768p', '1080p'],
+      default_resolution: '480p',
+      pricing: {
+        unit: 'second',
+        default_credits: 4,
+        by_resolution: { '480p': 4, '540p': 5, '768p': 7, '1080p': 13 },
+      },
+    },
+    vidMatureRes: '480p',
     vidDur: 6,
-    extendModel: 'grok',
-    extendRes: '',
+    nextVideoModel: '',
+    nextVideoRes: '',
+    extendMatureRes: '480p',
     extendDur: 6,
+    nextExtendModel: '',
+    nextExtendRes: '',
     moderatedUntil: { img: 0, batch: 0, vid: 0, extend: 0 },
   };
-
-  function findVideoModel(id) {
-    if (!id || id === 'grok') return null;
-    return state.videoModels.find((m) => m.id === id) || null;
-  }
 
   function injectStyles() {
     if (document.getElementById('spicy-studio-css')) return;
     const st = document.createElement('style');
     st.id = 'spicy-studio-css';
     st.textContent = [
-      '.studio-mature-btn{width:100%;margin-top:.48rem;padding:.68rem .9rem;border-radius:12px;border:1px solid rgba(244,114,182,.45);background:linear-gradient(135deg,rgba(190,24,93,.22),rgba(124,92,252,.22));color:#fdf2f8;font-size:.9rem;font-weight:700;display:flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;transition:transform .12s ease,border-color .15s ease,background .15s ease;}',
-      '.studio-mature-btn:hover:not(:disabled){border-color:rgba(244,114,182,.8);background:linear-gradient(135deg,rgba(190,24,93,.34),rgba(124,92,252,.32));transform:translateY(-1px);}',
-      '.studio-mature-btn:disabled{opacity:.6;cursor:not-allowed;}',
-      '.studio-mature-badge{display:inline-flex;align-items:center;justify-content:center;padding:.12rem .42rem;border-radius:6px;background:rgba(244,63,94,.28);border:1px solid rgba(251,113,133,.65);color:#fecdd3;font-size:.7rem;font-weight:800;letter-spacing:.04em;line-height:1.1;}',
-      '.studio-model-box{margin-top:.55rem;padding:.55rem .65rem;border:1px solid var(--border-2,#263d52);border-radius:12px;background:rgba(255,255,255,.03);display:flex;flex-direction:column;gap:.42rem;}',
-      '.studio-model-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;}',
-      '.studio-model-label{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--accent-2,#a78bfa);font-family:var(--font-mono,ui-monospace,monospace);}',
-      '.studio-model-select{width:100%;padding:.48rem .6rem;border-radius:9px;border:1px solid var(--border-2,#263d52);background:var(--bg-3,#11131d);color:var(--text,#eef4f9);font-size:.85rem;font-weight:600;font-family:inherit;}',
-      '.studio-model-select:focus{outline:none;border-color:var(--accent,#7c5cfc);}',
-      '.studio-model-opts{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;}',
-      '.studio-opt-label{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted,#9fb0c0);min-width:3.1rem;}',
-      '.studio-model-opts .photos-split-chips{flex:1 1 auto;flex-wrap:wrap;}',
-      '.studio-audio-toggle{display:inline-flex;align-items:center;gap:.4rem;font-size:.76rem;color:var(--text,#eef4f9);cursor:pointer;margin:0;}',
-      '.studio-audio-toggle input{accent-color:var(--accent,#7c5cfc);}',
-      '.studio-model-hint{font-size:.72rem;color:#fbbf24;line-height:1.3;}',
+      '.studio-spicy-btn{margin-top:.55rem;}',
+      '.studio-spicy-note{text-align:center;margin:.28rem 0 0;font-size:.76rem;color:var(--text-muted,#9fb0c0);}',
+      '.studio-spicy-chips{justify-content:center;margin-top:.35rem;}',
       '.studio-mod-banner{margin-top:.55rem;padding:.7rem .85rem;border-radius:12px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);color:#fde68a;font-size:.82rem;line-height:1.4;}',
       '.studio-mod-banner a{color:#fbbf24;font-weight:700;text-decoration:underline;margin-left:.35rem;}',
     ].join('');
     document.head.appendChild(st);
   }
 
-  function renderChips(containerId, items, activeVal, onPick) {
+  function matureVideoRate(res) {
+    const m = state.matureVideoModel || {};
+    const p = m.pricing || {};
+    const r = res || state.vidMatureRes || m.default_resolution || '480p';
+    return (p.by_resolution && p.by_resolution[r]) || p.default_credits || 3;
+  }
+
+  function matureVideoCost(secs, res) {
+    const m = state.matureVideoModel || {};
+    const p = m.pricing || {};
+    const r = res || state.vidMatureRes || m.default_resolution || '480p';
+    const s = parseInt(secs || state.vidDur, 10) || 6;
+    const dmap = p.by_duration && p.by_duration[r];
+    if (dmap && dmap[String(s)] != null) return dmap[String(s)];
+    return s * matureVideoRate(r);
+  }
+
+  function renderQualityChips(containerId, activeVal, onPick) {
     const box = document.getElementById(containerId);
     if (!box) return;
+    const m = state.matureVideoModel || {};
+    const list = (m.resolutions && m.resolutions.length) ? m.resolutions : ['480p', '768p', '2k'];
     box.innerHTML = '';
-    (items || []).forEach((val) => {
+    list.forEach((res) => {
+      const rate = matureVideoRate(res);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'style-chip' + (String(val) === String(activeVal) ? ' active' : '');
-      btn.textContent = String(val);
-      btn.onclick = () => onPick(val, btn);
+      btn.className = 'style-chip' + (res === activeVal ? ' active' : '');
+      btn.textContent = `${res} · ${rate}/s`;
+      btn.onclick = () => onPick(res);
       box.appendChild(btn);
     });
   }
 
-  function populateVideoSelect(selectId, models, extendOnly) {
-    const sel = document.getElementById(selectId);
-    if (!sel) return;
-    const prev = sel.value || 'grok';
-    const list = extendOnly ? models.filter((m) => m.routes && m.routes.extend) : models;
-
-    function opt(m) {
-      const p = m.pricing || {};
-      const u = p.unit === 'second' ? ' cr/s' : ' cr';
-      const label = `${m.label} (${p.default_credits || 3}${u})`;
-      return `<option value="${String(m.id).replace(/"/g, '&quot;')}">${label.replace(/</g, '&lt;')}</option>`;
-    }
-
-    const baseRate = extendOnly ? `${global.VIDEO_EXTEND_RATE || 6} cr/s` : `${global.VIDEO_RATE || 3} cr/s`;
-    let html = `<option value="grok">Grok Imagine (Default · ${baseRate})</option>` + list.map(opt).join('');
-    sel.innerHTML = html;
-    sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : 'grok';
-  }
-
-  function updateMatureButtonLabel(busy) {
+  function updateMaturePhotoLabel(busy) {
     const btn = document.getElementById('img-mature-btn');
-    const txt = document.getElementById('img-mature-btn-text');
-    if (!btn || !txt) return;
-    btn.disabled = !!busy;
-    const c = state.maturePhotoCredits || 3;
-    if (busy) {
-      txt.textContent = 'Generating…';
-    } else {
-      txt.innerHTML = `Generate for Mature Audiences (<span id="img-mature-cost">${c} credit${c === 1 ? '' : 's'}</span>)`;
+    const note = document.getElementById('img-mature-note');
+    if (btn) {
+      btn.disabled = !!busy;
+      btn.textContent = busy ? 'Generating…' : 'Spicy Generate';
+    }
+    if (note) {
+      const c = state.maturePhotoCredits || 3;
+      note.innerHTML = `(18+ for mature audiences · <span id="img-mature-cost">${c} credit${c === 1 ? '' : 's'}</span>)`;
     }
   }
 
-  function updateVideoHint() {
-    const hint = document.getElementById('vid-model-hint');
-    if (!hint) return;
-    const m = findVideoModel(state.vidModel);
-    const refs = typeof global.videoRefCount === 'function' ? global.videoRefCount() : 0;
-    if (m && m.requires_ref && refs === 0) {
-      hint.textContent = '⚠ Requires 1 reference photo (pick from Library or upload in References →).';
-      hint.style.display = 'block';
-    } else {
-      hint.style.display = 'none';
+  function updateMatureVideoLabel(busy) {
+    const btn = document.getElementById('vid-mature-btn');
+    const note = document.getElementById('vid-mature-note');
+    if (btn) {
+      btn.disabled = !!busy;
+      btn.textContent = busy ? 'Generating…' : 'Spicy Generate';
+    }
+    if (note) {
+      const total = matureVideoCost(state.vidDur, state.vidMatureRes);
+      note.innerHTML = `(18+ for mature audiences · <span id="vid-mature-cost">${total}</span> credits)`;
+    }
+  }
+
+  function updateMatureExtendLabel(busy) {
+    const btn = document.getElementById('extend-mature-btn');
+    const note = document.getElementById('extend-mature-note');
+    if (btn) {
+      btn.disabled = !!busy;
+      btn.textContent = busy ? 'Extending…' : 'Spicy Extend';
+    }
+    if (note) {
+      const total = matureVideoCost(state.extendDur, state.extendMatureRes);
+      note.innerHTML = `(18+ for mature audiences · +<span id="extend-mature-cost">${total}</span> credits)`;
     }
   }
 
@@ -483,190 +490,38 @@
     }
   }
 
-  function onVidModelChange() {
-    const sel = document.getElementById('vid-model-select');
-    state.vidModel = sel ? sel.value : 'grok';
-    const m = findVideoModel(state.vidModel);
-    const resWrap = document.getElementById('vid-res-wrap');
-    const arWrap = document.getElementById('vid-aspect-wrap');
-    const audWrap = document.getElementById('vid-audio-wrap');
-
-    if (m && m.resolutions && m.resolutions.length) {
-      if (!m.resolutions.includes(state.vidRes)) state.vidRes = m.default_resolution || m.resolutions[0];
-      if (resWrap) resWrap.style.display = 'flex';
-      renderChips('vid-res-chips', m.resolutions, state.vidRes, (val) => {
-        state.vidRes = val;
-        onVidModelChange();
-      });
-    } else {
-      state.vidRes = '';
-      if (resWrap) resWrap.style.display = 'none';
-    }
-
-    if (m && m.aspect_ratios && m.aspect_ratios.length) {
-      const ars = ['auto'].concat(m.aspect_ratios);
-      if (!ars.includes(state.vidAspect)) state.vidAspect = 'auto';
-      if (arWrap) arWrap.style.display = 'flex';
-      renderChips('vid-aspect-chips', ars, state.vidAspect, (val) => {
-        state.vidAspect = val;
-        onVidModelChange();
-      });
-    } else {
-      state.vidAspect = 'auto';
-      if (arWrap) arWrap.style.display = 'none';
-    }
-
-    if (audWrap) audWrap.style.display = (m && m.supports_audio) ? 'inline-flex' : 'none';
-
-    const dOpts = (m && m.durations && m.durations.options && m.durations.options.length) ? m.durations.options : [6, 10, 15];
-    if (!dOpts.includes(state.vidDur)) state.vidDur = dOpts.includes(6) ? 6 : dOpts[0];
-    const durBox = document.getElementById('vid-duration-chips');
-    if (durBox) {
-      durBox.innerHTML = '';
-      dOpts.forEach((sec) => {
-        const chip = document.createElement('span');
-        chip.className = 'style-chip' + (sec === state.vidDur ? ' active' : '');
-        chip.textContent = `${sec}s`;
-        chip.onclick = () => {
-          state.vidDur = sec;
-          if (typeof global.setDuration === 'function') global.setDuration(chip, sec);
-        };
-        durBox.appendChild(chip);
-      });
-    }
-    updateVideoHint();
-    if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
-  }
-
-  function onExtendModelChange() {
-    const sel = document.getElementById('extend-model-select');
-    state.extendModel = sel ? sel.value : 'grok';
-    const m = findVideoModel(state.extendModel);
-    const resWrap = document.getElementById('extend-res-wrap');
-    if (m && m.resolutions && m.resolutions.length) {
-      if (!m.resolutions.includes(state.extendRes)) state.extendRes = m.default_resolution || m.resolutions[0];
-      if (resWrap) resWrap.style.display = 'flex';
-      renderChips('extend-res-chips', m.resolutions, state.extendRes, (val) => {
-        state.extendRes = val;
-        onExtendModelChange();
-      });
-    } else {
-      state.extendRes = '';
-      if (resWrap) resWrap.style.display = 'none';
-    }
-    const dOpts = (m && m.durations && m.durations.options && m.durations.options.length) ? m.durations.options : [6, 8, 10];
-    if (!dOpts.includes(state.extendDur)) state.extendDur = dOpts.includes(6) ? 6 : dOpts[0];
-    const exBox = document.getElementById('extend-chips');
-    if (exBox) {
-      exBox.innerHTML = '';
-      dOpts.forEach((sec) => {
-        const chip = document.createElement('span');
-        chip.className = 'style-chip' + (sec === state.extendDur ? ' active' : '');
-        chip.textContent = `+${sec}s`;
-        chip.onclick = () => {
-          state.extendDur = sec;
-          if (typeof global.setExtend === 'function') global.setExtend(chip, sec);
-        };
-        exBox.appendChild(chip);
-      });
-    }
-    const ec = document.getElementById('extend-cost');
-    if (ec && typeof global.extendCreditCost === 'function') ec.textContent = String(global.extendCreditCost(state.extendDur));
-  }
-
   function wrapGlobalFunctions() {
     if (typeof global.setLoading === 'function') {
       const origSetLoading = global.setLoading;
       global.setLoading = function (prefix, on) {
         origSetLoading(prefix, on);
-        if (prefix === 'img') updateMatureButtonLabel(!!on);
-      };
-    }
-    if (typeof global.videoGenRate === 'function') {
-      const origRate = global.videoGenRate;
-      global.videoGenRate = function () {
-        const m = findVideoModel(state.vidModel);
-        if (m && m.pricing) {
-          const rkey = state.vidRes || 'default';
-          return (m.pricing.by_resolution && m.pricing.by_resolution[rkey]) || m.pricing.default_credits || 3;
-        }
-        return origRate();
-      };
-    }
-    if (typeof global.videoCreditCost === 'function') {
-      const origVidCost = global.videoCreditCost;
-      global.videoCreditCost = function (secs) {
-        const m = findVideoModel(state.vidModel);
-        const s = parseInt(secs || state.vidDur, 10) || 6;
-        if (m && m.pricing) {
-          const rkey = state.vidRes || 'default';
-          const dmap = m.pricing.by_duration && m.pricing.by_duration[rkey];
-          if (dmap && dmap[String(s)] != null) return dmap[String(s)];
-          if (m.pricing.unit === 'second') return s * global.videoGenRate();
-          return m.pricing.default_credits || 18;
-        }
-        return origVidCost(s);
+        if (prefix === 'img') updateMaturePhotoLabel(!!on);
+        if (prefix === 'vid') updateMatureVideoLabel(!!on);
       };
     }
     if (typeof global.setDuration === 'function') {
       const origSetDur = global.setDuration;
       global.setDuration = function (chip, secs) {
-        const s = parseInt(secs, 10) || 6;
-        state.vidDur = s;
-        if (!findVideoModel(state.vidModel)) return origSetDur(chip, s);
-        const root = (chip && chip.closest && chip.closest('.duration-chips')) || document.getElementById('vid-duration-chips');
-        if (root) root.querySelectorAll('.style-chip').forEach((c) => c.classList.remove('active'));
-        if (chip) chip.classList.add('active');
-        if (typeof global.updateVidCostUI === 'function') global.updateVidCostUI();
+        const s = parseInt(secs, 10);
+        state.vidDur = [6, 10, 15].includes(s) ? s : 6;
+        origSetDur(chip, secs);
+        updateMatureVideoLabel(false);
       };
     }
     if (typeof global.updateVidCostUI === 'function') {
       const origVidUI = global.updateVidCostUI;
       global.updateVidCostUI = function () {
-        const m = findVideoModel(state.vidModel);
-        if (!m) {
-          origVidUI();
-          updateVideoHint();
-          return;
-        }
-        const rate = global.videoGenRate();
-        const cost = global.videoCreditCost(state.vidDur);
-        const vc = document.getElementById('vid-cost');
-        if (vc) vc.textContent = String(cost);
-        const note = document.getElementById('duration-note');
-        if (note) {
-          const rateTxt = (m.pricing && m.pricing.unit === 'request') ? `flat ${cost} cr` : `${rate} credits/sec`;
-          note.textContent = `${state.vidDur}s · ${rateTxt}${state.vidRes ? ' · ' + state.vidRes : ''}`;
-        }
-        updateVideoHint();
-      };
-    }
-    if (typeof global.extendCreditCost === 'function') {
-      const origExCost = global.extendCreditCost;
-      global.extendCreditCost = function (secs) {
-        const m = findVideoModel(state.extendModel);
-        const s = parseInt(secs || state.extendDur, 10) || 6;
-        if (m && m.pricing) {
-          const rkey = state.extendRes || 'default';
-          const dmap = m.pricing.by_duration && m.pricing.by_duration[rkey];
-          if (dmap && dmap[String(s)] != null) return dmap[String(s)];
-          const rate = (m.pricing.by_resolution && m.pricing.by_resolution[rkey]) || m.pricing.default_credits || 6;
-          return m.pricing.unit === 'second' ? s * rate : rate;
-        }
-        return origExCost(s);
+        origVidUI();
+        updateMatureVideoLabel(false);
       };
     }
     if (typeof global.setExtend === 'function') {
       const origSetEx = global.setExtend;
       global.setExtend = function (chip, secs) {
-        const s = parseInt(secs, 10) || 6;
-        state.extendDur = s;
-        if (!findVideoModel(state.extendModel)) return origSetEx(chip, s);
-        const box = document.getElementById('extend-chips');
-        if (box) box.querySelectorAll('.style-chip').forEach((c) => c.classList.remove('active'));
-        if (chip) chip.classList.add('active');
-        const ec = document.getElementById('extend-cost');
-        if (ec) ec.textContent = String(global.extendCreditCost(s));
+        const s = parseInt(secs, 10);
+        state.extendDur = [6, 8, 10].includes(s) ? s : 6;
+        origSetEx(chip, secs);
+        updateMatureExtendLabel(false);
       };
     }
     ['showError', 'showBatchError', 'showVidError', 'showExtendError'].forEach((fnName) => {
@@ -695,13 +550,17 @@
       api.__spicyWrapped = true;
       const origResolve = api.resolveGenerationResponse;
       api.resolveGenerationResponse = async function (res, opts) {
-        const data = await origResolve.call(this, res, opts);
-        if (data && (data.moderated_redirect || (data.moderated_count > 0 && !(data.urls && data.urls.length)))) {
-          const k = (opts && opts.kind) || '';
-          const panel = k === 'batch' ? 'batch' : (k === 'extend' ? 'extend' : (k === 'video' ? 'vid' : 'img'));
-          showModNotice(panel, data);
+        try {
+          const data = await origResolve.call(this, res, opts);
+          if (data && (data.moderated_redirect || (data.moderated_count > 0 && !(data.urls && data.urls.length)))) {
+            const k = (opts && opts.kind) || '';
+            const panel = k === 'batch' ? 'batch' : (k === 'extend' ? 'extend' : (k === 'video' ? 'vid' : 'img'));
+            showModNotice(panel, data);
+          }
+          return data;
+        } finally {
+          if (opts && opts.kind === 'extend') updateMatureExtendLabel(false);
         }
-        return data;
       };
     }
 
@@ -723,17 +582,24 @@
               init.body.set('model', 'grok');
             }
           } else if (url.endsWith('/percfectstudios/generate-video')) {
-            init.body.set('model', state.vidModel || 'grok');
-            if (state.vidModel && state.vidModel !== 'grok') {
+            if (state.nextVideoModel) {
+              init.body.set('model', state.nextVideoModel);
               init.body.set('duration', String(state.vidDur || 6));
-              if (state.vidRes) init.body.set('resolution', state.vidRes);
-              if (state.vidAspect && state.vidAspect !== 'auto') init.body.set('aspect_ratio', state.vidAspect);
+              if (state.nextVideoRes) init.body.set('resolution', state.nextVideoRes);
+              state.nextVideoModel = '';
+              state.nextVideoRes = '';
+            } else {
+              init.body.set('model', 'grok');
             }
           } else if (url.endsWith('/percfectstudios/extend-video')) {
-            init.body.set('model', state.extendModel || 'grok');
-            if (state.extendModel && state.extendModel !== 'grok') {
+            if (state.nextExtendModel) {
+              init.body.set('model', state.nextExtendModel);
               init.body.set('duration', String(state.extendDur || 6));
-              if (state.extendRes) init.body.set('resolution', state.extendRes);
+              if (state.nextExtendRes) init.body.set('resolution', state.nextExtendRes);
+              state.nextExtendModel = '';
+              state.nextExtendRes = '';
+            } else {
+              init.body.set('model', 'grok');
             }
           }
         }
@@ -759,10 +625,37 @@
     }
   }
 
+  function triggerMatureVideoGenerate() {
+    const start = () => {
+      state.nextVideoModel = (state.matureVideoModel && state.matureVideoModel.id) || 'minimax/h3-spicy';
+      state.nextVideoRes = state.vidMatureRes || '480p';
+      if (typeof global._generateVideo === 'function') {
+        global._generateVideo();
+      } else if (typeof global.generateVideo === 'function') {
+        global.generateVideo();
+      }
+    };
+    if (typeof global.requireAuth === 'function') {
+      global.requireAuth(start);
+    } else {
+      start();
+    }
+  }
+
+  function triggerMatureExtend() {
+    state.nextExtendModel = (state.matureVideoModel && state.matureVideoModel.id) || 'minimax/h3-spicy';
+    state.nextExtendRes = state.extendMatureRes || '480p';
+    updateMatureExtendLabel(true);
+    if (typeof global.extendVideo === 'function') {
+      Promise.resolve(global.extendVideo()).catch(() => updateMatureExtendLabel(false));
+    }
+  }
+
   async function mountStudioModels() {
     const imgBtn = document.getElementById('img-btn');
-    const vidDur = document.getElementById('vid-duration-chips');
-    if (!imgBtn && !vidDur) return;
+    const vidBtn = document.getElementById('vid-btn');
+    const extBtn = document.getElementById('extend-btn');
+    if (!imgBtn && !vidBtn && !extBtn) return;
 
     injectStyles();
     wrapGlobalFunctions();
@@ -772,11 +665,14 @@
       const mBtn = document.createElement('button');
       mBtn.type = 'button';
       mBtn.id = 'img-mature-btn';
-      mBtn.className = 'studio-mature-btn';
-      mBtn.innerHTML =
-        '<span class="studio-mature-badge" aria-hidden="true">18+</span>' +
-        '<span id="img-mature-btn-text">Generate for Mature Audiences (<span id="img-mature-cost">3 credits</span>)</span>';
+      mBtn.className = 'generate-btn photos-gen-btn studio-spicy-btn';
+      mBtn.textContent = 'Spicy Generate';
+      const mNote = document.createElement('p');
+      mNote.id = 'img-mature-note';
+      mNote.className = 'credit-note studio-spicy-note';
+      mNote.innerHTML = '(18+ for mature audiences · <span id="img-mature-cost">3 credits</span>)';
       imgBtn.insertAdjacentElement('afterend', mBtn);
+      mBtn.insertAdjacentElement('afterend', mNote);
       mBtn.addEventListener('click', triggerMaturePhotoGenerate);
       try {
         const res = await fetch('/api/spicy/studio-models?modality=image&spicy=0');
@@ -787,47 +683,77 @@
           state.maturePhotoRes = m.default_resolution || '2k';
           const rkey = state.maturePhotoRes || 'default';
           state.maturePhotoCredits = (m.pricing && m.pricing.by_resolution && m.pricing.by_resolution[rkey]) || (m.pricing && m.pricing.default_credits) || 3;
-          updateMatureButtonLabel(false);
+          updateMaturePhotoLabel(false);
         }
       } catch (_e) {}
     }
 
-    if (vidDur && !document.getElementById('vid-model-box')) {
-      const box = document.createElement('div');
-      box.className = 'studio-model-box';
-      box.id = 'vid-model-box';
-      box.innerHTML =
-        '<div class="studio-model-head"><span class="studio-model-label">Model</span></div>' +
-        '<select id="vid-model-select" class="studio-model-select" aria-label="Video model"><option value="grok">Grok Imagine (Default · 3 cr/s)</option></select>' +
-        '<div id="vid-res-wrap" class="studio-model-opts" style="display:none"><span class="studio-opt-label">Quality</span><div class="style-chips photos-split-chips" id="vid-res-chips"></div></div>' +
-        '<div id="vid-aspect-wrap" class="studio-model-opts" style="display:none"><span class="studio-opt-label">Ratio</span><div class="style-chips photos-split-chips" id="vid-aspect-chips"></div></div>' +
-        '<label id="vid-audio-wrap" class="studio-audio-toggle" style="display:none"><input type="checkbox" id="vid-audio-check"> Generate audio</label>' +
-        '<div id="vid-model-hint" class="studio-model-hint" style="display:none"></div>';
-      vidDur.parentNode.insertBefore(box, vidDur);
-      document.getElementById('vid-model-select').addEventListener('change', onVidModelChange);
+    if (vidBtn && !document.getElementById('vid-mature-btn')) {
+      const vBtn = document.createElement('button');
+      vBtn.type = 'button';
+      vBtn.id = 'vid-mature-btn';
+      vBtn.className = 'generate-btn photos-gen-btn generate-btn-video studio-spicy-btn';
+      vBtn.textContent = 'Spicy Generate';
+      const vNote = document.createElement('p');
+      vNote.id = 'vid-mature-note';
+      vNote.className = 'credit-note studio-spicy-note';
+      vNote.innerHTML = '(18+ for mature audiences · <span id="vid-mature-cost">18</span> credits)';
+      const vChips = document.createElement('div');
+      vChips.className = 'style-chips photos-split-chips studio-spicy-chips';
+      vChips.id = 'vid-mature-res-chips';
+      vidBtn.insertAdjacentElement('afterend', vBtn);
+      vBtn.insertAdjacentElement('afterend', vNote);
+      vNote.insertAdjacentElement('afterend', vChips);
+      vBtn.addEventListener('click', triggerMatureVideoGenerate);
 
-      const extAdv = document.querySelector('#vid-extend .photos-col-adv');
-      if (extAdv && !document.getElementById('extend-model-box')) {
-        const ebox = document.createElement('div');
-        ebox.className = 'studio-model-box';
-        ebox.id = 'extend-model-box';
-        ebox.style.marginTop = '0';
-        ebox.innerHTML =
-          '<div class="studio-model-head"><span class="studio-model-label">Extend model</span></div>' +
-          '<select id="extend-model-select" class="studio-model-select" aria-label="Extend model"><option value="grok">Grok Imagine (Default · 6 cr/s)</option></select>' +
-          '<div id="extend-res-wrap" class="studio-model-opts" style="display:none"><span class="studio-opt-label">Quality</span><div class="style-chips photos-split-chips" id="extend-res-chips"></div></div>';
-        extAdv.insertBefore(ebox, extAdv.firstChild);
-        document.getElementById('extend-model-select').addEventListener('change', onExtendModelChange);
+      if (extBtn && !document.getElementById('extend-mature-btn')) {
+        const eBtn = document.createElement('button');
+        eBtn.type = 'button';
+        eBtn.id = 'extend-mature-btn';
+        eBtn.className = 'generate-btn photos-gen-btn generate-btn-video studio-spicy-btn';
+        eBtn.textContent = 'Spicy Extend';
+        const eNote = document.createElement('p');
+        eNote.id = 'extend-mature-note';
+        eNote.className = 'credit-note studio-spicy-note';
+        eNote.innerHTML = '(18+ for mature audiences · +<span id="extend-mature-cost">18</span> credits)';
+        const eChips = document.createElement('div');
+        eChips.className = 'style-chips photos-split-chips studio-spicy-chips';
+        eChips.id = 'extend-mature-res-chips';
+        extBtn.insertAdjacentElement('afterend', eBtn);
+        eBtn.insertAdjacentElement('afterend', eNote);
+        eNote.insertAdjacentElement('afterend', eChips);
+        eBtn.addEventListener('click', triggerMatureExtend);
       }
 
+      const paintVideoQualities = () => {
+        renderQualityChips('vid-mature-res-chips', state.vidMatureRes, (r) => {
+          state.vidMatureRes = r;
+          paintVideoQualities();
+          updateMatureVideoLabel(false);
+        });
+        updateMatureVideoLabel(false);
+        renderQualityChips('extend-mature-res-chips', state.extendMatureRes, (r) => {
+          state.extendMatureRes = r;
+          paintVideoQualities();
+          updateMatureExtendLabel(false);
+        });
+        updateMatureExtendLabel(false);
+      };
+      paintVideoQualities();
+
       try {
-        const res = await fetch('/api/spicy/studio-models?modality=video&spicy=0');
+        const res = await fetch('/api/spicy/studio-models?modality=video&spicy=1');
         const data = await res.json();
-        state.videoModels = (data && data.models) || [];
-        populateVideoSelect('vid-model-select', state.videoModels, false);
-        onVidModelChange();
-        populateVideoSelect('extend-model-select', state.videoModels, true);
-        onExtendModelChange();
+        const models = (data && data.models) || [];
+        const m = models.find((x) => x.id === 'minimax/h3-spicy') || models[0];
+        if (m) {
+          state.matureVideoModel = m;
+          if (m.default_resolution) {
+            state.vidMatureRes = m.default_resolution;
+            state.extendMatureRes = m.default_resolution;
+          }
+          paintVideoQualities();
+        }
       } catch (_e) {}
     }
   }
