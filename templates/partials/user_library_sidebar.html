@@ -237,6 +237,42 @@
     padding: .55rem .85rem; border-top: 1px solid var(--border);
     font-size: .72rem; color: var(--text-muted); text-align: center;
   }
+  .lib-private-bar {
+    padding: .55rem .75rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(251, 191, 36, .06);
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+  }
+  .lib-private-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    width: 100%;
+    padding: .5rem .75rem;
+    border-radius: 10px;
+    border: 1px solid rgba(251, 191, 36, .45);
+    background: linear-gradient(135deg, rgba(251, 191, 36, .16), rgba(168, 85, 247, .16));
+    color: #fde68a !important;
+    font-size: .8rem;
+    font-weight: 700;
+    text-decoration: none !important;
+    transition: border-color .15s, background .15s;
+  }
+  .lib-private-btn:hover {
+    border-color: rgba(251, 191, 36, .85);
+    background: linear-gradient(135deg, rgba(251, 191, 36, .26), rgba(168, 85, 247, .26));
+    color: #fff !important;
+  }
+  .lib-private-note {
+    margin: 0;
+    font-size: .68rem;
+    line-height: 1.35;
+    color: var(--text-muted);
+    text-align: center;
+  }
   .lib-toast {
     position: fixed; bottom: 5.5rem; right: 1rem; z-index: 1100;
     background: var(--bg-3); border: 1px solid rgba(124,92,252,.4);
@@ -367,6 +403,12 @@
     <button type="button" class="lib-tab" data-tab="videos">Videos</button>
     <button type="button" class="lib-tab" data-tab="backgrounds">Backgrounds</button>
     <button type="button" class="lib-tab" data-tab="3d">3D</button>
+  </div>
+  <div class="lib-private-bar">
+    <a class="lib-private-btn" href="/private-generations" target="_blank" rel="noopener noreferrer">
+      🔒 Private Generations ↗
+    </a>
+    <p class="lib-private-note">No X-rated content is hosted on percfectai.com — moderated files go here (same login).</p>
   </div>
   <div class="lib-3d-tools" id="lib-3d-tools" hidden style="display:none;padding:.4rem .65rem;border-bottom:1px solid var(--border);gap:.4rem;align-items:center;">
     <button type="button" class="lib-icon-btn" id="lib-3d-upload" title="Upload or drop GLB from your computer" style="width:auto;padding:0 .65rem;font-size:.72rem;font-weight:700;">↑ Upload GLB</button>

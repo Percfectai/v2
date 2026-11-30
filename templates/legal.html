@@ -18,7 +18,10 @@
   </div>
 
   <div style="margin-top:24px; color:#9fb0c0; font-size:0.95rem;">
-    {% if page == 'privacy' %}
+    {% if page == 'private_vault' %}
+    <h2 style="font-size:1.05rem; color:#fde68a;">Private Generations Vault</h2>
+    <p>Any creation flagged by our automated safety moderator is stored securely in your private off-site vault under your same account login (never on percfectai.com). Sign in directly on the mature website with your PercfectAI login to view and download your private generations.</p>
+    {% elif page == 'privacy' %}
     <h2 style="font-size:1.05rem; color:#eef4f9;">Privacy Policy</h2>
     <p>Account login, credit balances, and user-created assets are stored privately per account. Payment processing is handled securely via Stripe; percfectai.com never stores raw payment card numbers.</p>
     {% elif page == 'terms' %}

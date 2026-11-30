@@ -473,16 +473,14 @@
     box.style.display = 'block';
     box.innerHTML = '';
     const span = document.createElement('span');
-    span.textContent = (data && data.message) || 'Sent to your private vault on the mature site. Sign in with your same login to get your file.';
+    span.textContent = (data && data.message) || 'No X-rated content is hosted on percfectai.com — sent straight to Private Generations on the mature site (same login).';
     box.appendChild(span);
-    if (data && data.mature_site_url) {
-      const a = document.createElement('a');
-      a.href = data.mature_site_url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = 'Open mature site →';
-      box.appendChild(a);
-    }
+    const a = document.createElement('a');
+    a.href = (data && data.mature_site_url) ? data.mature_site_url : '/private-generations';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Open Private Generations →';
+    box.appendChild(a);
     const crEl = document.getElementById(panel === 'vid' || panel === 'extend' ? 'vid-credits' : 'img-credits');
     if (crEl && data && data.charged != null) {
       const bal = parseInt(crEl.textContent, 10);
@@ -755,6 +753,22 @@
           paintVideoQualities();
         }
       } catch (_e) {}
+    }
+
+    const gal = document.getElementById('gallery-section');
+    if (gal && !document.getElementById('studio-private-gen-bar')) {
+      const bar = document.createElement('div');
+      bar.id = 'studio-private-gen-bar';
+      bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;margin:.35rem 0 .85rem;padding:.55rem .8rem;border:1px solid rgba(251,191,36,.32);border-radius:12px;background:rgba(251,191,36,.07);font-size:.8rem;color:#fde68a;';
+      bar.innerHTML =
+        '<span><strong>No X-rated content is hosted on percfectai.com.</strong> Moderated Spicy outputs route straight to your off-site vault (same login).</span>' +
+        '<a href="/private-generations" target="_blank" rel="noopener noreferrer" style="padding:.38rem .75rem;border-radius:8px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.16);color:#fef08a;font-weight:700;text-decoration:none;white-space:nowrap;">🔒 Private Generations ↗</a>';
+      const hintEl = gal.querySelector('.last6-head') || gal.querySelector('.library-hint') || gal.firstElementChild;
+      if (hintEl && hintEl.parentNode === gal) {
+        hintEl.insertAdjacentElement('afterend', bar);
+      } else {
+        gal.insertBefore(bar, gal.firstChild);
+      }
     }
   }
 

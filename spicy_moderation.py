@@ -47,7 +47,11 @@ _SAFETY_NONE = [
 
 
 def mature_site_url() -> str:
-    return (os.getenv("MATURE_SITE_URL") or "").strip()
+    for name in ("MATURE_SITE_URL", "PRIVATE_GENERATIONS_URL", "PRIVATE_SITE_URL", "SPICY_SITE_URL"):
+        val = (os.getenv(name) or "").strip()
+        if val:
+            return val
+    return ""
 
 
 def download_media_bytes(url: str, *, is_video: bool = False) -> Tuple[bytes, str]:

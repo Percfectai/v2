@@ -17,9 +17,10 @@ from __future__ import annotations
 import datetime
 import re
 from concurrent.futures import ThreadPoolExecutor
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, redirect, render_template, request
 
 import spicy_media
+import spicy_moderation as sm
 
 bp = Blueprint("spicy_media", __name__)
 
@@ -47,7 +48,25 @@ def _logged_in_user_id():
 
 @bp.route("/api/spicy/status", methods=["GET"])
 def spicy_status():
-    return jsonify({"enabled": spicy_media.enabled()})
+    return jsonify({
+        "enabled": spicy_media.enabled(),
+        "mature_site_url": sm.mature_site_url(),
+    })
+
+
+@bp.route("/private-generations", methods=["GET"])
+@bp.route("/studios/private-generations", methods=["GET"])
+def private_generations_redirect():
+    """Route customers straight to the separate mature site for private/moderated creations."""
+    target = sm.mature_site_url()
+    if target:
+        return redirect(target, code=302)
+    return render_template(
+        "legal.html",
+        page="private_vault",
+        page_title="Private Generations",
+        user=None,
+    )
 
 
 @bp.route("/api/spicy/models", methods=["GET"])
@@ -418,15 +437,15 @@ def _finalize_spicy_asset(a, user_id: int, src_url: str, *, media_type: str, pro
 def _moderated_redirect_payload(*, media_type: str, model_id: str, cost: int, finalized: dict) -> dict:
     return {
         "moderated_redirect": True,
-        "mature_site_url": finalized.get("mature_site_url") or "",
+        "mature_site_url": finalized.get("mature_site_url") or "/private-generations",
         "vault_item_id": finalized.get("vault_item_id"),
         "type": media_type,
         "charged": cost,
         "model": model_id,
         "message": (
-            "This creation did not pass percfectai.com's content moderation, so it was sent "
-            "straight to your private vault on the mature website. Sign in there with your "
-            "same login to view and download your file."
+            "No X-rated content is hosted on percfectai.com, so this creation was sent "
+            "straight to your Private Generations vault on our mature site. Sign in there with "
+            "your same login to view and download your file."
         ),
     }
 
