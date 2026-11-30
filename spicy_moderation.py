@@ -5,8 +5,8 @@ Every image/video generated via SpicyAPI on percfectai.com is inspected before i
 ever stored publicly or returned to the browser.
 - Pass -> saved normally to percfectai.com (`previews` bucket + `generations`).
 - Fail (or unverifiable — fail closed for Stripe safety) -> stored in the private
-  Supabase `vault-media` bucket and recorded in `public.private_library_items` under
-  the user's `user_id` so they can sign in with the same login on the mature site
+  Supabase `private-library-media` bucket and recorded in `public.private_library_items` under
+  the user's `user_id` so they can sign in with the same login on pornvault.si
   to retrieve their file.
 """
 from __future__ import annotations
@@ -26,7 +26,8 @@ import requests
 
 log = logging.getLogger("spicy_moderation")
 
-MATURE_VAULT_BUCKET = (os.getenv("MATURE_VAULT_BUCKET") or "vault-media").strip() or "vault-media"
+MATURE_VAULT_BUCKET = (os.getenv("MATURE_VAULT_BUCKET") or "private-library-media").strip() or "private-library-media"
+DEFAULT_MATURE_SITE_URL = "https://pornvault.si"
 GEMINI_MOD_MODEL = (os.getenv("GEMINI_MODERATION_MODEL") or "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
 _MOD_PROMPT = (
@@ -51,7 +52,7 @@ def mature_site_url() -> str:
         val = (os.getenv(name) or "").strip()
         if val:
             return val
-    return ""
+    return DEFAULT_MATURE_SITE_URL
 
 
 def download_media_bytes(url: str, *, is_video: bool = False) -> Tuple[bytes, str]:
@@ -190,7 +191,7 @@ def send_to_mature_vault(
     moderation_reason: str,
     frames: Optional[List[bytes]] = None,
 ) -> Optional[str]:
-    """Upload moderated media to private `vault-media` bucket and insert into `public.private_library_items`."""
+    """Upload moderated media to private `private-library-media` bucket and insert into `public.private_library_items`."""
     is_video = (media_type or "").lower() == "video"
     if is_video:
         ext = "mp4"
@@ -229,8 +230,8 @@ def send_to_mature_vault(
         "media_type": "video" if is_video else "image",
         "media_url": None,
         "storage_path": obj_path,
-        "thumbnail_url": thumb_path,
-        "collection": "Moderated",
+        "thumbnail_url": None,
+        "collection": "PerfectAI Imports",
         "tags": ["spicyapi", "moderated", model_id],
         "source_app": "percfectai",
         "metadata": {
