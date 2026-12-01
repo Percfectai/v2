@@ -8,11 +8,11 @@ One balance for everything. Five tiers:
   • Trading card: 20 credits flat
   • Build Your Character: 50 credits flat
 
-Credit packs (Stripe):
-  • $10 = 100 credits
-  • $20 = 200 credits
-  • $30 = 300 credits
-  • $50 = 550 credits
+Credit packs (Stripe live):
+  • $10 = 100 credits  (price_1Ui0SJBERYAsj2fvegCxNCMV)
+  • $20 = 200 credits  (price_1Ui0SKBERYAsj2fvpmTQKFWI)
+  • $30 = 300 credits  (price_1Ui0SKBERYAsj2fvFnqDzszD)
+  • $50 = 550 credits  (price_1Ui0SLBERYAsj2fvkTIRL09P)
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
 New purchases add to the unified credits balance.
@@ -143,36 +143,36 @@ def snap_extend_duration(seconds, default: int = 6) -> int:
     return min(VIDEO_EXTEND_OPTIONS, key=lambda x: abs(x - s))
 
 
-# Stripe unit_amount is in cents
+# Live Stripe price IDs (acct_1TjTOiBERYAsj2fv)
 CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
     "pack_10": {
         "name": "100 Credits",
-        "price": 1000,  # $10
+        "price": 1000,
         "credits": 100,
         "tagline": "$10 · 100 credits",
-        "price_id": None,
+        "price_id": "price_1Ui0SJBERYAsj2fvegCxNCMV",
     },
     "pack_20": {
         "name": "200 Credits",
-        "price": 2000,  # $20
+        "price": 2000,
         "credits": 200,
         "tagline": "$20 · 200 credits",
-        "price_id": None,
+        "price_id": "price_1Ui0SKBERYAsj2fvpmTQKFWI",
     },
     "pack_30": {
         "name": "300 Credits",
-        "price": 3000,  # $30
+        "price": 3000,
         "credits": 300,
         "tagline": "$30 · 300 credits",
         "featured": True,
-        "price_id": None,
+        "price_id": "price_1Ui0SKBERYAsj2fvFnqDzszD",
     },
     "pack_50": {
         "name": "550 Credits",
-        "price": 5000,  # $50
+        "price": 5000,
         "credits": 550,
         "tagline": "$50 · 550 credits (best value)",
-        "price_id": None,
+        "price_id": "price_1Ui0SLBERYAsj2fvkTIRL09P",
     },
 }
 
@@ -213,13 +213,10 @@ _LEGACY_PRICE_ENV = {
 
 
 def attach_stripe_price_ids() -> None:
+    """Optional override from env. Live price IDs are already set above."""
     import os
     raw = (os.getenv("STRIPE_USE_DASHBOARD_PRICE_IDS") or "").strip().lower()
     if raw not in ("1", "true", "yes"):
-        for pkg in CREDIT_PACKAGES.values():
-            pkg["price_id"] = None
-        for plan in SUBSCRIPTION_PLANS.values():
-            plan["price_id"] = None
         return
     for key, env_name in _LEGACY_PRICE_ENV.items():
         if key in CREDIT_PACKAGES:
@@ -235,7 +232,6 @@ def attach_stripe_price_ids() -> None:
 def credit_balance(row: Optional[Dict[str, Any]]) -> int:
     if not row:
         return 0
-    # Unified credits column first, fall back to legacy merge
     if row.get("credits") is not None:
         return int(row.get("credits") or 0)
     return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
