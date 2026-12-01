@@ -17,7 +17,7 @@ def async_payload(job_id: str) -> Dict[str, Any]:
     return {"job_id": job_id, "status": "pending", "async": True}
 
 
-# Ensure /api/3d/world-chat/* is registered without editing app.py.
+# Ensure blueprints are registered without editing app.py.
 # Runs at import (app already exists when studio_enqueue is loaded).
 def _wire_world_chat_api() -> None:
     try:
@@ -67,7 +67,20 @@ def _wire_comics() -> None:
         pass
 
 
+def _wire_password_reset() -> None:
+    try:
+        import app as app_mod
+        import password_reset
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            password_reset.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
 _wire_card_studio()
 _wire_comics()
+_wire_password_reset()
