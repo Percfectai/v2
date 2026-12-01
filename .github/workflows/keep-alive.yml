@@ -2,8 +2,10 @@ name: Keep Alive
 
 on:
   schedule:
-    # Every 14 minutes — Render free tier sleeps at 15
-    - cron: '*/14 * * * *'
+    # Every 14 minutes during active hours only (8am–11pm ET).
+    # Overnight the service sleeps and uses zero free hours.
+    # 16 awake hours × 31 days ≈ 496 hours — safely under the 750-hour free limit.
+    - cron: '*/14 13-3 * * *'   # 13:00–03:59 UTC = 8am–11pm ET
   workflow_dispatch:
 
 jobs:
