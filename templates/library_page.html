@@ -5,17 +5,41 @@
     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
         <div>
             <h1 style="margin:0;">Your Library</h1>
-            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Your same PercfectAI login works on Private Generations.</p>
+            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Your same PercfectAI login works on the private vault.</p>
         </div>
-        <a href="/private-generations" target="_blank" rel="noopener noreferrer" class="btn-accent" style="display:inline-flex; align-items:center; gap:8px;">
-            🔒 Private Generations ↗
+        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" class="btn-accent" style="display:inline-flex; align-items:center; gap:8px;">
+            🔒 Open Private Vault ↗
         </a>
     </div>
     <div id="library-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; margin-top:20px;">
         <!-- Loaded via JS -->
     </div>
+    <div id="library-empty" style="display:none; text-align:center; padding:3rem 1rem; margin-top:1.5rem; border:1px dashed rgba(255,255,255,.15); border-radius:16px;">
+        <p style="margin:0 0 1rem; color:#94a3b8;">No public generations yet.</p>
+        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:8px; padding:.7rem 1.2rem; border-radius:12px; background:linear-gradient(135deg,#e11d48,#9333ea); color:#fff; font-weight:700; text-decoration:none;">
+            🔒 View Private Generations on pornvault.si ↗
+        </a>
+        <p style="margin:.75rem 0 0; font-size:.8rem; color:#64748b;">Same username and password.</p>
+    </div>
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/user_library_sidebar.js"></script>
+<script>
+(function () {
+  // Show empty-state vault link when the grid stays empty after load
+  function checkEmpty() {
+    var grid = document.getElementById('library-grid');
+    var empty = document.getElementById('library-empty');
+    if (!grid || !empty) return;
+    var hasItems = grid.children.length > 0 && !grid.querySelector('.lib-empty, .empty');
+    empty.style.display = hasItems ? 'none' : 'block';
+  }
+  setTimeout(checkEmpty, 800);
+  setTimeout(checkEmpty, 2000);
+  var obs = new MutationObserver(checkEmpty);
+  var g = document.getElementById('library-grid');
+  if (g) obs.observe(g, { childList: true });
+})();
+</script>
 {% endblock %}
