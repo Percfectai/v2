@@ -2,10 +2,9 @@ name: Keep Alive
 
 on:
   schedule:
-    # Every 14 minutes during active hours only (8am–11pm ET).
-    # Overnight the service sleeps and uses zero free hours.
-    # 16 awake hours × 31 days ≈ 496 hours — safely under the 750-hour free limit.
-    - cron: '*/14 13-3 * * *'   # 13:00–03:59 UTC = 8am–11pm ET
+    # Every 14 minutes, 24/7.
+    # /healthz returns ~50 bytes, so this uses almost zero bandwidth.
+    - cron: '*/14 * * * *'
   workflow_dispatch:
 
 jobs:
@@ -14,4 +13,4 @@ jobs:
     steps:
       - name: Poke percfectai.com
         run: |
-          curl -fsS --max-time 30 https://percfectai.com/healthz || exit 1
+          curl -fsS --max-time 30 -o /dev/null -w "%{http_code}\n" https://percfectai.com/healthz || exit 1
