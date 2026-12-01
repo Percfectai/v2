@@ -79,8 +79,21 @@ def _wire_password_reset() -> None:
         pass
 
 
+def _wire_keep_alive() -> None:
+    try:
+        import app as app_mod
+        import keep_alive
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            keep_alive.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
 _wire_card_studio()
 _wire_comics()
 _wire_password_reset()
+_wire_keep_alive()
