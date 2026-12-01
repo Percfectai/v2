@@ -4,6 +4,13 @@ Routes:
   GET/POST /forgot-password  — request a reset link
   GET/POST /reset-password/<token> — set a new password
 
+Password rules (same as signup):
+  - At least 8 characters
+  - At least one uppercase letter
+  - At least one lowercase letter
+  - At least one number
+  - At least one symbol
+
 Uses the shared users table. Email is sent via Resend if RESEND_API_KEY is set.
 Tokens expire after 1 hour and are single-use.
 """
@@ -12,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -33,6 +41,22 @@ def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _password_errors(password: str) -> list[str]:
+    """Return a list of rule failures. Empty list means the password is valid."""
+    errors = []
+    if len(password) < 8:
+        errors.append("at least 8 characters")
+    if not re.search(r"[A-Z]", password):
+        errors.append("one uppercase letter")
+    if not re.search(r"[a-z]", password):
+        errors.append("one lowercase letter")
+    if not re.search(r"[0-9]", password):
+        errors.append("one number")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        errors.append("one symbol")
+    return errors
+
+
 def _send_reset_email(to_email: str, reset_url: str) -> bool:
     api_key = (os.environ.get("RESEND_API_KEY") or "").strip()
     if not api_key:
@@ -47,7 +71,12 @@ def _send_reset_email(to_email: str, reset_url: str) -> bool:
                 "from": "PercfectAI <noreply@percfectai.com>",
                 "to": [to_email],
                 "subject": "Reset your PercfectAI password",
-                "html": f'<p>Click the link to reset your password (expires in 1 hour):</p><p><a href="{reset_url}">{reset_url}</a></p>',
+                "html": (
+                    "<p>You requested a password reset for your PercfectAI account.</p>"
+                    f'<p><a href="{reset_url}">Reset your password</a></p>'
+                    "<p>This link expires in 1 hour and can only be used once.</p>"
+                    "<p>If you did not request this, you can ignore this email.</p>"
+                ),
             },
             timeout=15,
         )
@@ -110,7 +139,7 @@ def reset_password(token):
         try:
             exp = datetime.fromisoformat(expires.replace("Z", "+00:00"))
             if exp < datetime.now(timezone.utc):
-                flash("This reset link has expired.", "error")
+                flash("This reset link has expired. Request a new one.", "error")
                 return redirect(url_for("password_reset.forgot_password"))
         except Exception:
             pass
@@ -120,8 +149,10 @@ def reset_password(token):
 
     password = request.form.get("password") or ""
     confirm = request.form.get("confirm") or ""
-    if len(password) < 8:
-        flash("Password must be at least 8 characters.", "error")
+
+    errors = _password_errors(password)
+    if errors:
+        flash("Password must include: " + ", ".join(errors) + ".", "error")
         return render_template("reset_password.html", token=token)
     if password != confirm:
         flash("Passwords do not match.", "error")
