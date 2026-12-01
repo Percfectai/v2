@@ -3,7 +3,7 @@
 One balance for everything. Five tiers:
   • Standard image: 5 credits flat
   • Standard video: 10 credits per second
-  • Spicy image: 10 credits flat
+  • Spicy image: 10 credits (includes 1 reference) + 2 per additional ref, capped at model max
   • Spicy video: 15 credits per second
   • Trading card: 20 credits flat
   • Build Your Character: 50 credits flat
@@ -27,6 +27,7 @@ from typing import Any, Dict, Optional
 STANDARD_IMAGE_CREDITS = 5
 STANDARD_VIDEO_CREDITS_PER_SEC = 10
 SPICY_IMAGE_CREDITS = 10
+SPICY_IMAGE_EXTRA_REF_CREDITS = 2
 SPICY_VIDEO_CREDITS_PER_SEC = 15
 TRADING_CARD_CREDITS = 20
 BUILD_YOUR_CHARACTER_CREDITS = 50
@@ -35,6 +36,8 @@ BUILD_YOUR_CHARACTER_CREDITS = 50
 REFERENCE_PHOTO_CREDIT_COST = 1
 MAX_REFERENCE_PHOTOS = 3
 MAX_VIDEO_REFERENCE_PHOTOS = 4
+# Default max for spicy image models if the caller does not pass the model's limit
+DEFAULT_SPICY_IMAGE_MAX_REFS = 4
 
 
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
@@ -72,8 +75,17 @@ def extend_video_cost(seconds: int) -> int:
     return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
-def spicy_image_cost() -> int:
-    return SPICY_IMAGE_CREDITS
+def spicy_image_cost(num_references: int = 0, max_refs: int = None) -> int:
+    """Spicy image cost.
+
+    10 credits includes the image and the first reference.
+    Each additional reference is +2 credits.
+    Clamped to the model's max reference count (default 4).
+    """
+    cap = int(max_refs) if max_refs is not None else DEFAULT_SPICY_IMAGE_MAX_REFS
+    n = max(0, min(cap, int(num_references or 0)))
+    extra = max(0, n - 1)
+    return SPICY_IMAGE_CREDITS + (SPICY_IMAGE_EXTRA_REF_CREDITS * extra)
 
 
 def spicy_video_cost(seconds: int) -> int:
