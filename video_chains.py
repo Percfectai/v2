@@ -2,6 +2,9 @@
 
 chain_id is stored in generations.source_page as "chain:<id>" until
 migrations/20260924_video_chain_id.sql adds a native column.
+
+Spicy variant writes to private_library_items (vault-only) instead of
+the public generations table so percfectai.com never sees mature assets.
 """
 
 from __future__ import annotations
@@ -161,5 +164,53 @@ def insert_video_generation(
         "id": inserted.get("id"),
         "chain_id": cid,
         "url": output_url,
+        "prompt": prompt or "",
+    }
+
+
+def insert_spicy_video_generation(
+    supabase,
+    user_id: int,
+    prompt: str,
+    storage_path: str,
+    *,
+    chain_id: str = None,
+    model: str = "",
+    duration_seconds: int = 0,
+    credits_charged: int = 0,
+    task_id: str = "",
+) -> dict:
+    """Vault-only spicy video insert. Writes to private_library_items,
+    never the public generations table. storage_path is the Supabase
+    object path inside private-library-media — not a public URL."""
+    cid = str(chain_id or "").strip() or new_video_chain_id()
+    if cid.startswith(_VIDEO_CHAIN_PREFIX):
+        cid = cid[len(_VIDEO_CHAIN_PREFIX) :].strip() or new_video_chain_id()
+    now = datetime.datetime.utcnow().isoformat()
+    row = {
+        "user_id": user_id,
+        "type": "video",
+        "prompt": prompt or "",
+        "storage_path": storage_path,
+        "chain_id": cid,
+        "model": model or "",
+        "duration_seconds": int(duration_seconds or 0),
+        "credits_charged": int(credits_charged or 0),
+        "task_id": task_id or "",
+        "is_spicy": True,
+        "created_at": now,
+    }
+    try:
+        res = supabase.table("private_library_items").insert(row).execute()
+        inserted = (res.data or [{}])[0] or {}
+    except Exception:
+        # Table may not exist yet — log and re-raise so the callback
+        # can refund credits rather than silently dropping the asset.
+        log.exception("insert_spicy_video_generation failed for user %s", user_id)
+        raise
+    return {
+        "id": inserted.get("id"),
+        "chain_id": cid,
+        "storage_path": storage_path,
         "prompt": prompt or "",
     }
