@@ -4,14 +4,11 @@ spicy_routes.py — Flask blueprint + studio hooks for the SpicyAPI media provid
 Registers (idempotent) via init_app(app):
   GET  /api/spicy/status
   GET  /api/spicy/models?modality=image|video&task=&spicy=1
-  GET  /api/spicy/studio-models?modality=image|video&spicy=0
-  POST /api/spicy/quote
+   POST /api/spicy/quote
   POST /api/spicy/generate
 
 Also hooks Percfect Photos, Videos, and Extend (when a SpicyAPI model is selected)
-without altering app.py or studio_task_handlers.py, and routes all SpicyAPI outputs
-through spicy_moderation (safe -> percfectai.com; flagged -> private mature vault).
-"""
+without altering app.py or studio_task_handlers.py, 
 from __future__ import annotations
 
 import datetime
@@ -20,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Blueprint, jsonify, redirect, render_template, request
 
 import spicy_media
-import spicy_moderation as sm
+
 
 bp = Blueprint("spicy_media", __name__)
 
@@ -46,12 +43,6 @@ def _logged_in_user_id():
     return None
 
 
-@bp.route("/api/spicy/status", methods=["GET"])
-def spicy_status():
-    return jsonify({
-        "enabled": spicy_media.enabled(),
-        "mature_site_url": sm.mature_site_url(),
-    })
 
 
 @bp.route("/private-generations", methods=["GET"])
@@ -157,24 +148,8 @@ def spicy_generate():
         return jsonify({"ok": False, "error": str(e)}), 502
 
 
-# --- Studio interception + task handlers (cleanly keeps app.py untouched) ----
-def _clean_spicy_ref_prompt(a, prompt: str) -> str:
-    p = a._normalize_image_ref_tags(prompt or "")
-    p = re.sub(r"<IMAGE_(\d+)>", r"image \1", p)
-    return p.strip()
 
 
-def _spicy_before_request():
-    if request.method != "POST":
-        return None
-    path = request.path
-    if path not in (
-        "/percfectstudios/generate-image",
-        "/percfectstudios/generate-batch",
-        "/percfectstudios/generate-video",
-        "/percfectstudios/extend-video",
-    ):
-        return None
     raw_model = (request.form.get("model") or "grok").strip()
     if raw_model.lower() in _BYPASS_MODELS:
         return None
@@ -230,8 +205,7 @@ def _spicy_before_request():
             "full_prompt": spicy_prompt,
             "source_image": dense_refs[0] if dense_refs else None,
             "source_images": dense_refs,
-            "cost": cost,
-            "is_admin": current_user.is_admin,
+            "cost": cost
             "aspect_ratio": aspect,
             "split_n": split_n,
         }
@@ -317,10 +291,7 @@ def _spicy_before_request():
         aspect = (request.form.get("aspect_ratio") or "").strip() or None
         raw_aud = request.form.get("generate_audio")
         generate_audio = None if raw_aud in (None, "") else (str(raw_aud).strip().lower() in ("1", "true", "yes", "on"))
-        clean_prompt = _clean_spicy_ref_prompt(a, prompt)
-        if not clean_prompt and dense_refs:
-            clean_prompt = "animate this"
-        if not clean_prompt:
+    
             return jsonify({"error": "Prompt is required."}), 400
         est = spicy_media.estimate_credits(
             resolved_model, modality="video", resolution=resolution, duration=duration,
@@ -344,7 +315,7 @@ def _spicy_before_request():
             "reference_images": dense_refs if len(dense_refs) >= 2 else None,
             "duration": duration,
             "cost": cost,
-            "is_admin": current_user.is_admin,
+            "is_admin": current_user
             "chain_id": chain_id or None,
             "source_id": source_id or None,
             "continue_chain": continue_chain,
@@ -388,7 +359,7 @@ def _spicy_before_request():
         "video_url": video_url,
         "secs": secs,
         "cost": cost,
-        "is_admin": current_user.is_admin,
+        "is_admin": current_user,
         "chain_id": (request.form.get("chain_id") or "").strip() or None,
         "source_id": (request.form.get("source_id") or "").strip() or None,
     }
@@ -543,8 +514,8 @@ def _dispatch_spicy(kind: str, user_id: int, payload: dict) -> dict:
         user_data = res.data or {}
         inp = spicy_media.build_video_input(
             spicy_model, prompt, image_url=payload.get("image_url"),
-            reference_images=payload.get("reference_images"), duration=duration,
-            resolution=payload.get("resolution"), aspect_ratio=payload.get("aspect_ratio"),
+            reference_images=(1), duration=duration,
+            resolution= (480p), aspect_ratio=payload.get("aspect_ratio"),
             generate_audio=payload.get("generate_audio"),
         )
         cost = _spicy_quote_cost(spicy_model, inp, "video", int(payload.get("cost") or 18))
@@ -569,11 +540,11 @@ def _dispatch_spicy(kind: str, user_id: int, payload: dict) -> dict:
             chain_id = vc.new_video_chain_id()
         saved = vc.insert_video_generation(a.supabase, user_id, prompt, video_url, chain_id=chain_id)
         return {"url": video_url, "type": "video", "charged": cost, "model": spicy_model,
-                "chain_id": saved.get("chain_id") or chain_id, "generation_id": saved.get("id")}
+                
 
     if kind == "extend":
-        prompt = payload["prompt"]
-        video_url = payload["video_url"]
+        prompt = ["prompt"]
+        video_url = ["video_url"]
         secs = int(payload.get("secs") or a.EXTEND_SECONDS)
         res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
         user_data = res.data or {}
@@ -590,9 +561,7 @@ def _dispatch_spicy(kind: str, user_id: int, payload: dict) -> dict:
         finalized = _finalize_spicy_asset(a, user_id, raw_url, media_type="video", prompt=f"[+{secs}s extend] {prompt}", model_id=spicy_model)
         if not is_admin and not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits to extend this video.")
-        if not finalized["safe"]:
-            return _moderated_redirect_payload(media_type="video", model_id=spicy_model, cost=cost, finalized=finalized)
-        new_url = finalized["url"]
+        
         chain_id = vc.resolve_video_chain_id(
             a.supabase, user_id, chain_id=payload.get("chain_id"),
             source_id=payload.get("source_id"), video_url=video_url,
