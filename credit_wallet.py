@@ -7,10 +7,15 @@ One balance for everything. Five tiers:
   • Spicy video: 15 credits per second
   • Trading card: 20 credits flat
   • Build Your Character: 50 credits flat
-  • Starter pack: $10 = 1000 credits (1 cent per credit)
+
+Credit packs (Stripe):
+  • $10 = 100 credits
+  • $20 = 200 credits
+  • $30 = 300 credits
+  • $50 = 550 credits
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
-New purchases add to picture_credits (video_credits still honored on read).
+New purchases add to the unified credits balance.
 """
 
 from __future__ import annotations
@@ -138,41 +143,35 @@ def snap_extend_duration(seconds, default: int = 6) -> int:
     return min(VIDEO_EXTEND_OPTIONS, key=lambda x: abs(x - s))
 
 
+# Stripe unit_amount is in cents
 CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
-    "starter": {
-        "name": "Starter",
+    "pack_10": {
+        "name": "100 Credits",
         "price": 1000,  # $10
-        "credits": 1000,
-        "tagline": "1000 credits at 1 cent each",
+        "credits": 100,
+        "tagline": "$10 · 100 credits",
         "price_id": None,
     },
-    "try": {
-        "name": "Try",
-        "price": 700,
-        "credits": 75,
-        "tagline": "Quick taste",
+    "pack_20": {
+        "name": "200 Credits",
+        "price": 2000,  # $20
+        "credits": 200,
+        "tagline": "$20 · 200 credits",
         "price_id": None,
     },
-    "session": {
-        "name": "Session Pass",
-        "price": 2900,
-        "credits": 400,
-        "tagline": "~5-hour creative session",
+    "pack_30": {
+        "name": "300 Credits",
+        "price": 3000,  # $30
+        "credits": 300,
+        "tagline": "$30 · 300 credits",
         "featured": True,
         "price_id": None,
     },
-    "power": {
-        "name": "Power",
-        "price": 5900,
-        "credits": 900,
-        "tagline": "Weekend warrior",
-        "price_id": None,
-    },
-    "marathon": {
-        "name": "Marathon",
-        "price": 9900,
-        "credits": 1800,
-        "tagline": "Maximum runway",
+    "pack_50": {
+        "name": "550 Credits",
+        "price": 5000,  # $50
+        "credits": 550,
+        "tagline": "$50 · 550 credits (best value)",
         "price_id": None,
     },
 }
@@ -206,9 +205,10 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
 }
 
 _LEGACY_PRICE_ENV = {
-    "try": "STRIPE_PRICE_STARTER",
-    "session": "STRIPE_PRICE_CREATOR",
-    "power": "STRIPE_PRICE_PRO",
+    "pack_10": "STRIPE_PRICE_STARTER",
+    "pack_20": "STRIPE_PRICE_CREATOR",
+    "pack_30": "STRIPE_PRICE_PRO",
+    "pack_50": "STRIPE_PRICE_MARATHON",
 }
 
 
@@ -290,7 +290,7 @@ def package_line_item(pkg: Dict[str, Any]) -> Dict[str, Any]:
             "currency": "usd",
             "unit_amount": int(pkg["price"]),
             "product_data": {
-                "name": f"PercfectAI — {pkg['name']} ({pkg['credits']} credits)",
+                "name": f"PercfectAI — {pkg['name']}",
                 "description": pkg.get("tagline") or "One-time credit top-up",
             },
         },
