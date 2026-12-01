@@ -14,8 +14,7 @@ create table if not exists users (
   images_today     int default 0,
   videos_today     int default 0,
   last_reset       timestamptz default now(),
-  picture_credits  int default 0,
-  video_credits    int default 0,
+  credits          int default 0,          -- unified wallet: 1 credit = $0.015 (5/image, 10/sec video)
   tickets          int default 0,
   tickets_daily_at date,
   created_at       timestamptz default now()
@@ -39,31 +38,62 @@ alter table users add column if not exists tickets_daily_at date;
 alter table users add column if not exists has_purchased boolean default false;
 alter table users add column if not exists stripe_subscription_plan text;
 
+-- Unified credit wallet migration (collapse picture_credits + video_credits into one pool)
+alter table users add column if not exists credits int default 0;
+update users set credits = coalesce(picture_credits, 0) + coalesce(video_credits, 0) * 3
+  where picture_credits is not null or video_credits is not null;
+alter table users drop column if exists picture_credits;
+alter table users drop column if exists video_credits;
 
 -- Trading / Battle card progression (level 1–4 · unlock abilities)
 alter table characters add column if not exists card_level int default 1;
 alter table characters add column if not exists card_xp int default 0;
-update users set is_adult = true where birthday is not null and birthday <> '' and birthday::date <= (current_date - interval '18 years');
+update users set is_adult = true where birthday is not null and birthday <> '' and birthday::date <= (current_date - interval '18 years);
 
 -- Allow guest princess generations in history (optional)
 alter table generations alter column user_id drop not null;
 
 create table if not exists generations (
   id          bigserial primary key,
-  user_id     bigint references users(id) on delete cascade,
+  user_id    bigint references users(id) on delete cascade,
   type        text check (type in ('image','video')),
   prompt      text,
   output_url  text,
   created_at  timestamptz default now()
 );
 
+-- Private vault for spicy/mature generations (percfectai.com never reads this table;
+-- pornvault.si is the only front door, same login as percfectai.com)
+create table if not exists private_library_items (
+  id              bigserial primary key,
+  user_id         bigint not null references users(id) on delete cascade,
+  storage_path    text not null,            -- path inside private-library-media bucket
+  model           text,
+  type            text check (type in ('image','video')),
+  duration_seconds int,                     -- video only
+  credits_charged int not null default 0,
+  task_id         text,                     -- SpicyAPI task ID
+  chain_id        text,                     -- groups generate + extends into one timeline
+  is_spicy        boolean default true,
+  status          text default 'succeeded',   -- succeeded | failed | expired
+  error_message   text,                     -- verbatim reason from SpicyAPI on failure
+  created_at      timestamptz default now()
+);
+
+create index if not exists private_library_user_idx on private_library_items(user_id);
+create index if not exists private_library_chain_idx on private_library_items(chain_id);
+
+-- Storage bucket: create "private-library-media" in Supabase Storage dashboard,
+-- private (no public access). Only the service role key (server-side) can write;
+-- pornvault.si reads via the same authenticated user session.
+
 -- Promo / offer codes (free credits or limited-use campaigns)
 create table if not exists promo_codes (
   id                 bigserial primary key,
   code               text unique not null,
   description        text,
-  image_credits      int default 0,
-  video_credits      int default 0,
+  image_credits      int default 0,         -- unified wallet credits
+  video_credits      int default 0,         -- unified wallet credits (seconds worth)
   max_uses           int,
   uses_count         int default 0,
   max_uses_per_user  int default 1,
@@ -75,13 +105,13 @@ create table if not exists promo_codes (
 create table if not exists promo_redemptions (
   id            bigserial primary key,
   user_id       bigint references users(id) on delete cascade,
-  promo_code_id bigint references promo_codes(id) on delete cascade,
+  promo_code_id bigserial references promo_codes(id) on delete cascade,
   redeemed_at   timestamptz default now(),
   unique(user_id, promo_code_id)
 );
 
 -- Private promo ladder (never list codes on public UI).
--- image_credits = unified wallet credits (1 credit = 1 image · ~6 credits = 1s video).
+-- image_credits = unified wallet credits (1 credit = $0.015).
 -- Ladder: Launch 25 · Sultan 50 · DA VIP 75 (= Try pack) · Motion 60 (~10s video).
 insert into promo_codes (code, description, image_credits, video_credits, max_uses, max_uses_per_user, active)
 values
@@ -106,8 +136,8 @@ on conflict (code) do update set
 -- Percfect API v1 keys + jobs: see migrations/20261001_api_keys.sql
 create table if not exists api_keys (
   id            uuid primary key default gen_random_uuid(),
-  user_id       bigint not null references users(id) on delete cascade,
-  name          text default 'default',
+  user_id       bigserial not null references users(id) on delete cascade,
+  name          text default 'default'
   key_prefix    text not null,              -- e.g. "pk_live_a1b2c3" (safe to show)
   key_hash      text not null unique,       -- sha256 of the full key
   created_at    timestamptz default now(),
@@ -121,7 +151,7 @@ create index if not exists api_keys_user_idx on api_keys(user_id);
 -- (character_one front shot → character_pack 360 + angles), tracked by stage.
 create table if not exists api_jobs (
   id              uuid primary key default gen_random_uuid(),
-  user_id         bigint not null references users(id) on delete cascade,
+  user_id         bigserial not null references users(id) on delete cascade,
   api_key_id      uuid references api_keys(id),
   status          text not null default 'queued',   -- queued | running | success | failed
   stage           text not null default 'front',    -- front | pack_starting | pack | angles | done
