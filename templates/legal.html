@@ -5,28 +5,28 @@
   <h1>{{ page_title|default('Disclaimer & Legal') }}</h1>
 
   <div style="margin-top:20px; padding:18px 20px; border:1px solid rgba(255,255,255,0.14); border-radius:14px; background:rgba(255,255,255,0.03);">
-    <h2 style="font-size:1.1rem; margin-bottom:10px;">Content Moderation &amp; Zero X-Rated Hosting Disclosure</h2>
+    <h2 style="font-size:1.1rem; margin-bottom:10px;">Private Generations &amp; User Responsibility Disclaimer</h2>
     <p style="margin-bottom:10px;">
-      <strong>No X-rated, pornographic, or sexually explicit content is hosted, displayed, or distributed on percfectai.com.</strong>
+      <strong>Private Generations never touch percfectai.com and are never hosted, stored, or viewed by PercfectAI.</strong>
     </p>
     <p style="color:#b8c4d0; margin-bottom:10px;">
-      Every image and video generated on percfectai.com is inspected by automated safety moderation before it is ever stored or shown on this site. Any creation that does not pass SFW moderation — or cannot be verified safe — is blocked from percfectai.com and routed strictly to private off-site storage, accessible only by signing in with your account on the separate mature platform.
+      Whether used for regular pictures, videos, or private creations, every Private Generation goes straight into your own off-site Private Generations vault, accessible only with your account login. You generate it, and only you view it.
     </p>
     <p style="color:#b8c4d0; margin-bottom:0;">
-      All generated characters are fictional artistic creations and do not depict any real person or copyrighted character. Use of percfectai.com is subject to lawful, non-infringing creative use.
+      <strong>Percfect AI LLC bears no responsibility or liability for any generations, prompts, or user-created outputs.</strong> All generated characters are fictional artistic creations and do not depict any real person or copyrighted character. Use of percfectai.com is subject to lawful, non-infringing creative use.
     </p>
   </div>
 
   <div style="margin-top:24px; color:#9fb0c0; font-size:0.95rem;">
     {% if page == 'private_vault' %}
     <h2 style="font-size:1.05rem; color:#fde68a;">Private Generations Vault</h2>
-    <p>Any creation flagged by our automated safety moderator is stored securely in your private off-site vault under your same account login (never on percfectai.com). Sign in directly on the mature website with your PercfectAI login to view and download your private generations.</p>
+    <p>Your Private Generations are stored off-site in your own private vault (never on percfectai.com). Sign in there with your same PercfectAI login to view and download your files.</p>
     {% elif page == 'privacy' %}
     <h2 style="font-size:1.05rem; color:#eef4f9;">Privacy Policy</h2>
     <p>Account login, credit balances, and user-created assets are stored privately per account. Payment processing is handled securely via Stripe; percfectai.com never stores raw payment card numbers.</p>
     {% elif page == 'terms' %}
     <h2 style="font-size:1.05rem; color:#eef4f9;">Terms of Use</h2>
-    <p>Credits are non-transferable and consumed only on completed generations. Outputs flagged by moderation are excluded from percfectai.com hosting under our Zero X-Rated Hosting policy.</p>
+    <p>Credits are non-transferable and consumed only on completed generations. Users are solely responsible for their own prompts and generations; Percfect AI LLC bears no responsibility for any user-generated outputs.</p>
     {% elif page == 'about' %}
     <h2 style="font-size:1.05rem; color:#eef4f9;">About PercfectAI</h2>
     <p>PercfectAI provides browser-based AI image, video, character, and 3D creative studio tools powered by Stripe-backed credit wallets and automated content safety filtering.</p>
