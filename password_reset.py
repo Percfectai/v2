@@ -24,6 +24,11 @@ pr = Blueprint("password_reset", __name__)
 TOKEN_HOURS = 1
 
 
+def init_app(flask_app) -> None:
+    if pr.name not in getattr(flask_app, "blueprints", {}):
+        flask_app.register_blueprint(pr)
+
+
 def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -68,7 +73,6 @@ def forgot_password():
         return render_template("forgot_password.html")
 
     user = sb.table("users").select("id,email").eq("email", email).maybe_single().execute().data
-    # Always show the same message so we don't leak whether the email exists
     flash("If that email is on an account, a reset link is on its way.", "info")
 
     if user and user.get("email"):
@@ -123,8 +127,6 @@ def reset_password(token):
         flash("Passwords do not match.", "error")
         return render_template("reset_password.html", token=token)
 
-    # Store hashed. The existing login expects the same format the register route uses.
-    # If the app hashes with werkzeug, use that; otherwise store as-is and match register.
     try:
         from werkzeug.security import generate_password_hash
         hashed = generate_password_hash(password)
