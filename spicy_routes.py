@@ -416,23 +416,23 @@ def _finalize_spicy_asset(a, user_id: int, src_url: str, *, media_type: str, pro
     import spicy_moderation as sm
     is_video = (media_type or "").lower() == "video"
     raw_bytes, ctype = sm.download_media_bytes(src_url, is_video=is_video)
-    mod = sm.moderate_media_bytes(raw_bytes, media_type="video" if is_video else "image", content_type=ctype, prompt=prompt)
-    if mod.get("safe") is True:
-        if is_video:
-            public_url = a._persist_video_bytes(raw_bytes, content_type=ctype or "video/mp4")
-        else:
-            ext = "png" if "png" in (ctype or "") else ("webp" if "webp" in (ctype or "") else "jpg")
-            public_url = a._persist_image_bytes(raw_bytes, ext=ext, content_type=ctype or "image/jpeg")
-        return {"safe": True, "url": public_url}
-    vault_id = sm.send_to_mature_vault(
-        a.supabase, user_id, raw_bytes,
-        media_type="video" if is_video else "image",
-        content_type=ctype, prompt=prompt, model_id=model_id,
-        moderation_reason=str(mod.get("reason") or "flagged"),
-        frames=mod.get("frames"),
-    )
-    return {"safe": False, "vault_item_id": vault_id, "mature_site_url": sm.mature_site_url(), "reason": str(mod.get("reason") or "flagged")}
-
+   vault_id = sm.send_to_mature_vault(
+    a.supabase,
+    user_id,
+    raw_bytes,
+    media_type="video" if is_video else "image",
+    content_type=ctype,
+    prompt=prompt,
+    model_id=model_id,
+    moderation_reason="spicy_direct_vault",
+    frames=None,
+)
+return {
+    "safe": False,
+    "vault_item_id": vault_id,
+    "mature_site_url": sm.mature_site_url(),
+    "reason": "spicy_direct_vault",
+}
 
 def _moderated_redirect_payload(*, media_type: str, model_id: str, cost: int, finalized: dict) -> dict:
     target = finalized.get("mature_site_url") or sm.mature_site_url() or "https://pornvault.si"
