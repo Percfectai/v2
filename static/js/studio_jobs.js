@@ -761,7 +761,7 @@
       bar.id = 'studio-private-gen-bar';
       bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;margin:.35rem 0 .85rem;padding:.55rem .8rem;border:1px solid rgba(251,191,36,.32);border-radius:12px;background:rgba(251,191,36,.07);font-size:.8rem;color:#fde68a;';
       bar.innerHTML =
-        '<span><strong>No X-rated content is hosted on percfectai.com.</strong> Moderated Spicy outputs route straight to your off-site vault (same login).</span>' +
+        '<span>View your off-site <strong>Private Generations</strong> (same PercfectAI login works there).</span>' +
         '<a href="/private-generations" target="_blank" rel="noopener noreferrer" style="padding:.38rem .75rem;border-radius:8px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.16);color:#fef08a;font-weight:700;text-decoration:none;white-space:nowrap;">🔒 Private Generations ↗</a>';
       const hintEl = gal.querySelector('.last6-head') || gal.querySelector('.library-hint') || gal.firstElementChild;
       if (hintEl && hintEl.parentNode === gal) {

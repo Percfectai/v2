@@ -3,13 +3,13 @@
 {% block content %}
 <div style="max-width:1200px; margin:0 auto; padding:24px 20px;">
     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-        <h1 style="margin:0;">Your Library</h1>
+        <div>
+            <h1 style="margin:0;">Your Library</h1>
+            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Your same PercfectAI login works on Private Generations.</p>
+        </div>
         <a href="/private-generations" target="_blank" rel="noopener noreferrer" class="btn-accent" style="display:inline-flex; align-items:center; gap:8px;">
             🔒 Private Generations ↗
         </a>
-    </div>
-    <div style="margin-top:14px; padding:12px 16px; border:1px solid rgba(251,191,36,0.35); border-radius:12px; background:rgba(251,191,36,0.08); color:#fde68a; font-size:0.88rem; line-height:1.45;">
-        <strong>No X-rated content is hosted on percfectai.com.</strong> Any Spicy Generate creation flagged by automated moderation goes straight to <strong>Private Generations</strong> on our separate mature site — click the button above and sign in with your same PercfectAI login to view and download it.
     </div>
     <div id="library-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; margin-top:20px;">
         <!-- Loaded via JS -->
