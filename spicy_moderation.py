@@ -231,7 +231,7 @@ def send_to_mature_vault(
         "media_url": None,
         "storage_path": obj_path,
         "thumbnail_url": None,
-        "collection": "PerfectAI Imports",
+        "collection": "PercfectAI Imports",
         "tags": ["spicyapi", "moderated", model_id],
         "source_app": "percfectai",
         "metadata": {
