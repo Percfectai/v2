@@ -5,21 +5,28 @@
     <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
         <div>
             <h1 style="margin:0;">Your Library</h1>
-            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Your same PercfectAI login works on the private vault.</p>
+            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Public generations are stored here. Private generations live in your personal vault.</p>
         </div>
         <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" class="btn-accent" style="display:inline-flex; align-items:center; gap:8px;">
-            🔒 Open Private Vault ↗
+            🔒 Personal Vault ↗
         </a>
     </div>
+
+    <div style="margin-top:16px; padding:14px 16px; border-radius:12px; border:1px solid rgba(251,191,36,.45); background:rgba(251,191,36,.08);">
+        <strong style="color:#fde68a;">Looking for private generations?</strong>
+        <p style="margin:6px 0 10px; font-size:.85rem; color:#cbd5e1;">Mature content is stored only in your personal vault. Use the same username and password.</p>
+        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:6px; padding:.55rem 1rem; border-radius:10px; background:linear-gradient(135deg,#e11d48,#9333ea); color:#fff; font-weight:700; text-decoration:none;">
+            Open Personal Vault on pornvault.si ↗
+        </a>
+    </div>
+
     <div id="library-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; margin-top:20px;">
         <!-- Loaded via JS -->
     </div>
-    <div id="library-empty" style="display:none; text-align:center; padding:3rem 1rem; margin-top:1.5rem; border:1px dashed rgba(255,255,255,.15); border-radius:16px;">
-        <p style="margin:0 0 1rem; color:#94a3b8;">No public generations yet.</p>
-        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:8px; padding:.7rem 1.2rem; border-radius:12px; background:linear-gradient(135deg,#e11d48,#9333ea); color:#fff; font-weight:700; text-decoration:none;">
-            🔒 View Private Generations on pornvault.si ↗
-        </a>
-        <p style="margin:.75rem 0 0; font-size:.8rem; color:#64748b;">Same username and password.</p>
+
+    <div id="library-empty" style="display:none; text-align:center; padding:2.5rem 1rem; margin-top:1.5rem; border:1px dashed rgba(255,255,255,.15); border-radius:16px;">
+        <p style="margin:0 0 .5rem; color:#94a3b8;">No public generations in this library yet.</p>
+        <p style="margin:0; font-size:.8rem; color:#64748b;">Private generations appear only in your Personal Vault.</p>
     </div>
 </div>
 {% endblock %}
@@ -27,7 +34,6 @@
 <script src="/static/js/user_library_sidebar.js"></script>
 <script>
 (function () {
-  // Show empty-state vault link when the grid stays empty after load
   function checkEmpty() {
     var grid = document.getElementById('library-grid');
     var empty = document.getElementById('library-empty');
