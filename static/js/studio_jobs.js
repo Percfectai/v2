@@ -374,6 +374,7 @@
     extendDur: 6,
     nextExtendModel: '',
     nextExtendRes: '',
+    activeSpicyPanels: { img: false, vid: false, extend: false },
     moderatedUntil: { img: 0, batch: 0, vid: 0, extend: 0 },
   };
 
@@ -387,6 +388,16 @@
       '.studio-spicy-chips{justify-content:center;margin-top:.35rem;}',
       '.studio-mod-banner{margin-top:.55rem;padding:.7rem .85rem;border-radius:12px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);color:#fde68a;font-size:.82rem;line-height:1.4;}',
       '.studio-mod-banner a{color:#fbbf24;font-weight:700;text-decoration:underline;margin-left:.35rem;}',
+      '.spicy-vault-backdrop{position:fixed;inset:0;z-index:99999;background:rgba(4,7,14,.78);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:1rem;}',
+      '.spicy-vault-modal{width:min(460px,95vw);border-radius:18px;border:1px solid rgba(251,191,36,.45);background:linear-gradient(180deg,#121524,#0b0d17);box-shadow:0 24px 64px rgba(0,0,0,.65);padding:1.4rem 1.35rem;color:#f1f5f9;font-family:inherit;text-align:center;}',
+      '.spicy-vault-badge{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .75rem;border-radius:999px;background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.45);color:#6ee7b7;font-size:.76rem;font-weight:700;margin-bottom:.75rem;}',
+      '.spicy-vault-modal h3{margin:0 0 .5rem;font-size:1.15rem;font-weight:800;color:#fff;}',
+      '.spicy-vault-modal p{margin:0 0 1rem;font-size:.9rem;line-height:1.5;color:#cbd5e1;}',
+      '.spicy-vault-link{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:100%;padding:.75rem 1rem;border-radius:12px;background:linear-gradient(135deg,#e11d48,#9333ea);color:#fff !important;font-weight:800;font-size:.95rem;text-decoration:none !important;box-shadow:0 8px 24px rgba(225,29,72,.35);}',
+      '.spicy-vault-link:hover{filter:brightness(1.08);}',
+      '.spicy-vault-url{display:block;margin:.6rem 0 .9rem;font-size:.8rem;color:#fbbf24;word-break:break-all;text-decoration:underline;}',
+      '.spicy-vault-close{background:transparent;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;border-radius:10px;padding:.45rem 1.1rem;font-size:.82rem;font-weight:600;cursor:pointer;}',
+      '.spicy-vault-close:hover{background:rgba(255,255,255,.08);color:#fff;}',
     ].join('');
     document.head.appendChild(st);
   }
@@ -464,28 +475,101 @@
     }
   }
 
+  function showVaultPopup(targetUrl, data) {
+    const existing = document.getElementById('spicy-vault-popup');
+    if (existing) existing.remove();
+    const url = targetUrl || 'https://pornvault.si';
+    const backdrop = document.createElement('div');
+    backdrop.id = 'spicy-vault-popup';
+    backdrop.className = 'spicy-vault-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+
+    const modal = document.createElement('div');
+    modal.className = 'spicy-vault-modal';
+
+    const badge = document.createElement('div');
+    badge.className = 'spicy-vault-badge';
+    badge.textContent = '✓ Successfully Sent';
+    modal.appendChild(badge);
+
+    const h3 = document.createElement('h3');
+    h3.textContent = 'Your generation was sent to pornvault.si';
+    modal.appendChild(h3);
+
+    const p = document.createElement('p');
+    p.textContent =
+      (data && data.message) ||
+      'Your Spicy generation finished and was successfully sent to pornvault.si. Sign in there with your exact same PercfectAI username and password to view and download it.';
+    modal.appendChild(p);
+
+    const btnLink = document.createElement('a');
+    btnLink.className = 'spicy-vault-link';
+    btnLink.href = url;
+    btnLink.target = '_blank';
+    btnLink.rel = 'noopener noreferrer';
+    btnLink.textContent = '🔒 Open Private Generations on pornvault.si ↗';
+    modal.appendChild(btnLink);
+
+    const rawLink = document.createElement('a');
+    rawLink.className = 'spicy-vault-url';
+    rawLink.href = url;
+    rawLink.target = '_blank';
+    rawLink.rel = 'noopener noreferrer';
+    rawLink.textContent = url;
+    modal.appendChild(rawLink);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'spicy-vault-close';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => backdrop.remove());
+    modal.appendChild(closeBtn);
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) backdrop.remove();
+    });
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+  }
+
   function showModNotice(panel, data) {
     state.moderatedUntil[panel] = Date.now() + 3000;
+    const url = (data && data.mature_site_url) ? data.mature_site_url : 'https://pornvault.si';
+    if (typeof global.setLoading === 'function') {
+      global.setLoading(panel === 'vid' || panel === 'extend' ? 'vid' : 'img', false);
+    }
+    if (panel === 'extend') {
+      updateMatureExtendLabel(false);
+      const wrap = document.getElementById('extend-progress-wrap');
+      if (wrap) wrap.style.display = 'none';
+    }
+    if (panel === 'vid') {
+      const wrap = document.getElementById('vid-progress-wrap');
+      if (wrap) wrap.style.display = 'none';
+    }
     const targetId = panel === 'img' ? 'img-toast' : (panel === 'batch' ? 'batch-toast' : (panel === 'extend' ? 'extend-error' : 'vid-error'));
     const box = document.getElementById(targetId);
-    if (!box) return;
-    box.className = 'studio-mod-banner';
-    box.style.display = 'block';
-    box.innerHTML = '';
-    const span = document.createElement('span');
-    span.textContent = (data && data.message) || 'No X-rated content is hosted on percfectai.com — sent straight to Private Generations on the mature site (same login).';
-    box.appendChild(span);
-    const a = document.createElement('a');
-    a.href = (data && data.mature_site_url) ? data.mature_site_url : '/private-generations';
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = 'Open Private Generations →';
-    box.appendChild(a);
+    if (box) {
+      box.className = 'studio-mod-banner';
+      box.style.display = 'block';
+      box.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = (data && data.message) || 'Successfully sent to pornvault.si — sign in there with your same PercfectAI login.';
+      box.appendChild(span);
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = 'Open pornvault.si →';
+      box.appendChild(a);
+    }
     const crEl = document.getElementById(panel === 'vid' || panel === 'extend' ? 'vid-credits' : 'img-credits');
     if (crEl && data && data.charged != null) {
       const bal = parseInt(crEl.textContent, 10);
       if (!isNaN(bal)) crEl.textContent = String(Math.max(0, bal - Number(data.charged || 0)));
     }
+    showVaultPopup(url, data);
   }
 
   function wrapGlobalFunctions() {
@@ -548,15 +632,28 @@
       api.__spicyWrapped = true;
       const origResolve = api.resolveGenerationResponse;
       api.resolveGenerationResponse = async function (res, opts) {
+        const k = (opts && opts.kind) || '';
+        const panel = k === 'batch' ? 'batch' : (k === 'extend' ? 'extend' : (k === 'video' ? 'vid' : 'img'));
+        const isSpicyRun = !!state.activeSpicyPanels[panel];
+        const wrappedOpts = Object.assign({}, opts || {});
+        if (isSpicyRun && opts && typeof opts.onProgress === 'function') {
+          const origOnProg = opts.onProgress;
+          wrappedOpts.onProgress = function (d, label) {
+            origOnProg(d, label);
+            if (panel === 'img') {
+              const sub = document.getElementById('img-progress-sub');
+              if (sub) sub.textContent = 'Spicy generation running — moderated results auto-send to pornvault.si';
+            }
+          };
+        }
         try {
-          const data = await origResolve.call(this, res, opts);
+          const data = await origResolve.call(this, res, wrappedOpts);
           if (data && (data.moderated_redirect || (data.moderated_count > 0 && !(data.urls && data.urls.length)))) {
-            const k = (opts && opts.kind) || '';
-            const panel = k === 'batch' ? 'batch' : (k === 'extend' ? 'extend' : (k === 'video' ? 'vid' : 'img'));
             showModNotice(panel, data);
           }
           return data;
         } finally {
+          state.activeSpicyPanels[panel] = false;
           if (opts && opts.kind === 'extend') updateMatureExtendLabel(false);
         }
       };
@@ -610,6 +707,7 @@
     const start = () => {
       state.nextPhotoModel = state.maturePhotoModelId || 'bytedance/seedream-5.5';
       state.nextPhotoRes = state.maturePhotoRes || '2k';
+      state.activeSpicyPanels.img = true;
       if (typeof global._generateImage === 'function') {
         global._generateImage();
       } else if (typeof global.generateImage === 'function') {
@@ -627,6 +725,7 @@
     const start = () => {
       state.nextVideoModel = (state.matureVideoModel && state.matureVideoModel.id) || 'minimax/h3-spicy';
       state.nextVideoRes = state.vidMatureRes || '480p';
+      state.activeSpicyPanels.vid = true;
       if (typeof global._generateVideo === 'function') {
         global._generateVideo();
       } else if (typeof global.generateVideo === 'function') {
@@ -643,6 +742,7 @@
   function triggerMatureExtend() {
     state.nextExtendModel = (state.matureVideoModel && state.matureVideoModel.id) || 'minimax/h3-spicy';
     state.nextExtendRes = state.extendMatureRes || '480p';
+    state.activeSpicyPanels.extend = true;
     updateMatureExtendLabel(true);
     if (typeof global.extendVideo === 'function') {
       Promise.resolve(global.extendVideo()).catch(() => updateMatureExtendLabel(false));

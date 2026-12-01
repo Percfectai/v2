@@ -435,17 +435,17 @@ def _finalize_spicy_asset(a, user_id: int, src_url: str, *, media_type: str, pro
 
 
 def _moderated_redirect_payload(*, media_type: str, model_id: str, cost: int, finalized: dict) -> dict:
+    target = finalized.get("mature_site_url") or sm.mature_site_url() or "https://pornvault.si"
     return {
         "moderated_redirect": True,
-        "mature_site_url": finalized.get("mature_site_url") or "/private-generations",
+        "mature_site_url": target,
         "vault_item_id": finalized.get("vault_item_id"),
         "type": media_type,
         "charged": cost,
         "model": model_id,
         "message": (
-            "No X-rated content is hosted on percfectai.com, so this creation was sent "
-            "straight to your Private Generations vault on our mature site. Sign in there with "
-            "your same login to view and download your file."
+            "Your generation finished and was successfully sent to pornvault.si. "
+            "Sign in there with your exact same PercfectAI username and password to view and download your file."
         ),
     }
 
