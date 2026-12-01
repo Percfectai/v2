@@ -25,28 +25,9 @@ _BYPASS_MODELS = {"", "grok", "xai", "wan-2.2", "wan", "wan2.2", "12.2"}
 _HOOKED_DISPATCH = False
 
 
-def _logged_in_user_id():
-    """Resolve user id like the rest of the 3D stack; None if not logged in."""
-    try:
-        import three_d_character_gen
-        uid = three_d_character_gen._current_user_id()
-        if uid:
-            return str(uid)
-    except Exception:
-        pass
-    try:
-        from flask_login import current_user
-        if getattr(current_user, "is_authenticated", False):
-            return str(current_user.get_id())
-    except Exception:
-        pass
-    return None
 
 
 
-
-@bp.route("/private-generations", methods=["GET"])
-@bp.route("/studios/private-generations", methods=["GET"])
 def private_generations_redirect():
     """Route customers straight to the separate mature site for private/moderated creations."""
     target = sm.mature_site_url()
@@ -60,26 +41,8 @@ def private_generations_redirect():
     )
 
 
-@bp.route("/api/spicy/models", methods=["GET"])
-def spicy_models():
-    """Dropdown data. Public (model names + prices are not secret). Hide spicy with ?spicy=0."""
-    modality = (request.args.get("modality") or "image").strip().lower()
-    task = (request.args.get("task") or "").strip() or None
-    include_spicy = (request.args.get("spicy") or "1").strip() not in ("0", "false", "no")
-    try:
-        models = spicy_media.dropdown_models(modality, task=task, include_spicy=include_spicy)
-        return jsonify({"modality": modality, "count": len(models), "models": models})
-    except spicy_media.SpicyError as e:
-        return jsonify({"error": str(e), "models": []}), 502
 
-
-@bp.route("/api/spicy/studio-models", methods=["GET"])
-def spicy_studio_models():
-    """Family-grouped models with options + credit pricing for Photos & Videos UI."""
-    modality = (request.args.get("modality") or "image").strip().lower()
-    include_spicy = (request.args.get("spicy") or "0").strip() in ("1", "true", "yes")
-    try:
-        models = spicy_media.studio_models(modality, include_spicy=include_spicy)
+        models =
         return jsonify({
             "enabled": spicy_media.enabled(),
             "modality": modality,
@@ -188,7 +151,7 @@ def spicy_generate():
             resolved_model, _ = spicy_media.resolve_model_route(raw_model, modality="image", num_refs=len(dense_refs))
         except spicy_media.SpicyError as e:
             return jsonify({"error": str(e)}), 400
-        spicy_prompt = _clean_spicy_ref_prompt(a, a._apply_style(prompt, style))
+        spicy_prompt = {full_prompt}
         if not spicy_prompt:
             spicy_prompt = a._apply_style(a._photo_seed_prompt_for_aspect(aspect), style)
         est = spicy_media.estimate_credits(
