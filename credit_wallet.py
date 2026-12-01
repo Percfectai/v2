@@ -1,11 +1,13 @@
 """Unified Percfect credit wallet.
 
-One balance for everything:
-  • 1 credit = 1 image generate/unlock
-  • VIDEO_CREDITS_PER_SECOND — base gen 0–1 ref (default 3 → 6s = 18)
-  • VIDEO_REF_CREDITS_PER_SECOND — multi-ref 2–4 (default 6 → 6s = 36)
-  • VIDEO_EXTEND_CREDITS_PER_SECOND — extend (default 6 → +6s = 36)
-  • Trim free (local)
+One balance for everything. Five tiers:
+  • Standard image: 5 credits flat
+  • Standard video: 10 credits per second
+  • Spicy image: 10 credits flat
+  • Spicy video: 15 credits per second
+  • Trading card: 20 credits flat
+  • Build Your Character: 50 credits flat
+  • Starter pack: $10 = 1000 credits (1 cent per credit)
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
 New purchases add to picture_credits (video_credits still honored on read).
@@ -16,70 +18,73 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Optional
 
-IMAGE_CREDIT_COST = 1
+# —— Five-tier rate card ——
+STANDARD_IMAGE_CREDITS = 5
+STANDARD_VIDEO_CREDITS_PER_SEC = 10
+SPICY_IMAGE_CREDITS = 10
+SPICY_VIDEO_CREDITS_PER_SEC = 15
+TRADING_CARD_CREDITS = 20
+BUILD_YOUR_CHARACTER_CREDITS = 50
+
 # Photos still: each attached reference photo adds this on top of the base generate
 REFERENCE_PHOTO_CREDIT_COST = 1
-MAX_REFERENCE_PHOTOS = 3  # Photos 1️⃣📸2️⃣📸3️⃣📸
-# Percfect Precision (character super-accuracy path) — flat 5, no per-ref surcharge
-PERCFECT_PRECISION_COST = 5
+MAX_REFERENCE_PHOTOS = 3
 MAX_VIDEO_REFERENCE_PHOTOS = 4
 
 
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
     """Character front generate cost.
 
-    - Regular Generate: **1 credit flat** (reference photos do not add credits)
-    - Percfect Precision (super_accuracy): **5 credits flat**
+    - Regular Generate: 5 credits flat
+    - Build Your Character (super_accuracy): 50 credits flat
     """
     if super_accuracy:
-        return int(PERCFECT_PRECISION_COST)
-    return int(IMAGE_CREDIT_COST)
+        return int(BUILD_YOUR_CHARACTER_CREDITS)
+    return int(STANDARD_IMAGE_CREDITS)
 
 
 def photo_generate_cost(num_reference_photos: int = 0) -> int:
-    """Percfect Pictures — 1 base + 1 per ref (max 3 → 4). Independent of Characters."""
+    """Percfect Pictures — 5 base + 1 per ref (max 3 → 8)."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
-    if n <= 0:
-        return IMAGE_CREDIT_COST
-    return IMAGE_CREDIT_COST + (REFERENCE_PHOTO_CREDIT_COST * n)
+    return STANDARD_IMAGE_CREDITS + (REFERENCE_PHOTO_CREDIT_COST * n)
 
 
-def _video_rate() -> int:
-    """Base gen 0–1 ref. Nick: 3/s → 6s = 18."""
-    try:
-        return max(1, min(20, int(os.getenv("PERCFECT_VIDEO_CREDITS_PER_SECOND", "3"))))
-    except (TypeError, ValueError):
-        return 3
+def image_cost(count: int = 1) -> int:
+    return STANDARD_IMAGE_CREDITS * max(1, int(count))
 
 
-def _video_ref_rate() -> int:
-    """Multi-ref 2–4. Nick: 6/s → 6s = 36."""
-    try:
-        r = int(os.getenv("PERCFECT_VIDEO_REF_CREDITS_PER_SECOND", "6"))
-    except (TypeError, ValueError):
-        r = 6
-    return max(_video_rate(), min(20, r))
+def video_rate_for_refs(num_reference_images: int = 0) -> int:
+    return int(STANDARD_VIDEO_CREDITS_PER_SEC)
 
 
-def _video_extend_rate() -> int:
-    """Extend. Nick: 6/s → +6s = 36."""
-    try:
-        return max(1, min(20, int(os.getenv("PERCFECT_VIDEO_EXTEND_CREDITS_PER_SECOND", "6"))))
-    except (TypeError, ValueError):
-        return 6
+def video_cost(seconds: int, num_reference_images: int = 0) -> int:
+    """Standard video generate cost. 10 credits per second."""
+    return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
-VIDEO_CREDITS_PER_SECOND = _video_rate()
-VIDEO_REF_CREDITS_PER_SECOND = _video_ref_rate()
-VIDEO_EXTEND_CREDITS_PER_SECOND = _video_extend_rate()
+def extend_video_cost(seconds: int) -> int:
+    """Standard extend cost. 10 credits per second."""
+    return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
+
+
+def spicy_image_cost() -> int:
+    return SPICY_IMAGE_CREDITS
+
+
+def spicy_video_cost(seconds: int) -> int:
+    return max(1, int(seconds)) * SPICY_VIDEO_CREDITS_PER_SEC
+
+
+def trading_card_cost() -> int:
+    return TRADING_CARD_CREDITS
+
 
 # Battle Cards tickets (separate from credits)
-BATTLE_TICKET_COST = {6: 5, 10: 7, 15: 15}   # entry fee by duration
-BATTLE_TICKET_WIN = {6: 8, 10: 12, 15: 24}    # level-matched base win (handoff 4.2)
-# Gap = opponent level − your level. Farming down pays less than the entry (handoff 4.3).
+BATTLE_TICKET_COST = {6: 5, 10: 7, 15: 15}
+BATTLE_TICKET_WIN = {6: 8, 10: 12, 15: 24}
 TICKET_GAP_MULT = {3: 3.0, 2: 2.0, 1: 1.5, 0: 1.0, -1: 0.6, -2: 0.4, -3: 0.25}
 DAILY_FREE_TICKETS = 2
-CREDITS_PER_TICKET = 5  # buy tickets with credits
+CREDITS_PER_TICKET = 5
 
 
 def battle_ticket_cost(duration: int) -> int:
@@ -101,16 +106,14 @@ def battle_ticket_win(duration: int) -> int:
 
 
 def battle_ticket_payout(duration: int, my_level: int, opp_level: int) -> int:
-    """Win payout: base × gap multiplier, rounded (handoff 4.4 table)."""
     gap = max(-3, min(3, int(opp_level) - int(my_level)))
     return int(battle_ticket_win(duration) * TICKET_GAP_MULT[gap] + 0.5)
 
 
 def battle_loss_refund(duration: int, my_level: int, opp_level: int) -> int:
-    """Losing while fighting upward refunds half the entry, rounded down (handoff 4.5)."""
     return battle_ticket_cost(duration) // 2 if int(opp_level) > int(my_level) else 0
 
-# Generate lengths only (never 5). Extend uses VIDEO_EXTEND_OPTIONS.
+
 VIDEO_DURATION_OPTIONS = (6, 10, 15)
 VIDEO_EXTEND_OPTIONS = (6, 8, 10)
 
@@ -135,39 +138,24 @@ def snap_extend_duration(seconds, default: int = 6) -> int:
     return min(VIDEO_EXTEND_OPTIONS, key=lambda x: abs(x - s))
 
 
-def image_cost(count: int = 1) -> int:
-    return IMAGE_CREDIT_COST * max(1, int(count))
-
-
-def video_rate_for_refs(num_reference_images: int = 0) -> int:
-    n = max(0, min(int(MAX_VIDEO_REFERENCE_PHOTOS), int(num_reference_images or 0)))
-    if n >= 2:
-        return int(VIDEO_REF_CREDITS_PER_SECOND)
-    return int(VIDEO_CREDITS_PER_SECOND)
-
-
-def video_cost(seconds: int, num_reference_images: int = 0) -> int:
-    """Generate cost. 0–1 ref = base rate; 2+ refs = multi rate. Not extend."""
-    return max(1, int(seconds)) * video_rate_for_refs(num_reference_images)
-
-
-def extend_video_cost(seconds: int) -> int:
-    """Extend cost. Default 6/s → +6 = 36."""
-    return max(1, int(seconds)) * int(VIDEO_EXTEND_CREDITS_PER_SECOND)
-
-# ── One-time packs (no subscription) ─────────────────────
-# Session = ~5-hour creative binge at mixed image + short-video pace.
 CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
+    "starter": {
+        "name": "Starter",
+        "price": 1000,  # $10
+        "credits": 1000,
+        "tagline": "1000 credits at 1 cent each",
+        "price_id": None,
+    },
     "try": {
         "name": "Try",
-        "price": 700,       # $7
+        "price": 700,
         "credits": 75,
         "tagline": "Quick taste",
         "price_id": None,
     },
     "session": {
         "name": "Session Pass",
-        "price": 2900,      # $29
+        "price": 2900,
         "credits": 400,
         "tagline": "~5-hour creative session",
         "featured": True,
@@ -175,25 +163,24 @@ CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
     },
     "power": {
         "name": "Power",
-        "price": 5900,      # $59
+        "price": 5900,
         "credits": 900,
         "tagline": "Weekend warrior",
         "price_id": None,
     },
     "marathon": {
         "name": "Marathon",
-        "price": 9900,      # $99
+        "price": 9900,
         "credits": 1800,
         "tagline": "Maximum runway",
         "price_id": None,
     },
 }
 
-# ── Monthly subscriptions ────────────────────────────────
 SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     "creator": {
         "name": "Creator",
-        "price": 1900,      # $19/mo
+        "price": 1900,
         "credits_per_month": 300,
         "topup_bonus_pct": 15,
         "tagline": "Steady creator flow",
@@ -201,7 +188,7 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     },
     "pro": {
         "name": "Pro",
-        "price": 3900,      # $39/mo
+        "price": 3900,
         "credits_per_month": 750,
         "topup_bonus_pct": 25,
         "tagline": "Daily production",
@@ -210,7 +197,7 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     },
     "studio": {
         "name": "Studio",
-        "price": 7900,      # $79/mo
+        "price": 7900,
         "credits_per_month": 2000,
         "topup_bonus_pct": 35,
         "tagline": "Team-scale output",
@@ -218,25 +205,17 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Legacy Stripe Dashboard Price IDs (STRIPE_PRICE_STARTER / CREATOR / PRO, STRIPE_SUB_*)
-# were often STALE (e.g. old $5/$10/$25 packs) while the buy-credits UI showed
-# Try $7 / Session $29 / Power $59. Checkout then charged the wrong amount.
-# Default: NEVER attach them — always charge unit_amount from this file.
-# Opt-in only if you have verified Dashboard prices match CREDIT_PACKAGES exactly:
-#   STRIPE_USE_DASHBOARD_PRICE_IDS=1
 _LEGACY_PRICE_ENV = {
     "try": "STRIPE_PRICE_STARTER",
-    "session": "STRIPE_PRICE_CREATOR",  # misnamed env — was old "Creator" pack, not Session
+    "session": "STRIPE_PRICE_CREATOR",
     "power": "STRIPE_PRICE_PRO",
 }
 
 
 def attach_stripe_price_ids() -> None:
-    """Optionally bind Dashboard price IDs. Off by default so UI amount = charge amount."""
     import os
     raw = (os.getenv("STRIPE_USE_DASHBOARD_PRICE_IDS") or "").strip().lower()
     if raw not in ("1", "true", "yes"):
-        # Ensure no stale price_id from a previous attach in-process
         for pkg in CREDIT_PACKAGES.values():
             pkg["price_id"] = None
         for plan in SUBSCRIPTION_PLANS.values():
@@ -244,11 +223,11 @@ def attach_stripe_price_ids() -> None:
         return
     for key, env_name in _LEGACY_PRICE_ENV.items():
         if key in CREDIT_PACKAGES:
-            pid = (os.getenv(env_name) or "").strip()
+            pid = (os.environ.get(env_name) or "").strip()
             if pid:
                 CREDIT_PACKAGES[key]["price_id"] = pid
     for key in SUBSCRIPTION_PLANS:
-        pid = (os.getenv(f"STRIPE_SUB_{key.upper()}") or "").strip()
+        pid = (os.environ.get(f"STRIPE_SUB_{key.upper()}") or "").strip()
         if pid:
             SUBSCRIPTION_PLANS[key]["price_id"] = pid
 
@@ -256,17 +235,26 @@ def attach_stripe_price_ids() -> None:
 def credit_balance(row: Optional[Dict[str, Any]]) -> int:
     if not row:
         return 0
+    # Unified credits column first, fall back to legacy merge
+    if row.get("credits") is not None:
+        return int(row.get("credits") or 0)
     return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
 
 
 def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
-    """Return new picture_credits/video_credits after spending amount, or None if short."""
     amount = int(amount)
     if amount <= 0:
+        if row.get("credits") is not None:
+            return {"credits": int(row.get("credits") or 0)}
         return {
             "picture_credits": int(row.get("picture_credits") or 0),
             "video_credits": int(row.get("video_credits") or 0),
         }
+    if row.get("credits") is not None:
+        cur = int(row.get("credits") or 0)
+        if cur < amount:
+            return None
+        return {"credits": cur - amount}
     pic = int(row.get("picture_credits") or 0)
     vid = int(row.get("video_credits") or 0)
     total = pic + vid
@@ -281,8 +269,9 @@ def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
 
 
 def add_credits_update(row: Dict[str, Any], amount: int) -> Dict[str, int]:
-    """Add credits to wallet (consolidates into picture_credits)."""
     amount = int(amount)
+    if row.get("credits") is not None:
+        return {"credits": int(row.get("credits") or 0) + amount}
     pic = int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0) + amount
     return {"picture_credits": pic, "video_credits": 0}
 

@@ -138,7 +138,6 @@ def insert_video_generation(
         inserted = (res.data or [{}])[0] or {}
     except Exception as e:
         msg = str(e).lower()
-        # Live DB may lack chain_id and/or source_page until migrations run.
         if "column" in msg or "chain_id" in msg or "source_page" in msg:
             slim = {k: v for k, v in row.items() if k != "source_page"}
             try:
@@ -161,5 +160,48 @@ def insert_video_generation(
         "id": inserted.get("id"),
         "chain_id": cid,
         "url": output_url,
+        "prompt": prompt or "",
+    }
+
+
+def insert_spicy_video_generation(
+    supabase,
+    user_id: int,
+    prompt: str,
+    mega_handle: str,
+    *,
+    chain_id: str = None,
+    model: str = "",
+    duration: int = 0,
+    credits_charged: int = 0,
+    task_id: str = "",
+) -> dict:
+    """Spicy variant: writes to private_library_items, never the public generations table."""
+    cid = str(chain_id or "").strip() or new_video_chain_id()
+    now = datetime.datetime.utcnow().isoformat()
+    row = {
+        "user_id": user_id,
+        "type": "video",
+        "prompt": prompt or "",
+        "mega_handle": mega_handle,
+        "model_id": model,
+        "duration": duration,
+        "credits_charged": credits_charged,
+        "task_id": task_id,
+        "chain_id": cid,
+        "is_spicy": True,
+        "status": "ready",
+        "created_at": now,
+    }
+    try:
+        res = supabase.table("private_library_items").insert(row).execute()
+        inserted = (res.data or [{}])[0] or {}
+    except Exception:
+        log.exception("insert_spicy_video_generation failed")
+        raise
+    return {
+        "id": inserted.get("id"),
+        "chain_id": cid,
+        "mega_handle": mega_handle,
         "prompt": prompt or "",
     }

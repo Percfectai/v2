@@ -63,14 +63,12 @@ def _mega_upload(user_id, task_id, kind, raw_bytes, content_type):
     m = mega.Mega()
     m.login(email, password)
 
-    # Ensure per-user folder exists
     folder_name = f"vault/{user_id}"
     try:
         folder = m.find(folder_name)
     except Exception:
         folder = None
     if not folder:
-        # create nested path
         parts = folder_name.split("/")
         parent = None
         for p in parts:
@@ -80,7 +78,6 @@ def _mega_upload(user_id, task_id, kind, raw_bytes, content_type):
     ext = "mp4" if kind == "video" else ("jpg" if "jpeg" in content_type else "png")
     filename = f"{task_id}.{ext}"
     m.write_bytes(raw_bytes, filename, folder)
-    # Return the MEGA node handle for the row
     node = m.find(f"{folder_name}/{filename}")
     return node.get("h") if isinstance(node, dict) else str(node)
 
@@ -118,7 +115,6 @@ def spicy_callback():
     if sb is None:
         return {"ok": False, "error": "no supabase"}, 500
 
-    # Idempotency: skip if we already recorded this task
     existing = sb.table(VAULT_TABLE).select("id").eq("task_id", task_id).execute()
     if existing.data:
         return {"ok": True, "duplicate": True}
@@ -169,7 +165,6 @@ def spicy_callback():
                 pass
         return {"ok": False, "error": "no asset url"}, 200
 
-    # Stream bytes from SpicyAPI's CDN — server-side only, never the browser
     try:
         import requests
         r = requests.get(url, timeout=120)
@@ -197,7 +192,6 @@ def spicy_callback():
                 pass
         return {"ok": False, "error": "download failed"}, 200
 
-    # Upload to MEGA under the user's folder — single master account
     try:
         mega_handle = _mega_upload(user_id, task_id, kind, raw, ctype)
     except Exception as e:
@@ -221,7 +215,6 @@ def spicy_callback():
                 pass
         return {"ok": False, "error": "MEGA upload failed"}, 200
 
-    # Finalize: row + credit charge in one shot
     sb.table(VAULT_TABLE).insert([
         {
             "user_id": user_id,

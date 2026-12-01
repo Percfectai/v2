@@ -22,8 +22,6 @@ SPICY_IMAGE_MODEL = "alibaba/z-image-spicy/text-to-image"
 SPICY_VIDEO_MODEL = "alibaba/wan-2.6-flash/image-to-video"
 SPICY_EXTEND_MODEL = "alibaba/wan-2.6-flash/video-extend"
 
-# Unified credit rates: 5 standard image, 10 standard video/sec,
-# 10 spicy image flat, 15 spicy video/sec, 20 trading card, 50 build-your-character.
 SPICY_IMAGE_CREDITS = 10
 SPICY_VIDEO_CREDITS_PER_SEC = 15
 
@@ -35,7 +33,6 @@ def _reject_batch(job):
 def run_spicy_image(job: dict) -> dict:
     key = spicy_keys.use_key()
     cost = SPICY_IMAGE_CREDITS
-    # credit check happens in the runner before dispatch
     result = spicy_media.create_task_with_callback(
         model=SPICY_IMAGE_MODEL,
         input_payload={
