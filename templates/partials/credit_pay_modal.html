@@ -1,14 +1,79 @@
 <div class="modal fade" id="creditPayModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="modal-content" style="background:var(--bg-2);border:1px solid var(--border-2);border-radius:20px;">
+    <div class="modal-content" style="background:var(--bg-2,#121524);border:1px solid var(--border-2,#333);border-radius:20px;color:#f1f5f9;">
       <div class="modal-body p-4">
         <button type="button" class="btn-close" data-bs-dismiss="modal" style="filter:invert(1);opacity:0.5;position:absolute;top:1.25rem;right:1.25rem;"></button>
         <h5 style="font-weight:700;margin-bottom:.35rem;">Need more credits</h5>
-        <p id="credit-pay-msg" style="color:var(--text-muted);font-size:.9rem;margin-bottom:1.25rem;"></p>
-        <div id="credit-pack-picker" class="row g-3 mb-3"></div>
-        <div id="credit-checkout-mount" style="display:none;min-height:420px;"></div>
-        <p style="font-size:.75rem;color:var(--text-muted);text-align:center;margin:0;">🔒 Secured by Stripe · your character stays on this page</p>
+        <p id="credit-pay-msg" style="color:#94a3b8;font-size:.9rem;margin-bottom:1.25rem;">You've run out of credits. Pick a pack to continue.</p>
+        <div id="credit-pack-picker" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:1.25rem;">
+          <a href="/credits?pack=pack_10" class="btn" style="display:block;padding:1rem;border-radius:14px;border:1px solid #334155;background:#0f172a;color:#fff;text-decoration:none;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:800;">100</div>
+            <div style="font-size:.8rem;color:#94a3b8;">credits</div>
+            <div style="margin-top:.4rem;font-weight:700;color:#38bdf8;">$10</div>
+          </a>
+          <a href="/credits?pack=pack_20" class="btn" style="display:block;padding:1rem;border-radius:14px;border:1px solid #334155;background:#0f172a;color:#fff;text-decoration:none;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:800;">200</div>
+            <div style="font-size:.8rem;color:#94a3b8;">credits</div>
+            <div style="margin-top:.4rem;font-weight:700;color:#38bdf8;">$20</div>
+          </a>
+          <a href="/credits?pack=pack_30" class="btn" style="display:block;padding:1rem;border-radius:14px;border:2px solid #e11d48;background:#1e1b4b;color:#fff;text-decoration:none;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:800;">300</div>
+            <div style="font-size:.8rem;color:#94a3b8;">credits</div>
+            <div style="margin-top:.4rem;font-weight:700;color:#f472b6;">$30</div>
+            <div style="font-size:.7rem;color:#fbbf24;">Popular</div>
+          </a>
+          <a href="/credits?pack=pack_50" class="btn" style="display:block;padding:1rem;border-radius:14px;border:1px solid #334155;background:#0f172a;color:#fff;text-decoration:none;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:800;">550</div>
+            <div style="font-size:.8rem;color:#94a3b8;">credits</div>
+            <div style="margin-top:.4rem;font-weight:700;color:#38bdf8;">$50</div>
+            <div style="font-size:.7rem;color:#86efac;">Best value</div>
+          </a>
+        </div>
+        <div style="text-align:center;">
+          <a href="/credits" style="color:#94a3b8;font-size:.85rem;">View all options on the credits page →</a>
+        </div>
+        <p style="font-size:.75rem;color:#64748b;text-align:center;margin:1rem 0 0;">🔒 Secured by Stripe</p>
       </div>
     </div>
   </div>
 </div>
+<script>
+(function () {
+  // Auto-open the buy-credits popup when a generation fails for lack of credits
+  function isCreditError(msg) {
+    if (!msg) return false;
+    var s = String(msg).toLowerCase();
+    return /credit|not enough|insufficient|buy credits|no credits/.test(s);
+  }
+  function showCreditPopup(msg) {
+    var el = document.getElementById('creditPayModal');
+    if (!el) return;
+    var msgEl = document.getElementById('credit-pay-msg');
+    if (msgEl && msg) msgEl.textContent = msg;
+    try {
+      if (window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(el).show();
+      } else {
+        el.style.display = 'block';
+        el.classList.add('show');
+      }
+    } catch (e) {
+      el.style.display = 'block';
+    }
+  }
+  window.showCreditPopup = showCreditPopup;
+  // Hook fetch so credit errors surface the popup automatically
+  var origFetch = window.fetch;
+  window.fetch = function () {
+    return origFetch.apply(this, arguments).then(function (res) {
+      if (res.status === 402 || res.status === 403) {
+        res.clone().json().then(function (data) {
+          var err = (data && (data.error || data.message)) || '';
+          if (isCreditError(err)) showCreditPopup(err);
+        }).catch(function () {});
+      }
+      return res;
+    });
+  };
+})();
+</script>
