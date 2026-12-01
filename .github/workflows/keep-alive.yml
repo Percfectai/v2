@@ -1,0 +1,15 @@
+name: Keep Alive
+
+on:
+  schedule:
+    # Every 14 minutes — Render free tier sleeps at 15
+    - cron: '*/14 * * * *'
+  workflow_dispatch:
+
+jobs:
+  poke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poke percfectai.com
+        run: |
+          curl -fsS --max-time 30 https://percfectai.com/healthz || exit 1
