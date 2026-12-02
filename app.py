@@ -4077,7 +4077,7 @@ def ping():
 # own public URL every 10 min so inbound traffic never stops and it stays warm.
 def _self_keepalive():
     import time
-    base = os.environ.get("RENDER_EXTERNAL_URL", "https://percfectstudios.onrender.com").rstrip("/")
+    base = os.environ.get("RENDER_EXTERNAL_URL", "https://percfectai-v2.onrender.com").rstrip("/")
     url = f"{base}/ping"
     while True:
         time.sleep(600)  # 10 min — comfortably beats the ~15 min idle window

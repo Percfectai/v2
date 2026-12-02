@@ -109,5 +109,4 @@ _wire_card_studio()
 _wire_comics()
 _wire_password_reset()
 _wire_keep_alive()
-# TEMP: disabled to restore site after full-page 503 following recent wiring
-# _wire_spicy_callback()
+_wire_spicy_callback()
