@@ -127,7 +127,7 @@ def spicy_callback():
     data = payload.get("data") or payload
     task_id = data.get("taskId") or data.get("task_id") or ""
     state = data.get("state") or ""
-    meta = data.get("metadata") or data.get("meta") or []
+    meta = data.get("metadata") or data.get("meta") or {}
     user_id = meta.get("user_id")
     kind = (meta.get("kind") or "image").lower()
     model_id = meta.get("model") or ""
