@@ -118,3 +118,16 @@ SPICY_HANDLERS = {
     "extend_spicy": run_spicy_extend,
     "batch_spicy": _reject_batch,
 }
+
+
+def _register_spicy_handlers():
+    """Register spicy kinds into the central task registry."""
+    try:
+        from studio_task_handlers import TASK_HANDLERS
+        for kind, fn in SPICY_HANDLERS.items():
+            TASK_HANDLERS[kind] = fn
+    except Exception as e:
+        log.warning("spicy handler registration failed: %s", e)
+
+
+_register_spicy_handlers()
