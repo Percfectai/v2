@@ -29,33 +29,10 @@ cb = Blueprint("spicy_callback", __name__)
 VAULT_TABLE = "private_library_items"
 MATURE_SITE = "https://pornvault.si"
 
-# 10 credits = $1.00 to the user
-CREDITS_PER_DOLLAR = 10
-
 
 def init_app(flask_app) -> None:
     if cb.name not in getattr(flask_app, "blueprints", {}):
         flask_app.register_blueprint(cb)
-
-
-def _cost_fields(credits: int, kind: str, duration_seconds: int = 0) -> dict:
-    """Admin-only cost snapshot stored on the row.
-
-    credit_value_usd = what the user paid (10 credits = $1).
-    estimated_provider_cost_cents = rough cost to us (1-2 cents for images).
-    """
-    credits = int(credits or 0)
-    value = round(credits / CREDITS_PER_DOLLAR, 4)
-    if kind == "video":
-        secs = max(1, int(duration_seconds or 0))
-        provider_cents = round(secs * 1.5, 2)
-    else:
-        provider_cents = 1.5
-    return {
-        "credits_charged": credits,
-        "credit_value_usd": value,
-        "estimated_provider_cost_cents": provider_cents,
-    }
 
 
 def _verify_signature(raw_body: bytes, signature: str) -> bool:
@@ -133,7 +110,6 @@ def spicy_callback():
     model_id = meta.get("model") or ""
     prompt = meta.get("prompt") or ""
     cost = int(meta.get("cost") or 0)
-    duration = int(meta.get("duration_seconds") or meta.get("duration") or 0)
     is_admin = bool(meta.get("is_admin"))
 
     if not task_id or not user_id:
@@ -160,7 +136,6 @@ def spicy_callback():
                 "status": "failed",
                 "error_message": str(err)[:2000],
                 "charged": 0,
-                **_cost_fields(0, kind, duration),
             }
         ]).execute()
         if not is_admin and cost:
@@ -186,7 +161,6 @@ def spicy_callback():
                 "status": "failed",
                 "error_message": "succeeded but no asset url in payload",
                 "charged": 0,
-                **_cost_fields(0, kind, duration),
             }
         ]).execute()
         if not is_admin and cost:
@@ -214,7 +188,6 @@ def spicy_callback():
                 "status": "failed",
                 "error_message": f"asset download failed: {e}"[:2000],
                 "charged": 0,
-                **_cost_fields(0, kind, duration),
             }
         ]).execute()
         if not is_admin and cost:
@@ -238,7 +211,6 @@ def spicy_callback():
                 "status": "failed",
                 "error_message": f"MEGA upload failed: {e}"[:2000],
                 "charged": 0,
-                **_cost_fields(0, kind, duration),
             }
         ]).execute()
         if not is_admin and cost:
@@ -261,7 +233,6 @@ def spicy_callback():
             "content_type": ctype,
             "charged": charged,
             "mature_site_url": MATURE_SITE,
-            **_cost_fields(charged, kind, duration),
         }
     ]).execute()
 
