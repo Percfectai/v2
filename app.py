@@ -4239,8 +4239,8 @@ def cards_hub_page():
 @app.route("/reup")
 @app.route("/studios/re-up")
 def reup_hub_page():
-    """Re-Up hub: film-strip options — Credits / Account / Support live; rest UC."""
-    return Response(_layout_page_html("reup"), mimetype="text/html")
+    """Re-Up hub: credits, library, profile, password, billing, API keys, support."""
+    return render_template("reup.html")
 
 
 @app.route("/credits")

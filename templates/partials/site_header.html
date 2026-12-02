@@ -1,0 +1,20 @@
+<link rel="stylesheet" href="/static/css/site_header.css?v=1">
+<header class="pf-header" id="pfHeader">
+  <a class="pf-logo" href="/" aria-label="PercfectAI home"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI" onerror="this.onerror=null;this.src='/static/assets/brand/logo_percfect_studios.jpg'"></a>
+  <div class="pf-right">
+    {% if current_user.is_authenticated %}
+      <a class="pf-chip" href="/credits"><span id="pfCredits">…</span>&nbsp;credits</a>
+      <a class="pf-btn" href="/re-up">Re-Up</a>
+    {% else %}
+      <a class="pf-btn pf-ghost" href="/login?next={{ request.path }}">Log in</a>
+      <a class="pf-btn" href="/register">Create account</a>
+    {% endif %}
+  </div>
+</header>
+{% if current_user.is_authenticated %}
+<script>
+(function(){var el=document.getElementById('pfCredits');if(!el)return;
+fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null})
+.then(function(d){el.textContent=d?Number(d.credits||0).toLocaleString():'0'}).catch(function(){el.textContent='0'});})();
+</script>
+{% endif %}

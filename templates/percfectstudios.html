@@ -298,7 +298,7 @@
           {# QT-style: yellow range = keep · two handles · scrub · Trim saves NEW source · then Extend #}
           <div id="extend-trim-wrap" class="extend-trim-wrap">
             <p class="credit-note" style="margin:0 0 .4rem;text-align:left;">
-              <strong style="color:#fbbf24">Yellow</strong> = keep · drag handles · free Trim saves a new clip · then Extend
+              <strong style="color:#39c0e6">Blue</strong> = keep · drag handles · free Trim saves a new clip · then Extend
             </p>
             <div class="clip-hl-track" id="clip-hl-track" title="Drag yellow ends to set in/out">
               <div class="clip-hl-rail"></div>
@@ -660,9 +660,9 @@ body.theme-videos .videos-result-one {
   top: 3px; bottom: 3px; left: 0;
   min-width: 16px;
   border-radius: 6px;
-  background: rgba(251, 191, 36, 0.45);
-  border: 2px solid #fbbf24;
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+  background: rgba(57,192,230, 0.45);
+  border: 2px solid #39c0e6;
+  box-shadow: 0 0 12px rgba(57,192,230, 0.35);
   z-index: 2;
   pointer-events: none;
 }
@@ -670,7 +670,7 @@ body.theme-videos .videos-result-one {
   position: absolute;
   top: -2px; bottom: -2px;
   width: 12px;
-  background: #fbbf24;
+  background: #39c0e6;
   border-radius: 3px;
   cursor: ew-resize;
   pointer-events: auto;
@@ -1308,7 +1308,7 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .library-sub { font-size:.65rem; margin-bottom:.5rem; }
 .library-empty { font-size:.85rem; color:var(--text-muted); padding:1rem; border:1px dashed var(--border-2); border-radius:12px; margin-bottom:.75rem; }
 .library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:.55rem; margin-bottom:.5rem; }
-.library-tile-chain { box-shadow: 0 0 0 2px rgba(224,169,78,.45); }
+.library-tile-chain { box-shadow: 0 0 0 2px rgba(57,192,230,.45); }
 .library-tile-chain .library-type-badge { min-width: 2.4rem; text-align: center; }
 /* Videos page: last 6 + “All videos” tile → full library videos tab */
 .last6-head { margin-bottom: 0.55rem; }
@@ -3509,7 +3509,7 @@ function suggestTrimForTooLong(rawMsg) {
   if (lab) lab.textContent = 'Clip too long to extend — set yellow range, hit Trim (free), then Extend';
   const tb = document.getElementById('trim-apply-btn');
   if (tb) {
-    tb.style.boxShadow = '0 0 0 2px #fbbf24';
+    tb.style.boxShadow = '0 0 0 2px #39c0e6';
     setTimeout(() => { tb.style.boxShadow = ''; }, 2800);
   }
   document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

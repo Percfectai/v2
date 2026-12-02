@@ -369,7 +369,7 @@
 }
 .vanessa-voice-status.listening { color: #fb7185; }
 .vanessa-voice-status.speaking { color: #c4b5fd; }
-.vanessa-voice-status.thinking { color: #fcd34d; }
+.vanessa-voice-status.thinking { color: #7ec8ff; }
 .vanessa-voice-status.listening::before,
 .vanessa-voice-status.speaking::before,
 .vanessa-voice-status.thinking::before {

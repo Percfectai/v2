@@ -1,8 +1,64 @@
-{% extends "base.html" %}
-{% block title %}API Keys — Percfect Studios{% endblock %}
+{% extends "neon_base.html" %}
+{% block title %}API Keys · PercfectAI{% endblock %}
 {% block content %}
-<div style="max-width:800px; margin:40px auto; padding:20px;">
-    <h1>API Keys</h1>
-    <!-- STUB -->
+<h1>API KEYS</h1>
+<p class="sub">Use Percfect from your own apps · keys are shown once</p>
+<div style="max-width:760px;margin:0 auto">
+  <form class="panel" id="newKey" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input class="input" style="flex:1 1 220px" id="keyName" maxlength="40" placeholder="Key name, e.g. my-app">
+    <button class="btn" type="submit" style="width:auto;margin:0;padding:11px 22px">Create key</button>
+  </form>
+  <div class="panel" id="shown" style="display:none;margin-top:14px;border-color:#39c0e6">
+    <div class="amount">Your new key</div>
+    <p class="small" style="margin:6px 0 10px">Copy it now. For your safety we can't show it again.</p>
+    <div style="display:flex;gap:8px"><input class="input" id="rawKey" readonly><button class="btn ghost" id="copyKey" type="button" style="width:auto;margin:0;padding:11px 18px">Copy</button></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <div class="amount" style="margin-bottom:8px">Your keys</div>
+    <table class="simple" id="keys"><tr><th>Name</th><th>Starts with</th><th>Created</th><th></th></tr></table>
+    <p class="small" id="noKeys" style="margin-top:10px;display:none">No keys yet.</p>
+    <p class="small" id="keyErr" style="margin-top:10px;color:#ffb3b3"></p>
+  </div>
+  <div class="panel small" style="margin-top:14px;line-height:1.7">
+    Send your key as <code>Authorization: Bearer &lt;key&gt;</code>. Calls are charged to your credit balance at the same prices as the site.
+    Check your balance with <code>GET /api/v1/me</code>.
+  </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var table=document.getElementById('keys'), none=document.getElementById('noKeys'), err=document.getElementById('keyErr');
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
+  function load(){
+    fetch('/account/api-keys',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+      table.querySelectorAll('tr.k').forEach(function(r){r.remove()});
+      var keys=(d.keys||[]).filter(function(k){return !k.revoked_at});
+      none.style.display=keys.length?'none':'block';
+      keys.forEach(function(k){
+        var tr=document.createElement('tr'); tr.className='k';
+        tr.innerHTML='<td>'+esc(k.name)+'</td><td><code>'+esc(k.key_prefix)+'…</code></td><td>'+esc((k.created_at||'').slice(0,10))+'</td>'+
+          '<td style="text-align:right"><button class="btn ghost" style="width:auto;margin:0;padding:6px 12px">Revoke</button></td>';
+        tr.querySelector('button').onclick=function(){
+          if(!confirm('Revoke "'+k.name+'"? Apps using it stop working right away.'))return;
+          fetch('/account/api-keys/'+encodeURIComponent(k.id),{method:'DELETE',credentials:'same-origin'}).then(load);
+        };
+        table.appendChild(tr);
+      });
+    }).catch(function(){err.textContent='Could not load your keys. Refresh to try again.'});
+  }
+  document.getElementById('newKey').addEventListener('submit',function(e){
+    e.preventDefault(); err.textContent='';
+    fetch('/account/api-keys',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:document.getElementById('keyName').value||'default'})})
+    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})}).then(function(res){
+      if(!res.ok){err.textContent=(res.d&&res.d.error)||'Could not create a key.';return;}
+      document.getElementById('rawKey').value=res.d.key; document.getElementById('shown').style.display='block';
+      document.getElementById('keyName').value=''; load();
+    });
+  });
+  document.getElementById('copyKey').onclick=function(){var i=document.getElementById('rawKey');i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='Copied';};
+  load();
+})();
+</script>
 {% endblock %}

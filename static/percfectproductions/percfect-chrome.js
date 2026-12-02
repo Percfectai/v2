@@ -14,18 +14,18 @@
       /* Match Percfect World chrome */
       "body.bg-bg{background:#07080c !important;}",
       "header.flex.items-center{min-height:56px;padding-top:10px !important;padding-bottom:10px !important;",
-      "  border-bottom:1px solid rgba(224,169,78,.22) !important;background:rgba(8,10,14,.92) !important;}",
+      "  border-bottom:1px solid rgba(57,192,230,.22) !important;background:rgba(8,10,14,.92) !important;}",
       "header a[aria-label] img,#pp-site-logo{height:40px !important;width:auto !important;max-width:200px;",
       "  object-fit:contain !important;display:block;}",
       "#pp-wallet{margin-left:auto;display:flex;align-items:center;gap:8px;}",
       "#pp-wallet .chip{font:600 12px/1 system-ui,sans-serif;padding:6px 10px;border-radius:999px;",
-      "  border:1px solid rgba(224,169,78,.35);color:#e0a94e;background:rgba(0,0,0,.35);}",
+      "  border:1px solid rgba(57,192,230,.35);color:#39c0e6;background:rgba(0,0,0,.35);}",
       "#pp-wallet a{font:600 11px/1 system-ui,sans-serif;color:rgba(200,210,230,.55);text-decoration:none;",
       "  letter-spacing:.08em;text-transform:uppercase;}",
-      "#pp-wallet a:hover{color:#e0a94e;}",
+      "#pp-wallet a:hover{color:#39c0e6;}",
       /* Film-strip clips on timeline */
       ".timeline-hatch [data-clip]{border-radius:4px !important;",
-      "  box-shadow:inset 0 0 0 1px rgba(224,169,78,.25), 0 4px 12px rgba(0,0,0,.35) !important;}",
+      "  box-shadow:inset 0 0 0 1px rgba(57,192,230,.25), 0 4px 12px rgba(0,0,0,.35) !important;}",
       ".timeline-hatch [data-clip]::before,.timeline-hatch [data-clip]::after{",
       "  content:'';position:absolute;top:0;bottom:0;width:6px;opacity:.55;",
       "  background:repeating-linear-gradient(180deg,#111 0 4px,transparent 4px 8px);pointer-events:none;}",
@@ -44,11 +44,11 @@
       "  transform:none !important;z-index:1100 !important;}",
       /* Always-available Add videos strip (upload + library) */
       "#pp-cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:14px;",
-      "  border-bottom:1px solid rgba(224,169,78,.18);background:rgba(12,14,20,.9);}",
+      "  border-bottom:1px solid rgba(57,192,230,.18);background:rgba(12,14,20,.9);}",
       "#pp-cta button,#pp-cta a.btn{font:700 12px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;",
-      "  padding:10px 14px;border-radius:999px;border:1px solid rgba(224,169,78,.4);cursor:pointer;",
-      "  background:rgba(224,169,78,.12);color:#f2efe8;text-decoration:none;}",
-      "#pp-cta button.primary,#pp-cta a.primary{background:#e0a94e;color:#111;border-color:#e0a94e;}",
+      "  padding:10px 14px;border-radius:999px;border:1px solid rgba(57,192,230,.4);cursor:pointer;",
+      "  background:rgba(57,192,230,.12);color:#f2efe8;text-decoration:none;}",
+      "#pp-cta button.primary,#pp-cta a.primary{background:#39c0e6;color:#111;border-color:#39c0e6;}",
       "#pp-cta .pp-note{font:500 11px/1.3 system-ui,sans-serif;color:rgba(200,210,230,.55);width:100%;text-align:center;}",
     ].join("");
     document.head.appendChild(css);

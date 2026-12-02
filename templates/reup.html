@@ -1,0 +1,44 @@
+{% extends "neon_base.html" %}
+{% block title %}Re-Up · PercfectAI{% endblock %}
+{% block head %}
+<style>
+.hub{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:860px){.hub{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.hub{grid-template-columns:1fr}}
+.tile{display:flex;flex-direction:column;gap:8px;padding:22px;border-radius:16px;border:1px solid rgba(57,192,230,.25);
+  background:linear-gradient(160deg,rgba(57,192,230,.08),rgba(43,127,212,.03) 60%,transparent);transition:transform .15s,border-color .15s,box-shadow .15s;min-height:150px}
+.tile:hover{transform:translateY(-3px);border-color:#39c0e6;box-shadow:0 14px 36px rgba(43,127,212,.22)}
+.tile .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(57,192,230,.14);font-size:1.35rem}
+.tile b{font-family:var(--font-display);letter-spacing:.08em;font-size:1.6rem;color:var(--ink)}
+.tile span{color:var(--muted);font-size:.95rem;line-height:1.4}
+.tile .val{margin-top:auto;color:var(--gold);font-weight:700}
+</style>
+{% endblock %}
+{% block content %}
+<h1>RE-UP</h1>
+<p class="sub">Credits, account and help, all in one place</p>
+<div class="hub">
+  <a class="tile" href="/credits"><div class="ic">💳</div><b>CREDITS</b><span>Buy packs, a custom amount or a monthly plan.</span>
+    {% if current_user.is_authenticated %}<div class="val" id="hubBal">… credits</div>{% endif %}</a>
+  <a class="tile" href="/studios/library"><div class="ic">🖼️</div><b>LIBRARY</b><span>Every picture, video, character and card you've made.</span></a>
+  <a class="tile" href="/settings?tab=personal"><div class="ic">👤</div><b>PROFILE</b><span>Display name, username, email and social links.</span></a>
+  <a class="tile" href="/settings?tab=password"><div class="ic">🔒</div><b>PASSWORD</b><span>Change your password or reset it by email.</span></a>
+  <a class="tile" href="/settings?tab=billing"><div class="ic">🧾</div><b>BILLING</b><span>Saved cards, receipts and your monthly plan.</span></a>
+  <a class="tile" href="/re-up/api-keys"><div class="ic">🔑</div><b>API KEYS</b><span>Your keys for using Percfect from other apps.</span></a>
+  <a class="tile" href="/support"><div class="ic">💬</div><b>SUPPORT</b><span>Live help, answers and contact.</span></a>
+  <a class="tile" href="/settings?tab=offers"><div class="ic">🎁</div><b>PROMO CODES</b><span>Redeem a code for free credits.</span></a>
+  {% if current_user.is_authenticated %}
+  <a class="tile" href="/logout"><div class="ic">↩</div><b>LOG OUT</b><span>Sign out of this device.</span></a>
+  {% else %}
+  <a class="tile" href="/register"><div class="ic">✨</div><b>CREATE ACCOUNT</b><span>Sign up and start generating.</span></a>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{% if current_user.is_authenticated %}
+<script>
+fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+  var el=document.getElementById('hubBal'); if(el&&d) el.textContent=Number(d.credits||0).toLocaleString()+' credits';});
+</script>
+{% endif %}
+{% endblock %}

@@ -5,7 +5,7 @@
 <div id="arena-stage" class="container" style="max-width: 1100px; margin: 32px auto; padding: 0 16px;">
   <!-- Arena Header -->
   <div class="arena-header text-center" style="margin-bottom: 24px;">
-    <h1 style="font-size: clamp(2rem, 5vw, 3rem); font-weight: 900; letter-spacing: -0.03em; margin-bottom: 8px; background: linear-gradient(135deg, #fff8f0, #f0c674 40%, #e8a54b 70%, #c45c2a); -webkit-background-clip: text; background-clip: text; color: transparent;">The Arena</h1>
+    <h1 style="font-size: clamp(2rem, 5vw, 3rem); font-weight: 900; letter-spacing: -0.03em; margin-bottom: 8px; background: linear-gradient(135deg, #fff8f0, #f0c674 40%, #39c0e6 70%, #c45c2a); -webkit-background-clip: text; background-clip: text; color: transparent;">The Arena</h1>
     <p style="color: var(--text-muted, #b8a08a); font-size: 1rem;">Pick two players — library opens from the corner</p>
   </div>
 
@@ -16,7 +16,7 @@
       <div id="p1-name" style="font-weight: 700; font-size: 1.1rem; color: var(--accent-3, #f5e0b8);">P1 Choose player</div>
       <span style="font-size: 0.8rem; color: var(--text-muted, #b8a08a);">Click to select</span>
     </div>
-    <div class="vs-badge" style="font-weight: 900; font-size: 1.8rem; color: var(--accent, #e8a54b); padding: 12px; text-shadow: 0 0 16px rgba(232, 165, 75, 0.4); text-align: center;">VS</div>
+    <div class="vs-badge" style="font-weight: 900; font-size: 1.8rem; color: var(--accent, #39c0e6); padding: 12px; text-shadow: 0 0 16px rgba(57,192,230, 0.4); text-align: center;">VS</div>
     <div class="player-card" id="p2-card" onclick="openCharacterPicker(2)" style="background: var(--bg-2, #16110d); border: 2px dashed var(--border-2, #5c4330); border-radius: 14px; padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.2s ease;">
       <div id="p2-avatar" style="font-size: 2.5rem; margin-bottom: 8px;">👤</div>
       <div id="p2-name" style="font-weight: 700; font-size: 1.1rem; color: var(--accent-3, #f5e0b8);">P2 Choose player</div>
@@ -36,7 +36,7 @@
       <div class="control-group" style="margin-bottom: 20px;">
         <label style="display: block; font-size: 0.8rem; color: var(--accent-2, #f0c674); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Video Duration</label>
         <div class="duration-selector" style="display: flex; gap: 12px; flex-wrap: wrap;">
-          <button type="button" class="duration-opt active" onclick="setDuration(6, 48)" style="background: var(--bg-3, #221a14); border: 1px solid var(--accent, #e8a54b); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text, #fff6ea); font-weight: 600;">6s (48 credits)</button>
+          <button type="button" class="duration-opt active" onclick="setDuration(6, 48)" style="background: var(--bg-3, #221a14); border: 1px solid var(--accent, #39c0e6); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text, #fff6ea); font-weight: 600;">6s (48 credits)</button>
           <button type="button" class="duration-opt" onclick="setDuration(10, 80)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">10s (80 credits)</button>
           <button type="button" class="duration-opt" onclick="setDuration(15, 120)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">15s (120 credits)</button>
         </div>
@@ -75,7 +75,7 @@
       </div>
 
       <!-- Generate Button -->
-      <button type="submit" id="generateBtn" class="btn btn-primary" style="width: 100%; padding: 16px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 10px; background: var(--theme-grad, linear-gradient(135deg, #e8a54b 0%, #c45c2a 50%, #8b2942 100%)); color: #1a1008; cursor: pointer; box-shadow: 0 6px 24px rgba(232, 165, 75, 0.35); transition: transform 0.15s ease;">
+      <button type="submit" id="generateBtn" class="btn btn-primary" style="width: 100%; padding: 16px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 10px; background: var(--theme-grad, linear-gradient(135deg, #39c0e6 0%, #c45c2a 50%, #8b2942 100%)); color: #1a1008; cursor: pointer; box-shadow: 0 6px 24px rgba(57,192,230, 0.35); transition: transform 0.15s ease;">
         ▶ Generate (6s · 48 credits)
       </button>
     </div>
@@ -181,19 +181,19 @@
   transition: all 0.15s ease;
 }
 .preset-chip:hover {
-  border-color: var(--accent, #e8a54b);
-  background: rgba(232, 165, 75, 0.12);
+  border-color: var(--accent, #39c0e6);
+  background: rgba(57,192,230, 0.12);
 }
 .preset-chip.active {
-  background: var(--theme-grad, linear-gradient(135deg, #e8a54b, #c45c2a 50%, #8b2942)) !important;
+  background: var(--theme-grad, linear-gradient(135deg, #39c0e6, #c45c2a 50%, #8b2942)) !important;
   border-color: transparent !important;
   color: #1a1008 !important;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(232, 165, 75, 0.3);
+  box-shadow: 0 4px 14px rgba(57,192,230, 0.3);
 }
 .player-card:hover {
-  border-color: var(--accent, #e8a54b) !important;
-  background: rgba(232, 165, 75, 0.08) !important;
+  border-color: var(--accent, #39c0e6) !important;
+  background: rgba(57,192,230, 0.08) !important;
 }
 </style>
 {% endblock %}
@@ -214,7 +214,7 @@ function setDuration(dur, cr) {
     el.style.borderColor = 'var(--border-2, #5c4330)';
     el.style.color = 'var(--text-muted, #b8a08a)';
   });
-  event.target.style.borderColor = 'var(--accent, #e8a54b)';
+  event.target.style.borderColor = 'var(--accent, #39c0e6)';
   event.target.style.color = 'var(--text, #fff6ea)';
   updateGenerateButton();
 }
@@ -238,7 +238,7 @@ function openCharacterPicker(slot) {
   if (charId && charId.trim()) {
     selectedPlayers[slot] = charId.trim();
     document.getElementById(`p${slot}-name`).innerText = charId.trim();
-    document.getElementById(`p${slot}-card`).style.borderColor = 'var(--accent, #e8a54b)';
+    document.getElementById(`p${slot}-card`).style.borderColor = 'var(--accent, #39c0e6)';
     const ids = [selectedPlayers[1], selectedPlayers[2]].filter(Boolean);
     document.getElementById('character_ids').value = ids.join(',');
   }

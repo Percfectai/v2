@@ -50,27 +50,7 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 </style>
 </head>
 <body>
-<header class="top">
-  <button type="button" class="logo-btn" id="logoBtn" aria-haspopup="true"><img src="/static/layouts/percfect-site/reup/logo-clear.png" alt="PERCFECT STUDIOS" onerror="this.src='/static/layouts/percfect-site/home/logo-clear.png'"/></button>
-  <div class="dd" id="pagesMenu">
-    <a href="/">Home</a>
-    <a href="/create">Create</a>
-    <a href="/build">Build</a>
-    <a href="/play">Play</a>
-    <a href="/percfectposts">Post</a>
-    <a href="/cards">Cards</a>
-    <div class="sep"></div>
-    <a class="on" href="/re-up">Re-Up</a>
-    <a href="/credits">Credits</a>
-    <a href="/support">Support</a>
-    <a href="/studios/library">Library</a>
-    <a href="/settings">Settings</a>
-  </div>
-  <div class="wallet">
-    <a class="chip" href="/credits" id="crChip"><span id="crBal">…</span> credits</a>
-  </div>
-</header>
-
+<script src="/static/js/site_header.js?v=1"></script>
 <main class="wrap">
   <h1>RE-UP</h1>
   <p class="sub">Credits · tickets · account · support</p>
@@ -117,7 +97,7 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 (function(){
   var b=document.getElementById('logoBtn'), m=document.getElementById('pagesMenu');
   if(b&&m){ b.onclick=function(e){e.stopPropagation();m.classList.toggle('open')}; document.onclick=function(){m.classList.remove('open')}; }
-  var bal=document.getElementById('crBal'), chip=document.getElementById('crChip');
+  var bal=document.getElementById('crBal'), chip=document.getElementById('crChip'); if(!bal) return;
   fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){
     if(d){ bal.textContent=Number(d.credits||0).toLocaleString(); }
     else if(chip){ chip.textContent='Log in'; chip.href='/login?next=/re-up'; }

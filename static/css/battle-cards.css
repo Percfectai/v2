@@ -5,7 +5,7 @@
   --line: #1d2f40; --line2: #2b4256;
   --ink: #eef4f9; --muted: #93a6b5; --faint: #5b6d7c;
   --cyan: #39c0e6; --cyan-hi: #a9ddee; --blue: #2b7fd4; --blue-hi: #5aa4ee;
-  --red: #e0524d; --gold: #e0a94e; --ticket: #f0b54a; --green: #3fca8a; --silver: #c9d7e0;
+  --red: #e0524d; --gold: #39c0e6; --ticket: #5aa4ee; --green: #3fca8a; --silver: #c9d7e0;
   --orb: "Orbitron", sans-serif; --raj: "Rajdhani", sans-serif; --mono: "JetBrains Mono", monospace; --body: "Inter", system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,7 +35,7 @@ a { color: inherit; text-decoration: none; }
 .bt-steps button.on { background: rgba(57,192,230,.12); border-color: var(--cyan); color: var(--cyan); }
 .bt-steps button:disabled { opacity: .45; }
 .bt-wallet { display: flex; align-items: center; gap: 8px; }
-.bt-tix { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--ticket); background: rgba(240,181,74,.08); }
+.bt-tix { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--ticket); background: rgba(90,164,238,.08); }
 .bt-tix svg, .bt-ico { width: 18px; height: 18px; fill: none; stroke: var(--ticket); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .bt-tix b { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--ticket); }
 .bt-tix small { font-family: var(--raj); font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
@@ -244,7 +244,7 @@ a { color: inherit; text-decoration: none; }
 .bt-video video { width: 100%; height: 100%; display: block; background: #000; }
 .bt-res-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .bt-res-right { display: flex; flex-direction: column; gap: 20px; min-height: 0; overflow-y: auto; }
-.bt-winner { border: 2px solid var(--gold); box-shadow: 0 0 20px rgba(224,169,78,.5); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.bt-winner { border: 2px solid var(--gold); box-shadow: 0 0 20px rgba(57,192,230,.5); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .bt-winner > small { font-family: var(--raj); font-size: 12px; font-weight: 700; letter-spacing: .2em; color: var(--gold); text-transform: uppercase; }
 .bt-winner .bt-card { width: 200px; max-height: calc(100vh - 560px); width: auto; height: 280px; }
 .bt-winner .takes { font-family: var(--orb); font-size: 22px; font-weight: 900; color: var(--gold); text-align: center; text-transform: uppercase; }
