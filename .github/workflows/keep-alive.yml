@@ -1,0 +1,16 @@
+name: Keep Alive
+
+on:
+  schedule:
+    # Every 14 minutes, 24/7.
+    # /healthz returns ~50 bytes, so this uses almost zero bandwidth.
+    - cron: '*/14 * * * *'
+  workflow_dispatch:
+
+jobs:
+  poke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poke percfectai.com
+        run: |
+          curl -fsS --max-time 30 -o /dev/null -w "%{http_code}\n" https://percfectai.com/healthz || exit 1
