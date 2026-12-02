@@ -6,6 +6,8 @@ type RewriteInput = {
   cast: string;
   current: string;
   context?: string;
+  previous?: string;
+  page?: number;
   invent: boolean;
 };
 
@@ -60,7 +62,7 @@ export function planBeats({ data }: { data: PlanInput }) {
   return post<{ ok: true; beats: string[] } | { ok: false; error: string }>("/plan", data);
 }
 
-/** Charge Percfect wallet for a full-issue unlock ($20 handoff = 20 credits). Free 5th is $0. */
+/** Charge Percfect wallet for a full-issue unlock ($20 = 2,000 credits). Free 5th is $0. */
 export function unlockIssue(data: { issueId: string; free?: boolean }) {
   return post<
     | { ok: true; credits: number; charged: number; free: boolean }

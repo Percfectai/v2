@@ -554,6 +554,8 @@ export function Studio() {
         current,
         invent: !current.trim(),
         context: issue.summary,
+        page: pageN,
+        previous: pageN && pageN > 0 ? (issue.pages.find((p) => p.n === pageN - 1)?.prompt ?? "") : "",
       },
     });
     setBusy(null);
@@ -649,12 +651,13 @@ export function Studio() {
       refs.push(current.imageUrl);
       if (current.extraRefUrl) refs.push(current.extraRefUrl);
     } else {
-      refs.push(...sheets.slice(0, 1));
+      // Page N: 1) the approved page before it, 2) the character sheet of who is on this page.
       const prev = live.pages.find((p) => p.n === current.n - 1);
       if (current.n > 0 && prev?.imageUrl) {
         refs.push(prev.imageUrl);
         hasPrevPage = true;
       }
+      refs.push(...sheets.slice(0, 1));
       if (current.extraRefUrl) refs.push(current.extraRefUrl);
     }
     refs.splice(3); // ink API max 3 refs
@@ -1521,7 +1524,7 @@ function PromptBox({
         <button className="pbox__craft" type="button" disabled={busy || locked} onClick={onRewrite}>Craft from scratch</button>
       )}
       <button className="pbox__rewrite" type="button" disabled={busy || locked} onClick={onRewrite}>
-        {busy ? "Writing…" : "AI rewrite"}
+        {busy ? "Writing…" : "✨ Magic wand"}
       </button>
     </div>
   );

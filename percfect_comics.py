@@ -59,16 +59,49 @@ def _text_key() -> str:
         "XAI_CARD_WRITER_API_KEY",
         "XAI_CHARACTER_CHAT_API_KEY",
         "XAI_BRIDGE_API_KEY",
+        "XAI_API_KEY",
     ):
         k = (os.getenv(env) or "").strip()
         if k and "," not in k:
             return k
     return ""
 
+def _gemini_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool = True) -> str:
+    """Free-tier writer (Google AI Studio key GEMINI_API_KEY). Raises if unavailable."""
+    key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY not set")
+    model = (os.getenv("COMIC_WRITER_GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+    cfg: Dict[str, Any] = {"temperature": 0.85, "maxOutputTokens": max_tokens}
+    if json_mode:
+        cfg["responseMimeType"] = "application/json"
+    r = requests.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        json={
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": cfg,
+        },
+        timeout=60,
+    )
+    r.raise_for_status()
+    parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    if not text:
+        raise RuntimeError("empty Gemini reply")
+    return text
+
+
 def _xai_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool = True) -> str:
+    """Comic writer / magic wand. Free Gemini first; xAI text model as the backup."""
+    try:
+        return _gemini_text(system, user, max_tokens=max_tokens, json_mode=json_mode)
+    except Exception as e:
+        log.info("comic writer: Gemini unavailable (%s), using xAI", e)
     key = _text_key()
     if not key:
-        raise RuntimeError("No xAI API key available for the comic writer.")
+        raise RuntimeError("No writer key available (set GEMINI_API_KEY or XAI_API_KEY).")
     body: Dict[str, Any] = {
         "model": os.getenv("XAI_COMIC_WRITER_MODEL") or "grok-4.5",
         "temperature": 0.85,
@@ -204,7 +237,7 @@ def _build_ink_prompt(data: Dict[str, Any]) -> str:
         lines.append(
             "The attached reference is the COVER. Do not make another cover. Use it only to match the character's face, costume, and art style."
             if page == 1
-            else "The first attached reference is the PREVIOUS page. Match the characters and the art style. Do not copy its panels or redraw that same moment."
+            else "The first attached reference is the PREVIOUS page: match its art style, colouring and how the characters look, and continue the story from it. Do not copy its panels or redraw that same moment. The second attached reference is the character sheet: use it for every face and costume."
         )
     lines.append("Empty speech balloons only. No readable words, logos, or watermarks.")
     lines.append(_INK_SAFETY)
@@ -275,6 +308,12 @@ def _comic_image(
         )
         if not image_url:
             return {"ok": False, "error": "No image returned"}
+        # xAI URLs expire; keep a permanent copy so the next page can use this one as its reference.
+        try:
+            import app as _app
+            image_url = _app._persist_image(image_url) or image_url
+        except Exception as e:
+            log.warning("comic page persist failed: %s", e)
         return {"ok": True, "url": image_url}
     return {"ok": False, "error": "Image failed"}
 
@@ -311,6 +350,14 @@ def comics_rewrite():
         f"Issue summary: {str(body.get('context') or '(none)')[:1500]}\n"
         f"Current text: {str(body.get('current') or '(empty)')[:2500]}\n"
     )
+    previous = str(body.get("previous") or "").strip()[:1500]
+    if target == "page" and previous:
+        shared += (
+            f"Previous page (already drawn): {previous}\n"
+            "Write the NEXT moment so it continues straight from the previous page: same characters, "
+            "same costumes, same location unless the story moves on, same comic layout style. "
+            "Describe exactly what we SEE in 3 to 5 panels so the artist can draw it consistently.\n"
+        )
     if target in ("beginning", "middle", "ending"):
         prompt = (
             "You write one act of a comic, then split it into the three pages of that act.\n"
@@ -571,7 +618,7 @@ def comics_turnaround():
 
 
 # Handoff: a finished comic is $20 and "credits are dollars" for comics unlock.
-COMICS_ISSUE_CREDIT_COST = 200
+COMICS_ISSUE_CREDIT_COST = 2000  # $20 a comic (1 credit = 1 cent)
 
 
 @bp.route("/comics/api/unlock", methods=["POST", "OPTIONS"])
