@@ -10,11 +10,15 @@ jobs:
       - name: List models and try a call
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set +e
+          curl -sS -i https://models.github.ai/catalog/models -H "Authorization: Bearer $GH_TOKEN" | head -c 600; echo
           curl -sS https://models.github.ai/catalog/models -H "Authorization: Bearer $GH_TOKEN" > cat.json
           python3 - <<'PY'
           import json
-          d=json.load(open('cat.json'))
+          try: d=json.load(open('cat.json'))
+          except Exception as e: d=[]; print('catalog not json', e)
           for m in d:
               print(m.get('id'), '|', m.get('rate_limit_tier'), '|', m.get('limits'), '|', m.get('capabilities'))
           PY
