@@ -19,8 +19,8 @@ from video_chains import insert_spicy_video_generation
 log = logging.getLogger("studio_jobs_spicy")
 
 SPICY_IMAGE_MODEL = "alibaba/z-image-spicy/text-to-image"
-SPICY_VIDEO_MODEL = "alibaba/wan-2.6-flash/image-to-video"
-SPICY_EXTEND_MODEL = "alibaba/wan-2.6-flash/video-extend"
+SPICY_VIDEO_MODEL = "alibaba/wan-2.7-spicy/image-to-video"
+SPICY_EXTEND_MODEL = "alibaba/wan-2.7-spicy/video-extend"
 
 SPICY_IMAGE_CREDITS = 10
 SPICY_VIDEO_CREDITS_PER_SEC = 15

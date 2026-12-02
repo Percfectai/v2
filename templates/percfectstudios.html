@@ -39,6 +39,17 @@
           <button class="generate-btn photos-gen-btn" id="img-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
+          <div id="spicy-img-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <span style="font-size:0.85rem;font-weight:600;" id="spicy-img-label">Starting…</span>
+              <span style="font-size:0.95rem;font-weight:800;font-variant-numeric:tabular-nums;color:#e44;" id="spicy-img-pct">0%</span>
+            </div>
+            <div style="background:var(--bg-2);border-radius:99px;height:14px;overflow:hidden;" role="progressbar">
+              <div id="spicy-img-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#e44,#b22);border-radius:99px;transition:width 0.45s linear;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="spicy-img-sub"></div>
+          </div>
+          <div id="spicy-img-error" class="gen-error" style="display:none"></div>
           <div id="img-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
           <div id="batch-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
           <div id="batch-error" class="gen-error" style="display:none"></div>
@@ -144,6 +155,17 @@
           <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
+          <div id="spicy-vid-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <span style="font-size:0.85rem;font-weight:600;" id="spicy-vid-label">Starting…</span>
+              <span style="font-size:0.95rem;font-weight:800;font-variant-numeric:tabular-nums;color:#e44;" id="spicy-vid-pct">0%</span>
+            </div>
+            <div style="background:var(--bg-2);border-radius:99px;height:14px;overflow:hidden;" role="progressbar">
+              <div id="spicy-vid-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#e44,#b22);border-radius:99px;transition:width 0.45s linear;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="spicy-vid-sub"></div>
+          </div>
+          <div id="spicy-vid-error" class="gen-error" style="display:none"></div>
           {# Progress lives under Generate so it is always visible (not buried in mid frame) #}
           <div id="vid-progress-wrap" class="vid-progress-card" style="display:none;margin-top:0.65rem;" aria-live="polite">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;gap:.5rem;">
@@ -235,6 +257,17 @@
           <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
+          <div id="spicy-ext-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;">
+              <span style="font-size:0.85rem;font-weight:600;" id="spicy-ext-label">Starting…</span>
+              <span style="font-size:0.95rem;font-weight:800;font-variant-numeric:tabular-nums;color:#e44;" id="spicy-ext-pct">0%</span>
+            </div>
+            <div style="background:var(--bg-2);border-radius:99px;height:14px;overflow:hidden;" role="progressbar">
+              <div id="spicy-ext-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#e44,#b22);border-radius:99px;transition:width 0.45s linear;"></div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="spicy-ext-sub"></div>
+          </div>
+          <div id="spicy-ext-error" class="gen-error" style="display:none"></div>
           <div id="extend-error" class="gen-error" style="display:none"></div>
         </div>
 
@@ -2877,7 +2910,7 @@ function formatVideoGenError(raw) {
     return {
       code: VID_ERR_OUR_SIDE,
       text: neverStarted
-        ? 'Job never started rendering — that is on us (queue/workers), not xAI. You were not charged if it never completed. Want to retry?'
+        ? 'Job never started rendering — that\'s on our end. You were not charged if it never completed. Want to retry?'
         : 'Nothing finished after a long wait — that is on us. You were not charged if it never completed. Check Your last 6 videos — it may still land. Want to retry?',
       retry: true,
     };
@@ -2973,7 +3006,7 @@ function refreshVidStatusSub() {
   } else if (_vidLastPct < 20) {
     hint = 'Accepted by us — waiting for render to start';
   } else if (_vidLastPct < 100) {
-    hint = 'Rendering — % moves with xAI progress (not a timer)';
+    hint = 'Rendering — % moves with server progress (not a timer)';
   } else {
     hint = 'Done';
   }
@@ -3173,7 +3206,7 @@ async function _generateVideo() {
       let msg;
       if (reason === 'never_started') {
         msg =
-          'Error ' + VID_ERR_OUR_SIDE + ' — job never started rendering (stuck before xAI). ' +
+          'Error ' + VID_ERR_OUR_SIDE + ' — job never started rendering (stuck in queue). ' +
           'Not charged if it never completed. Try again — if this keeps happening workers are down.';
       } else {
         msg =
@@ -3451,7 +3484,7 @@ function isVideoTooLongError(msg) {
 /** xAI said too long → tell user to Trim first (save new clip), then Extend. */
 function suggestTrimForTooLong(rawMsg) {
   const lab = document.getElementById('extend-trim-label');
-  if (lab) lab.textContent = 'Clip too long for xAI — set yellow range, hit Trim (free), then Extend';
+  if (lab) lab.textContent = 'Clip too long to extend — set yellow range, hit Trim (free), then Extend';
   const tb = document.getElementById('trim-apply-btn');
   if (tb) {
     tb.style.boxShadow = '0 0 0 2px #fbbf24';

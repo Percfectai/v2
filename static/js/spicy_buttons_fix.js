@@ -1,28 +1,168 @@
 // Spicy button routing — photos, videos, extend
 // Regular Generate and Spicy Generate of the same kind cannot run at the same time.
-// Credits: spicy image = 10, spicy video/extend = 15/sec
+// Credits: spicy image = 10 base (+2/extra ref), spicy video/extend = 15/sec
 (function () {
   'use strict';
 
-  // ── Helpers ──────────────────────────────────────────────────
+  // ── Percfect-branded error messages ─────────────────────────
+  // Never expose "xAI", "SpicyAPI", or provider names to users.
+  var ERROR_MAP = {
+    content_rejected:    'Your prompt was flagged by our content filter. Try rewording it.',
+    timeout:             'Generation timed out — try a shorter duration or simpler prompt.',
+    generation_failed:   'Generation failed — try different settings or a different prompt.',
+    invalid_request:     'Something was wrong with the request. Check your inputs and try again.',
+    unsupported_combination: 'This combination of settings isn\'t supported right now.',
+    rate_limited:        'Too many requests — wait a moment and try again.',
+    upstream_unavailable:'Our rendering service is briefly unavailable. Try again in a minute.',
+    upstream_failed:     'Rendering hit an issue on our end. Try again in a moment.',
+    invalid_asset:       'The uploaded file couldn\'t be processed. Try re-uploading it.',
+    insufficient_balance:'Not enough credits. Top up your balance to continue.',
+    budget_reached:      'Your spending limit has been reached.',
+    model_unavailable:   'This generator is temporarily offline. Try again shortly.',
+  };
+
+  function friendlyError(raw) {
+    if (!raw) return 'Generation failed. Please try again.';
+    var s = String(raw).toLowerCase();
+    // Match known error codes
+    for (var code in ERROR_MAP) {
+      if (s.indexOf(code) !== -1) return ERROR_MAP[code];
+    }
+    // Match HTTP-level errors by keyword
+    if (s.indexOf('insufficient balance') !== -1 || s.indexOf('40201') !== -1)
+      return ERROR_MAP.insufficient_balance;
+    if (s.indexOf('budget') !== -1 || s.indexOf('40202') !== -1)
+      return ERROR_MAP.budget_reached;
+    if (s.indexOf('unavailable') !== -1 || s.indexOf('50301') !== -1)
+      return ERROR_MAP.model_unavailable;
+    if (s.indexOf('credentials') !== -1 || s.indexOf('401') !== -1)
+      return 'Session expired — please refresh the page and log in again.';
+    if (s.indexOf('restricted') !== -1 || s.indexOf('403') !== -1)
+      return 'Your account can\'t use this feature right now.';
+    // Strip any provider names from the raw message as a last resort
+    var cleaned = String(raw)
+      .replace(/spicyapi/gi, 'Percfect')
+      .replace(/spicy\s*api/gi, 'Percfect')
+      .replace(/xai/gi, 'our service')
+      .replace(/alibaba/gi, '')
+      .replace(/wan[\s-]*[\d.]+[a-z-]*/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    return cleaned || 'Generation failed. Please try again.';
+  }
+
+  // ── Progress bar helpers ────────────────────────────────────
+  function showProgress(prefix) {
+    var wrap = document.getElementById('spicy-' + prefix + '-progress');
+    var errEl = document.getElementById('spicy-' + prefix + '-error');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (wrap) {
+      wrap.style.display = 'block';
+      try { wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    }
+    paintProgress(prefix, 0, 'Starting…');
+  }
+
+  function paintProgress(prefix, pct, label) {
+    var bar = document.getElementById('spicy-' + prefix + '-bar');
+    var pctEl = document.getElementById('spicy-' + prefix + '-pct');
+    var labEl = document.getElementById('spicy-' + prefix + '-label');
+    if (bar) bar.style.width = Math.min(100, Math.max(0, pct)) + '%';
+    if (pctEl) pctEl.textContent = Math.round(pct) + '%';
+    if (labEl && label) labEl.textContent = label;
+  }
+
+  function hideProgress(prefix) {
+    var wrap = document.getElementById('spicy-' + prefix + '-progress');
+    if (wrap) wrap.style.display = 'none';
+  }
+
+  function showError(prefix, msg) {
+    var errEl = document.getElementById('spicy-' + prefix + '-error');
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    }
+  }
+
+  // ── Status polling ──────────────────────────────────────────
+  // Polls /api/spicy/task-status/<id> until done/failed/timeout
+  function pollSpicyTask(taskId, prefix, onDone, onFail) {
+    var startMs = Date.now();
+    var TIMEOUT = 600000; // 10 min max
+    var POLL_MS = 2000;
+    var lastPct = 5;
+
+    paintProgress(prefix, 5, 'Sent to generator…');
+
+    var timer = setInterval(function () {
+      if (Date.now() - startMs > TIMEOUT) {
+        clearInterval(timer);
+        paintProgress(prefix, 100, 'Timed out');
+        onFail('Generation is taking too long. It may still finish — check your vault shortly.');
+        return;
+      }
+
+      fetch('/api/spicy/task-status/' + encodeURIComponent(taskId), {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var st = (d.status || '').toLowerCase();
+          var msg = d.message || d.error || '';
+
+          if (st === 'done' || st === 'succeeded' || st === 'completed') {
+            clearInterval(timer);
+            paintProgress(prefix, 100, 'Done — ready on your vault');
+            onDone(d);
+            return;
+          }
+          if (st === 'failed' || st === 'error' || st === 'expired' || st === 'cancelled') {
+            clearInterval(timer);
+            paintProgress(prefix, 100, 'Failed');
+            onFail(friendlyError(d.error || d.errorCode || msg));
+            return;
+          }
+
+          // Still running — update progress
+          if (d.progress != null) {
+            var p = Number(d.progress);
+            if (p > 0 && p <= 1) p = p * 100;
+            lastPct = Math.max(lastPct, p);
+          }
+
+          if (st === 'queued' || st === 'pending') {
+            lastPct = Math.max(lastPct, 10);
+            paintProgress(prefix, lastPct, 'In queue…');
+          } else if (st === 'running' || st === 'processing') {
+            lastPct = Math.max(lastPct, 30);
+            paintProgress(prefix, lastPct, 'Rendering…');
+          } else {
+            lastPct = Math.max(lastPct, 15);
+            paintProgress(prefix, lastPct, msg || 'Working…');
+          }
+        })
+        .catch(function () {
+          // Network blip — keep polling
+        });
+    }, POLL_MS);
+
+    return timer;
+  }
+
+  // ── POST helper ─────────────────────────────────────────────
   function postSpicy(kind, extra) {
-    var form = new FormData();
-    form.set('kind', kind);
-    if (extra) Object.keys(extra).forEach(function (k) { form.set(k, extra[k]); });
+    var body = JSON.stringify(Object.assign({ kind: kind }, extra || {}));
     return fetch('/percfectstudios/generate-spicy', {
       method: 'POST',
-      body: form,
+      body: body,
       credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); });
   }
 
-  function showVault(data) {
-    var url = 'https://pornvault.si';
-    alert((data && data.message) || 'Sent to pornvault.si — sign in there with your same percfectai.com login to view it.');
-    window.open(url, '_blank');
-  }
-
-  // Lock/unlock a pair: when one is running, disable the other
+  // ── Lock/unlock pairs ───────────────────────────────────────
   function lockPair(active, other) {
     if (active) active.disabled = true;
     if (other) other.disabled = true;
@@ -32,11 +172,61 @@
     if (other) other.disabled = false;
   }
 
-  // ── Photos: Spicy Generate (10 credits) ─────────────────────
+  // ── Dynamic pricing helpers ─────────────────────────────────
+  function getRefCount() {
+    // Count reference images that have been loaded
+    var refs = document.querySelectorAll('.ref-preview img, #img-ref-preview');
+    var count = 0;
+    for (var i = 0; i < refs.length; i++) {
+      if (refs[i].src && !refs[i].src.endsWith('#') && refs[i].offsetParent !== null) count++;
+    }
+    return count;
+  }
+
+  function spicyImageCost() {
+    var refs = getRefCount();
+    var extra = Math.max(0, refs - 1);
+    return 10 + (extra * 2);
+  }
+
+  function getDuration(prefix) {
+    var el = document.getElementById(prefix + '-duration') || document.getElementById('vid-duration');
+    return parseInt((el || {}).value || '6', 10) || 6;
+  }
+
+  function spicyVideoCost(prefix) {
+    return 15 * getDuration(prefix);
+  }
+
+  function updateSpicyImgLabel() {
+    if (!imgBtn) return;
+    var cost = spicyImageCost();
+    imgBtn.textContent = 'Spicy Generate (' + cost + ')';
+  }
+
+  function updateSpicyVidLabel() {
+    if (!vidBtn) return;
+    var dur = getDuration('vid');
+    vidBtn.textContent = 'Spicy Generate (' + (15 * dur) + ')';
+  }
+
+  function updateSpicyExtLabel() {
+    if (!extBtn) return;
+    var dur = getDuration('extend');
+    extBtn.textContent = 'Spicy Extend (' + (15 * dur) + ')';
+  }
+
+  // ── Photos: Spicy Generate ─────────────────────────────────
   var imgBtn = document.getElementById('img-mature-btn');
   var imgRegBtn = document.getElementById('img-btn');
   if (imgBtn) {
-    imgBtn.textContent = 'Spicy Generate (10)';
+    updateSpicyImgLabel();
+
+    // Update cost when refs change
+    var refObserver = new MutationObserver(updateSpicyImgLabel);
+    var refContainer = document.querySelector('.photos-col-refs') || document.querySelector('.ref-preview');
+    if (refContainer) refObserver.observe(refContainer, { childList: true, subtree: true, attributes: true });
+
     imgBtn.onclick = function (e) {
       e.preventDefault();
       var prompt = (document.getElementById('img-prompt') || document.getElementById('prompt') || {}).value || '';
@@ -44,94 +234,180 @@
       var refEl = document.getElementById('img-ref-preview') || document.querySelector('.ref-preview img');
       if (refEl && refEl.src && !refEl.src.endsWith('#')) imgUrl = refEl.src;
 
+      var label = imgBtn.textContent;
       lockPair(imgBtn, imgRegBtn);
-      imgBtn.textContent = 'Generating…';
+      showProgress('img');
 
       var extras = { prompt: prompt };
       if (imgUrl) extras.image_url = imgUrl;
 
       postSpicy('image_spicy', extras).then(function (res) {
-        if (res.ok && res.data.task_id) showVault(res.data);
-        else alert(res.data.error || 'Spicy photo failed');
-      }).catch(function () { alert('Spicy photo failed'); }).finally(function () {
-        unlockPair(imgBtn, imgRegBtn, 'Spicy Generate (10)');
+        if (!res.ok) {
+          hideProgress('img');
+          showError('img', friendlyError(res.data.error));
+          unlockPair(imgBtn, imgRegBtn, label);
+          return;
+        }
+        if (res.data.task_id) {
+          paintProgress('img', 15, 'Accepted — generating…');
+          pollSpicyTask(res.data.task_id, 'img', function () {
+            // Done
+            setTimeout(function () { hideProgress('img'); }, 3000);
+            unlockPair(imgBtn, imgRegBtn, label);
+            updateSpicyImgLabel();
+            window.open('https://pornvault.si', '_blank');
+          }, function (errMsg) {
+            showError('img', errMsg);
+            setTimeout(function () { hideProgress('img'); }, 2000);
+            unlockPair(imgBtn, imgRegBtn, label);
+            updateSpicyImgLabel();
+          });
+        } else {
+          hideProgress('img');
+          showError('img', friendlyError(res.data.error || 'No task ID returned'));
+          unlockPair(imgBtn, imgRegBtn, label);
+        }
+      }).catch(function () {
+        hideProgress('img');
+        showError('img', 'Network error — check your connection and try again.');
+        unlockPair(imgBtn, imgRegBtn, label);
+        updateSpicyImgLabel();
       });
     };
   }
 
-  // ── Videos: Spicy Generate (15/sec) ─────────────────────────
+  // ── Videos: Spicy Generate ─────────────────────────────────
   var vidBtn = document.getElementById('vid-mature-btn');
   var vidRegBtn = document.getElementById('vid-btn');
   if (vidBtn) {
-    vidBtn.textContent = 'Spicy Generate (15/s)';
+    updateSpicyVidLabel();
+
+    // Update cost when duration changes
+    var durEl = document.getElementById('vid-duration');
+    if (durEl) durEl.addEventListener('change', updateSpicyVidLabel);
+
     vidBtn.onclick = function (e) {
       e.preventDefault();
       var prompt = (document.getElementById('vid-prompt') || document.getElementById('prompt') || {}).value || '';
-      var dur = (document.getElementById('vid-duration') || {}).value || '6';
+      var dur = getDuration('vid');
       var vidImgUrl = '';
       var vidRefEl = document.getElementById('vid-ref-preview') || document.querySelector('.vid-ref-preview img');
       if (vidRefEl && vidRefEl.src && !vidRefEl.src.endsWith('#')) vidImgUrl = vidRefEl.src;
 
+      var label = vidBtn.textContent;
       lockPair(vidBtn, vidRegBtn);
-      vidBtn.textContent = 'Generating…';
+      showProgress('vid');
 
       var vidExtras = { prompt: prompt, duration_seconds: dur };
       if (vidImgUrl) vidExtras.image_url = vidImgUrl;
 
       postSpicy('video_spicy', vidExtras).then(function (res) {
-        if (res.ok && res.data.task_id) showVault(res.data);
-        else alert(res.data.error || 'Spicy video failed');
-      }).catch(function () { alert('Spicy video failed'); }).finally(function () {
-        unlockPair(vidBtn, vidRegBtn, 'Spicy Generate (15/s)');
+        if (!res.ok) {
+          hideProgress('vid');
+          showError('vid', friendlyError(res.data.error));
+          unlockPair(vidBtn, vidRegBtn, label);
+          return;
+        }
+        if (res.data.task_id) {
+          paintProgress('vid', 15, 'Accepted — rendering video…');
+          pollSpicyTask(res.data.task_id, 'vid', function () {
+            setTimeout(function () { hideProgress('vid'); }, 3000);
+            unlockPair(vidBtn, vidRegBtn, label);
+            updateSpicyVidLabel();
+            window.open('https://pornvault.si', '_blank');
+          }, function (errMsg) {
+            showError('vid', errMsg);
+            setTimeout(function () { hideProgress('vid'); }, 2000);
+            unlockPair(vidBtn, vidRegBtn, label);
+            updateSpicyVidLabel();
+          });
+        } else {
+          hideProgress('vid');
+          showError('vid', friendlyError(res.data.error || 'No task ID returned'));
+          unlockPair(vidBtn, vidRegBtn, label);
+        }
+      }).catch(function () {
+        hideProgress('vid');
+        showError('vid', 'Network error — check your connection and try again.');
+        unlockPair(vidBtn, vidRegBtn, label);
+        updateSpicyVidLabel();
       });
     };
   }
 
-  // ── Extend: Spicy Generate (15/sec) ─────────────────────────
+  // ── Extend: Spicy Extend ───────────────────────────────────
   var extBtn = document.getElementById('extend-mature-btn');
   var extRegBtn = document.getElementById('extend-btn');
   if (extBtn) {
-    extBtn.textContent = 'Spicy Generate (15/s)';
+    updateSpicyExtLabel();
+
+    var extDurEl = document.getElementById('extend-duration');
+    if (extDurEl) extDurEl.addEventListener('change', updateSpicyExtLabel);
+
     extBtn.onclick = function (e) {
       e.preventDefault();
       var prompt = (document.getElementById('extend-prompt') || document.getElementById('prompt') || {}).value || '';
-      var dur = (document.getElementById('extend-duration') || {}).value || '6';
-      // Find the source video to extend
+      var dur = getDuration('extend');
       var vidUrl = '';
       var vidEl = document.getElementById('extend-preview-video') || document.querySelector('#extend-preview video');
       if (vidEl && vidEl.src) vidUrl = vidEl.src;
       if (!vidUrl && vidEl) { var srcTag = vidEl.querySelector && vidEl.querySelector('source'); if (srcTag) vidUrl = srcTag.src || ''; }
       if (!vidUrl) vidUrl = (document.getElementById('extend-video-url') || {}).value || '';
-      if (!vidUrl) { alert('Load a video first before extending.'); return; }
+      if (!vidUrl) {
+        showError('ext', 'Load a video first before extending.');
+        return;
+      }
 
+      var label = extBtn.textContent;
       lockPair(extBtn, extRegBtn);
-      extBtn.textContent = 'Generating…';
+      showProgress('ext');
 
       postSpicy('extend_spicy', { prompt: prompt, duration_seconds: dur, video_url: vidUrl }).then(function (res) {
-        if (res.ok && res.data.task_id) showVault(res.data);
-        else alert(res.data.error || 'Spicy extend failed');
-      }).catch(function () { alert('Spicy extend failed'); }).finally(function () {
-        unlockPair(extBtn, extRegBtn, 'Spicy Generate (15/s)');
+        if (!res.ok) {
+          hideProgress('ext');
+          showError('ext', friendlyError(res.data.error));
+          unlockPair(extBtn, extRegBtn, label);
+          return;
+        }
+        if (res.data.task_id) {
+          paintProgress('ext', 15, 'Accepted — extending video…');
+          pollSpicyTask(res.data.task_id, 'ext', function () {
+            setTimeout(function () { hideProgress('ext'); }, 3000);
+            unlockPair(extBtn, extRegBtn, label);
+            updateSpicyExtLabel();
+            window.open('https://pornvault.si', '_blank');
+          }, function (errMsg) {
+            showError('ext', errMsg);
+            setTimeout(function () { hideProgress('ext'); }, 2000);
+            unlockPair(extBtn, extRegBtn, label);
+            updateSpicyExtLabel();
+          });
+        } else {
+          hideProgress('ext');
+          showError('ext', friendlyError(res.data.error || 'No task ID returned'));
+          unlockPair(extBtn, extRegBtn, label);
+        }
+      }).catch(function () {
+        hideProgress('ext');
+        showError('ext', 'Network error — check your connection and try again.');
+        unlockPair(extBtn, extRegBtn, label);
+        updateSpicyExtLabel();
       });
     };
   }
 
-  // Also lock spicy buttons when regular generate is running
-  // The regular buttons use onclick handlers — we wrap them
+  // ── Lock spicy buttons when regular generate is running ─────
   function wrapRegularBtn(regBtn, spicyBtn) {
     if (!regBtn || !spicyBtn) return;
-    var origClick = regBtn.onclick;
     regBtn.addEventListener('click', function () {
       if (regBtn.disabled) return;
       spicyBtn.disabled = true;
-      // Poll until the regular button re-enables (generation done)
       var check = setInterval(function () {
         if (!regBtn.disabled) {
           spicyBtn.disabled = false;
           clearInterval(check);
         }
       }, 500);
-      // Safety: unlock after 10 min no matter what
       setTimeout(function () { spicyBtn.disabled = false; clearInterval(check); }, 600000);
     });
   }
