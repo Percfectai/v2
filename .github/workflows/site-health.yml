@@ -1,0 +1,74 @@
+# Free error watch. Runs on every push and PR (code check) and every day (live site check).
+# If the live check fails on the daily run, it opens (or updates) one "Site health check failing" issue.
+# Add the `gemini-fix` label to that issue to hand it to the free Gemini bot.
+name: Site Health
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code-check:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install --quiet pyflakes
+      - name: Python compiles
+        run: python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
+      - name: No undefined names (these crash at runtime)
+        run: |
+          python -m pyflakes $(git ls-files '*.py') | grep -E "undefined name" > undefined.txt || true
+          if [ -s undefined.txt ]; then
+            echo "::error::Undefined names found (each one is a crash when that code runs):"
+            cat undefined.txt
+            exit 1
+          fi
+
+  live-check:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Check every public page
+        id: check
+        run: |
+          base=https://percfectai.com
+          pages="/ping / /create /build /play /cards /re-up /percfectposts /percfectproductions
+                 /studios/photos /studios/videos /studios/trading-cards /build/comics
+                 /studios/percfectcharacter /studios/arena /studios/battle-cards /studios/card-shop
+                 /studios/character-shop /support /studios/support /3d
+                 /login /register /forgot-password /about /terms /privacy /disclaimer"
+          : > bad.txt
+          for p in $pages; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$base$p" || echo 000)
+            echo "$code $p"
+            case "$code" in 2*|3*) ;; *) echo "- \`$p\` returned **$code**" >> bad.txt ;; esac
+          done
+          if [ -s bad.txt ]; then echo "failed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Open or update issue
+        if: steps.check.outputs.failed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Site health check failing"
+          body=$(printf 'The daily live check found broken pages on https://percfectai.com:\n\n%s\n\nRun: %s/%s/actions/runs/%s\n\nAdd the `gemini-fix` label to hand this to the free Gemini bot.\n' \
+            "$(cat bad.txt)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --body "$body" --label bug; fi
+          exit 1
