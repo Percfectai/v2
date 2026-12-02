@@ -470,7 +470,7 @@ ARENA_ACTIONS_OTHER = {
 LEWD_ACTION_KEY = "lewd"
 # Arena "More" / Lewd chips — same credit surcharge on top of video_cost(seconds).
 # Site is moderated via xAI; no adult-product framing in UI.
-ARENA_EXTRA_SCENE_CREDITS = 150
+ARENA_EXTRA_SCENE_CREDITS = 0  # Arena charges the same as Videos: 4x cost, no surcharge (owner, 2026-12-02)
 ADULT_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS  # back-compat alias
 LEWD_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
 ADULT_SCENE_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
@@ -14455,6 +14455,26 @@ try:
     _card_studio_mod.init_app(app)
 except Exception:
     app.logger.exception("card_studio.init_app failed")
+
+
+# One-time: 10-cent credits → 1-cent credits (balances x10). Runs once, ever.
+import credits_migration as _credits_migration  # noqa: E402
+
+try:
+    _credits_migration.run_once_on_startup(supabase)
+except Exception as _cm_err:  # never block startup
+    app.logger.warning("credits migration not started: %s", _cm_err)
+
+
+@app.route("/admin/credits-migration", methods=["GET", "POST"])
+@login_required
+def admin_credits_migration():
+    """Admin: GET shows status; POST resumes an interrupted conversion (never doubles)."""
+    if not getattr(current_user, "is_admin", False):
+        return jsonify({"error": "Not found."}), 404
+    if request.method == "POST":
+        return jsonify(_credits_migration.resume(supabase))
+    return jsonify(_credits_migration.status(supabase))
 
 
 if __name__ == "__main__":

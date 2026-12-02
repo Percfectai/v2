@@ -36,9 +36,9 @@
       <div class="control-group" style="margin-bottom: 20px;">
         <label style="display: block; font-size: 0.8rem; color: var(--accent-2, #f0c674); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Video Duration</label>
         <div class="duration-selector" style="display: flex; gap: 12px; flex-wrap: wrap;">
-          <button type="button" class="duration-opt active" onclick="setDuration(6, 18)" style="background: var(--bg-3, #221a14); border: 1px solid var(--accent, #e8a54b); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text, #fff6ea); font-weight: 600;">6s (+18 credits)</button>
-          <button type="button" class="duration-opt" onclick="setDuration(10, 28)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">10s (+28 credits)</button>
-          <button type="button" class="duration-opt" onclick="setDuration(15, 38)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">15s (+38 credits)</button>
+          <button type="button" class="duration-opt active" onclick="setDuration(6, 48)" style="background: var(--bg-3, #221a14); border: 1px solid var(--accent, #e8a54b); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text, #fff6ea); font-weight: 600;">6s (48 credits)</button>
+          <button type="button" class="duration-opt" onclick="setDuration(10, 80)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">10s (80 credits)</button>
+          <button type="button" class="duration-opt" onclick="setDuration(15, 120)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">15s (120 credits)</button>
         </div>
       </div>
 
@@ -76,7 +76,7 @@
 
       <!-- Generate Button -->
       <button type="submit" id="generateBtn" class="btn btn-primary" style="width: 100%; padding: 16px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 10px; background: var(--theme-grad, linear-gradient(135deg, #e8a54b 0%, #c45c2a 50%, #8b2942 100%)); color: #1a1008; cursor: pointer; box-shadow: 0 6px 24px rgba(232, 165, 75, 0.35); transition: transform 0.15s ease;">
-        ▶ Generate (6s · ~18 credits)
+        ▶ Generate (6s · 48 credits)
       </button>
     </div>
 
@@ -95,20 +95,20 @@
         <button type="button" class="preset-chip" onclick="selectAction('faceoff', 0, this)">⚔ Face-Off</button>
       </div>
 
-      <!-- Category: 18+ (+15 credits) -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fb7185; margin: 20px 0 8px;">18+ (+15 credits)</div>
+      <!-- Category: 18+ -->
+      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fb7185; margin: 20px 0 8px;">18+</div>
       <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('surprise_me', 15, this)">🎲 Surprise me (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('partner_yoga', 15, this)">🧘 Partner yoga (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('movie_night', 15, this)">🍿 Movie night (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('beach_day', 15, this)">🏖 Beach day (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('shoulder_rub', 15, this)">💆 Shoulder rub (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('caught_in_rain', 15, this)">🌧 Caught in rain (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('kitchen_chemistry', 15, this)">👩‍🍳 Kitchen chemistry (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('photoshoot', 15, this)">📸 Photoshoot (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('sleepover', 15, this)">🛏 Sleepover (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('after_the_wine', 15, this)">🍷 After the wine (+15cr)</button>
-        <button type="button" class="preset-chip" onclick="selectAction('invisible_trampoline', 15, this)">🤸 Invisible trampoline (+15cr)</button>
+        <button type="button" class="preset-chip" onclick="selectAction('surprise_me', 0, this)">🎲 Surprise me</button>
+        <button type="button" class="preset-chip" onclick="selectAction('partner_yoga', 0, this)">🧘 Partner yoga</button>
+        <button type="button" class="preset-chip" onclick="selectAction('movie_night', 0, this)">🍿 Movie night</button>
+        <button type="button" class="preset-chip" onclick="selectAction('beach_day', 0, this)">🏖 Beach day</button>
+        <button type="button" class="preset-chip" onclick="selectAction('shoulder_rub', 0, this)">💆 Shoulder rub</button>
+        <button type="button" class="preset-chip" onclick="selectAction('caught_in_rain', 0, this)">🌧 Caught in rain</button>
+        <button type="button" class="preset-chip" onclick="selectAction('kitchen_chemistry', 0, this)">👩‍🍳 Kitchen chemistry</button>
+        <button type="button" class="preset-chip" onclick="selectAction('photoshoot', 0, this)">📸 Photoshoot</button>
+        <button type="button" class="preset-chip" onclick="selectAction('sleepover', 0, this)">🛏 Sleepover</button>
+        <button type="button" class="preset-chip" onclick="selectAction('after_the_wine', 0, this)">🍷 After the wine</button>
+        <button type="button" class="preset-chip" onclick="selectAction('invisible_trampoline', 0, this)">🤸 Invisible trampoline</button>
       </div>
 
       <!-- Category: Combat -->

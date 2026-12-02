@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{% block title %}Percfect{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/css/percfect_neon.css?v=1"/>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="top">
+  <button type="button" class="logo-btn" id="logoBtn" aria-haspopup="true" aria-label="Menu"><img src="/static/layouts/percfect-site/reup/logo-clear.png" alt="PERCFECT STUDIOS" onerror="this.src='/static/layouts/percfect-site/home/logo-clear.png'"/></button>
+  <div class="dd" id="pagesMenu">
+    <a href="/">Home</a>
+    <a href="/create">Create</a>
+    <a href="/build">Build</a>
+    <a href="/play">Play</a>
+    <a href="/percfectposts">Post</a>
+    <a href="/cards">Cards</a>
+    <div class="sep"></div>
+    <a href="/re-up"{% if active == 'reup' %} class="on"{% endif %}>Re-Up</a>
+    <a href="/credits"{% if active == 'credits' %} class="on"{% endif %}>Credits</a>
+    <a href="/support"{% if active == 'support' %} class="on"{% endif %}>Support</a>
+    <a href="/studios/library">Library</a>
+    <a href="/settings">Settings</a>
+  </div>
+  <div class="wallet">
+    {% if current_user.is_authenticated %}
+    <a class="chip" href="/credits"><span id="crBal">…</span> credits</a>
+    {% else %}
+    <a class="chip" href="/login?next={{ request.path }}">Log in</a>
+    {% endif %}
+  </div>
+</header>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}<div class="flash">{% for cat, m in messages %}<div class="{{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}
+{% endwith %}
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+{% if current_user.is_authenticated %}
+<a class="libfab" href="/studios/library" id="libFab" title="Open Library"><img src="/static/layouts/percfect-site/reup/crownp.png" alt="" onerror="this.src='/static/layouts/percfect-site/home/crownp.png'"/></a>
+<script src="/static/js/user_library_sidebar.js" defer></script>
+{% endif %}
+<script src="/static/js/percfect_playlist.js?v=playlist-bl-1" defer></script>
+<script>
+(function(){
+  var b=document.getElementById('logoBtn'), m=document.getElementById('pagesMenu');
+  if(b&&m){ b.onclick=function(e){e.stopPropagation();m.classList.toggle('open')}; document.addEventListener('click',function(){m.classList.remove('open')}); }
+  var bal=document.getElementById('crBal');
+  if(bal){ fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){ bal.textContent = d ? Number(d.credits||0).toLocaleString() : '0'; }).catch(function(){ bal.textContent='0'; }); }
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

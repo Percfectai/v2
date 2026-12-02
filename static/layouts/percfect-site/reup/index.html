@@ -61,11 +61,13 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
     <a href="/cards">Cards</a>
     <div class="sep"></div>
     <a class="on" href="/re-up">Re-Up</a>
+    <a href="/credits">Credits</a>
+    <a href="/support">Support</a>
     <a href="/studios/library">Library</a>
     <a href="/settings">Settings</a>
   </div>
   <div class="wallet">
-    <span class="chip"><span class="dot"></span><span id="crBal">0</span> credits</span>
+    <a class="chip" href="/credits" id="crChip"><span id="crBal">…</span> credits</a>
   </div>
 </header>
 
@@ -115,6 +117,11 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 (function(){
   var b=document.getElementById('logoBtn'), m=document.getElementById('pagesMenu');
   if(b&&m){ b.onclick=function(e){e.stopPropagation();m.classList.toggle('open')}; document.onclick=function(){m.classList.remove('open')}; }
+  var bal=document.getElementById('crBal'), chip=document.getElementById('crChip');
+  fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+    if(d){ bal.textContent=Number(d.credits||0).toLocaleString(); }
+    else if(chip){ chip.textContent='Log in'; chip.href='/login?next=/re-up'; }
+  }).catch(function(){ bal.textContent='0'; });
 })();
 </script>
 </body>

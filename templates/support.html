@@ -1,0 +1,92 @@
+{% extends "neon_base.html" %}
+{% set active = 'support' %}
+{% block title %}Percfect Support{% endblock %}
+{% block content %}
+<h1>SUPPORT</h1>
+<p class="sub">Answers, live help and a real person when you need one</p>
+<div class="header-strip"><img src="/static/layouts/percfect-site/reup/support.jpg" alt="Percfect Support" style="max-height:160px"/></div>
+
+<div class="row2" style="margin-top:0">
+  <div class="panel">
+    <h2 style="font-family:var(--font-display);letter-spacing:.08em;color:var(--gold);font-size:1.6rem;margin-bottom:10px">ASK US</h2>
+    {% if agent_ready %}
+    <div class="chat">
+      {% if show_debug_agent %}
+      <select class="input" id="sup-agent" aria-label="Who to ask">
+        <option value="user">Customer help</option>
+        <option value="debug">Site debugger (admin)</option>
+      </select>
+      {% endif %}
+      <div class="chat-log" id="sup-log" aria-live="polite">
+        <div class="msg bot">Hi! Ask about credits, payments, your library or how to make something.</div>
+      </div>
+      <form id="sup-form" style="display:flex;gap:8px">
+        <input class="input" id="sup-input" maxlength="4000" placeholder="Type your question…" autocomplete="off" aria-label="Your question">
+        <button class="btn" type="submit" style="width:auto;margin:0;padding:11px 20px">Send</button>
+      </form>
+      {% if not current_user.is_authenticated %}<p class="small">Log in so we can look at your account.</p>{% endif %}
+    </div>
+    {% else %}
+    <p class="small">Live chat is resting right now. Email us and we'll get back to you.</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2 style="font-family:var(--font-display);letter-spacing:.08em;color:var(--gold);font-size:1.6rem;margin-bottom:10px">CONTACT</h2>
+    <p class="small" style="margin-bottom:12px">Billing, refunds, account problems or anything the chat can't fix:</p>
+    <a class="btn" href="mailto:support@percfectai.com">support@percfectai.com</a>
+    <div class="small" style="margin-top:16px;line-height:1.8">
+      <a href="/credits" style="color:var(--gold)">Buy credits →</a><br>
+      <a href="/studios/library" style="color:var(--gold)">Open your library →</a><br>
+      <a href="/terms" style="color:var(--gold)">Terms</a> · <a href="/privacy" style="color:var(--gold)">Privacy</a>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>COMMON QUESTIONS</h2>
+  <div class="panel">
+    <details class="faq"><summary>How do credits work?</summary>
+      <p>1 credit = 1¢. Every Generate button shows its exact price in brackets before you press it, and that's what we take. $10 buys 1,000 credits.</p></details>
+    <details class="faq"><summary>What happens if a generation fails?</summary>
+      <p>You get your credits back automatically. If they don't show up within a few minutes, email us with the time it happened.</p></details>
+    <details class="faq"><summary>Which payment methods can I use?</summary>
+      <p>Cards, Apple Pay, Cash App, Klarna, Link and more, all through Stripe's secure checkout. Stripe emails you a receipt.</p></details>
+    <details class="faq"><summary>Where do my pictures and videos go?</summary>
+      <p>Regular creations go to your Library (the spinning P, bottom right). Spicy creations go to your private vault, never to the public site.</p></details>
+    <details class="faq"><summary>Why can't Regular Generate do 30 seconds or 1080p?</summary>
+      <p>Regular Generate goes up to 15 seconds and 720p. Spicy Generate goes up to 30 seconds and 1080p. The button tells you when a setting isn't available.</p></details>
+    <details class="faq"><summary>Can I get a refund?</summary>
+      <p>Email support@percfectai.com with your receipt and we'll look at it.</p></details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if agent_ready %}
+<script>
+(function () {
+  var form = document.getElementById('sup-form'), input = document.getElementById('sup-input'),
+      log = document.getElementById('sup-log'), agentSel = document.getElementById('sup-agent'), history = [];
+  function add(text, who) {
+    var d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = (input.value || '').trim(); if (!msg) return;
+    input.value = ''; add(msg, 'me');
+    var wait = add('…', 'bot');
+    fetch('/api/support/chat', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ message: msg, history: history, agent: agentSel ? agentSel.value : 'user' })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      var reply = (d && (d.reply || d.error)) || 'Sorry, something went wrong. Email support@percfectai.com.';
+      wait.textContent = reply;
+      history.push({ role: 'user', content: msg }, { role: 'assistant', content: reply });
+    }).catch(function () { wait.textContent = 'Network problem. Try again, or email support@percfectai.com.'; });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}
