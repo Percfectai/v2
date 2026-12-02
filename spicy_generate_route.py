@@ -21,12 +21,22 @@ def init_app(flask_app) -> None:
     import studio_jobs_spicy  # noqa: F401
 
 
+def _req_data() -> dict:
+    data = dict(request.get_json(silent=True) or {})
+    for k in request.form:
+        vals = request.form.getlist(k)
+        data[k] = vals if k == "image_urls" else vals[0]
+    return data
+
+
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])
 @login_required
 def generate_spicy():
     from studio_task_handlers import dispatch
+    from studio_jobs_spicy import SpicyUserError
 
-    kind = (request.form.get("kind") or (request.json.get("kind") if request.is_json else "") or "").strip()
+    d = _req_data()
+    kind = (d.get("kind") or "").strip()
     if kind not in ("image_spicy", "video_spicy", "extend_spicy"):
         return {"ok": False, "error": "Invalid spicy kind"}, 400
 
@@ -37,19 +47,42 @@ def generate_spicy():
 
     payload = {
         "user_id": user_id,
-        "prompt": request.form.get("prompt") or (request.json or {}).get("prompt") or "",
-        "image_url": request.form.get("image_url") or (request.json or {}).get("image_url"),
-        "video_url": request.form.get("video_url") or (request.json or {}).get("video_url"),
-        "duration_seconds": int(request.form.get("duration_seconds") or (request.json or {}).get("duration_seconds") or 6),
-        "resolution": request.form.get("resolution") or (request.json or {}).get("resolution") or "720p",
+        "prompt": d.get("prompt") or "",
+        "image_url": d.get("image_url"),
+        "image_urls": d.get("image_urls") or [],
+        "video_url": d.get("video_url"),
+        "duration_seconds": d.get("duration_seconds") or 6,
+        "resolution": d.get("resolution") or "",
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
     try:
         result = dispatch(kind, user_id, payload)
         return {"ok": True, **result}, 200
+    except SpicyUserError as e:
+        code = 402 if "credits" in str(e) else 400
+        return {"ok": False, "error": str(e)}, code
     except Exception as e:
-        return {"ok": False, "error": str(e)}, 500
+        log.exception("spicy generate failed kind=%s user=%s: %s", kind, user_id, e)
+        return {"ok": False, "error": "Generation couldn't start. You were not charged. Please try again."}, 500
+
+
+@spicy_gen.route("/api/spicy/quote", methods=["GET"])
+def spicy_quote():
+    """Credit price for the spicy buttons, so labels always match what is charged."""
+    from studio_jobs_spicy import image_quote, video_quote
+
+    kind = request.args.get("kind") or "image"
+    try:
+        refs = max(0, int(request.args.get("refs") or 0))
+    except ValueError:
+        refs = 0
+    if kind == "image":
+        q = image_quote(refs)
+    else:
+        q = video_quote(refs, request.args.get("duration") or 6, request.args.get("resolution"),
+                        extend=(kind == "extend"))
+    return {"ok": True, "credits": q["credits"], "duration": q.get("duration")}
 
 
 @spicy_gen.route("/api/spicy/task-status/<task_id>", methods=["GET"])
@@ -77,9 +110,9 @@ def spicy_task_status(task_id):
                 r = row.data[0]
                 vault_status = r.get("status", "")
                 if vault_status == "ready":
-                    return {"ok": True, "status": "done", "message": "Ready on pornvault.si"}
+                    return {"ok": True, "status": "done", "message": "Ready in your vault"}
                 if vault_status == "failed":
-                    return {"ok": True, "status": "failed", "error": r.get("error_message", "Generation failed")}
+                    return {"ok": True, "status": "failed", "error": "Generation failed. Your credits were refunded."}
         except Exception as e:
             log.debug("vault check failed: %s", e)
 
@@ -109,16 +142,14 @@ def spicy_task_status(task_id):
                 if state in ("succeeded", "completed"):
                     return {"ok": True, "status": "done", "message": "Callback processing…"}
                 if state in ("failed", "error", "cancelled"):
-                    return {"ok": True, "status": "failed", "error": msg or "Generation denied or failed"}
+                    return {"ok": True, "status": "failed", "error": "Generation failed. Your credits were refunded."}
                 # Still running
                 result = {"ok": True, "status": state or "processing"}
                 if progress is not None:
                     result["progress"] = progress
-                if msg:
-                    result["message"] = msg
                 return result
         except Exception as e:
             log.debug("SpicyAPI task check failed: %s", e)
 
     # No info yet — still pending
-    return {"ok": True, "status": "pending", "message": "Waiting for SpicyAPI…"}
+    return {"ok": True, "status": "pending", "message": "Waiting in queue…"}

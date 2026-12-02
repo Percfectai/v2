@@ -15,10 +15,13 @@ pornvault.si is the only front door that can read the vault via MEGA.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
 import logging
 import os
+import time
 
 from flask import Blueprint, current_app, request
 
@@ -30,18 +33,54 @@ VAULT_TABLE = "private_library_items"
 MATURE_SITE = "https://pornvault.si"
 
 
+def _refund(user_id, amount: int) -> None:
+    """Give held credits back through the site's wallet (picture/video columns)."""
+    if not amount:
+        return
+    try:
+        import app as a
+        a._grant_credits(user_id, int(amount))
+    except Exception as e:
+        log.exception("spicy refund failed user=%s amount=%s: %s", user_id, amount, e)
+
+
 def init_app(flask_app) -> None:
     if cb.name not in getattr(flask_app, "blueprints", {}):
         flask_app.register_blueprint(cb)
 
 
-def _verify_signature(raw_body: bytes, signature: str) -> bool:
+def _verify_signature(raw_body: bytes, headers) -> tuple[bool, dict]:
+    """SpicyAPI callBackUrl signature (docs.spicyapi.ai/docs/webhooks).
+
+    signature = base64(HMAC-SHA256(secret, f"{task_id}.{timestamp}.{sha256_hex(raw_body)}"))
+    Headers: X-Webhook-Timestamp, X-Webhook-Signature, X-Webhook-Payload-Version.
+    Secret: SPICY_WEBHOOK_SECRET (Spicy Console -> Webhooks -> Webhook signing key).
+    Returns (ok, parsed_event).
+    """
     secret = (os.environ.get("SPICY_WEBHOOK_SECRET") or "").strip()
     if not secret:
         log.error("SPICY_WEBHOOK_SECRET not set — rejecting callback")
-        return False
-    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature or "")
+        return False, {}
+    ts = headers.get("X-Webhook-Timestamp") or ""
+    sig = headers.get("X-Webhook-Signature") or ""
+    version = headers.get("X-Webhook-Payload-Version") or "2"
+    if not ts or not sig or version not in ("1", "2"):
+        return False, {}
+    try:
+        ts_i = int(ts)
+        event = json.loads(raw_body)
+    except Exception:
+        return False, {}
+    if abs(time.time() - ts_i) > 300:
+        return False, {}
+    task_id = event.get("task_id") if version == "1" else (event.get("data") or {}).get("taskId")
+    if not isinstance(task_id, str) or not task_id:
+        return False, {}
+    digest = hashlib.sha256(raw_body).hexdigest()
+    expected = base64.b64encode(
+        hmac.new(secret.encode(), f"{task_id}.{ts_i}.{digest}".encode(), hashlib.sha256).digest()
+    ).decode()
+    return hmac.compare_digest(expected, sig), event
 
 
 def _asset_url(payload: dict) -> str | None:
@@ -58,192 +97,115 @@ def _asset_url(payload: dict) -> str | None:
 
 
 def _mega_upload(user_id, task_id, kind, raw_bytes, content_type):
-    """Upload bytes to MEGA under vault/{user_id}/ using master account."""
+    """Upload bytes to MEGA under vault/{user_id}/ using the master account.
+
+    mega.py has no in-memory upload, so the bytes go through a temp file.
+    Returns the MEGA file handle.
+    """
+    import asyncio
+    import tempfile
+
+    # mega.py pins tenacity<6, which uses asyncio.coroutine (removed in Python 3.11).
+    # mega.py never uses the async path, so a no-op shim lets it import.
+    if not hasattr(asyncio, "coroutine"):
+        asyncio.coroutine = lambda f: f
     import mega
     email = os.environ.get("MEGA_EMAIL", "").strip()
     password = os.environ.get("MEGA_PASSWORD", "").strip()
     if not email or not password:
         raise RuntimeError("MEGA_EMAIL / MEGA_PASSWORD not set in Render env")
 
-    m = mega.Mega()
-    m.login(email, password)
+    m = mega.Mega().login(email, password)
 
-    folder_name = f"vault/{user_id}"
-    try:
-        folder = m.find(folder_name)
-    except Exception:
-        folder = None
-    if not folder:
-        parts = folder_name.split("/")
-        parent = None
-        for p in parts:
-            parent = m.create_folder(p, parent)
-        folder = parent
+    folder_path = f"vault/{user_id}"
+    folder_id = m.find_path_descriptor(folder_path)
+    if not folder_id:
+        created = m.create_folder(folder_path)  # {"vault": id, "<user_id>": id}
+        folder_id = list(created.values())[-1]
 
-    ext = "mp4" if kind == "video" else ("jpg" if "jpeg" in content_type else "png")
+    ctype = (content_type or "").lower()
+    ext = "mp4" if kind == "video" else ("jpg" if "jpeg" in ctype or "jpg" in ctype else "png")
     filename = f"{task_id}.{ext}"
-    m.write_bytes(raw_bytes, filename, folder)
-    node = m.find(f"{folder_name}/{filename}")
-    return node.get("h") if isinstance(node, dict) else str(node)
+    with tempfile.NamedTemporaryFile(suffix="." + ext) as tmp:
+        tmp.write(raw_bytes)
+        tmp.flush()
+        uploaded = m.upload(tmp.name, dest=folder_id, dest_filename=filename)
+    return uploaded["f"][0]["h"]
+
+
+def _update(sb, task_id, fields: dict) -> None:
+    sb.table(VAULT_TABLE).update(fields).eq("task_id", task_id).execute()
+
+
+def _fail(sb, task_id, row: dict, message: str) -> None:
+    """Mark failed and give back the credits held when the task was created."""
+    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
+    held = int(row.get("charged") or 0)
+    if held:
+        _refund(row.get("user_id"), held)
 
 
 @cb.route("/api/spicy/callback", methods=["POST"])
 def spicy_callback():
     raw = request.get_data() or b""
-    sig = request.headers.get("X-Spicy-Signature") or request.headers.get("X-Signature") or ""
-    if not _verify_signature(raw, sig):
+    ok, event = _verify_signature(raw, request.headers)
+    if not ok:
         return {"ok": False, "error": "invalid signature"}, 401
 
-    try:
-        payload = request.get_json(force=True) or []
-    except Exception:
-        return {"ok": False, "error": "bad json"}, 400
-    if not isinstance(payload, dict):
-        return {"ok": False, "error": "payload must be object"}, 400
-
-    data = payload.get("data") or payload
+    data = event.get("data") if isinstance(event.get("data"), dict) else event
     task_id = data.get("taskId") or data.get("task_id") or ""
-    state = data.get("state") or ""
-    meta = data.get("metadata") or data.get("meta") or {}
-    user_id = meta.get("user_id")
-    kind = (meta.get("kind") or "image").lower()
-    model_id = meta.get("model") or ""
-    prompt = meta.get("prompt") or ""
-    cost = int(meta.get("cost") or 0)
-    is_admin = bool(meta.get("is_admin"))
+    state = (data.get("state") or data.get("status") or "").lower()
 
-    if not task_id or not user_id:
-        return {"ok": False, "error": "missing task_id or user_id"}, 400
-
-    a = current_app
-    sb = getattr(a, "supabase", None)
+    sb = getattr(current_app, "supabase", None)
     if sb is None:
         return {"ok": False, "error": "no supabase"}, 500
 
-    existing = sb.table(VAULT_TABLE).select("id").eq("task_id", task_id).execute()
-    if existing.data:
-        return {"ok": True, "duplicate": True}
+    # The pending row was written when the task was created (studio_jobs_spicy).
+    # SpicyAPI does not echo our metadata, so the row is the source of truth.
+    res = sb.table(VAULT_TABLE).select("*").eq("task_id", task_id).limit(1).execute()
+    row = (res.data or [None])[0]
+    if not row:
+        log.warning("spicy callback for unknown task %s", task_id)
+        return {"ok": True, "unknown_task": True}, 200
+    if row.get("status") in ("ready", "failed"):
+        return {"ok": True, "duplicate": True}, 200
+
+    user_id = row.get("user_id")
+    kind = row.get("type") or "image"
 
     if state != "succeeded":
-        err = data.get("errorMessage") or data.get("msg") or f"task {state}"
-        sb.table(VAULT_TABLE).insert([
-            {
-                "user_id": user_id,
-                "task_id": task_id,
-                "type": kind,
-                "model_id": model_id,
-                "prompt": prompt,
-                "status": "failed",
-                "error_message": str(err)[:2000],
-                "charged": 0,
-            }
-        ]).execute()
-        if not is_admin and cost:
-            try:
-                sb.rpc("refund_credits", {"p_user_id": user_id, "p_amount": cost}).execute()
-            except Exception:
-                try:
-                    row = sb.table("users").select("credits").eq("id", user_id).single().execute().data or []
-                    sb.table("users").update({"credits": int(row.get("credits") or 0) + cost}).eq("id", user_id).execute()
-                except Exception as e:
-                    log.exception("refund failed: %s", e)
-        return {"ok": True, "state": state, "error": str(err)[:500]}, 200
+        err = data.get("errorMessage") or data.get("error_message") or data.get("msg") or f"task {state}"
+        _fail(sb, task_id, row, str(err))
+        return {"ok": True, "state": state}, 200
 
-    url = _asset_url(data)
+    url = _asset_url(event)
     if not url:
-        sb.table(VAULT_TABLE).insert([
-            {
-                "user_id": user_id,
-                "task_id": task_id,
-                "type": kind,
-                "model_id": model_id,
-                "prompt": prompt,
-                "status": "failed",
-                "error_message": "succeeded but no asset url in payload",
-                "charged": 0,
-            }
-        ]).execute()
-        if not is_admin and cost:
-            try:
-                sb.rpc("refund_credits", {"p_user_id": user_id, "p_amount": cost}).execute()
-            except Exception:
-                pass
-        return {"ok": False, "error": "no asset url"}, 200
+        _fail(sb, task_id, row, "succeeded but no asset url in payload")
+        return {"ok": True, "error": "no asset url"}, 200
 
     try:
         import requests
         r = requests.get(url, timeout=120)
         r.raise_for_status()
-        raw = r.content
+        body = r.content
         ctype = r.headers.get("Content-Type") or ("video/mp4" if kind == "video" else "image/png")
     except Exception as e:
         log.exception("asset download failed")
-        sb.table(VAULT_TABLE).insert([
-            {
-                "user_id": user_id,
-                "task_id": task_id,
-                "type": kind,
-                "model_id": model_id,
-                "prompt": prompt,
-                "status": "failed",
-                "error_message": f"asset download failed: {e}"[:2000],
-                "charged": 0,
-            }
-        ]).execute()
-        if not is_admin and cost:
-            try:
-                sb.rpc("refund_credits", {"p_user_id": user_id, "p_amount": cost}).execute()
-            except Exception:
-                pass
-        return {"ok": False, "error": "download failed"}, 200
+        _fail(sb, task_id, row, f"asset download failed: {e}")
+        return {"ok": True, "error": "download failed"}, 200
 
     try:
-        mega_handle = _mega_upload(user_id, task_id, kind, raw, ctype)
+        mega_handle = _mega_upload(user_id, task_id, kind, body, ctype)
     except Exception as e:
         log.exception("MEGA upload failed")
-        sb.table(VAULT_TABLE).insert([
-            {
-                "user_id": user_id,
-                "task_id": task_id,
-                "type": kind,
-                "model_id": model_id,
-                "prompt": prompt,
-                "status": "failed",
-                "error_message": f"MEGA upload failed: {e}"[:2000],
-                "charged": 0,
-            }
-        ]).execute()
-        if not is_admin and cost:
-            try:
-                sb.rpc("refund_credits", {"p_user_id": user_id, "p_amount": cost}).execute()
-            except Exception:
-                pass
-        return {"ok": False, "error": "MEGA upload failed"}, 200
+        _fail(sb, task_id, row, f"MEGA upload failed: {e}")
+        return {"ok": True, "error": "MEGA upload failed"}, 200
 
-    charged = cost if not is_admin else 0
-    sb.table(VAULT_TABLE).insert([
-        {
-            "user_id": user_id,
-            "task_id": task_id,
-            "type": kind,
-            "model_id": model_id,
-            "prompt": prompt,
-            "status": "ready",
-            "mega_handle": mega_handle,
-            "content_type": ctype,
-            "charged": charged,
-            "mature_site_url": MATURE_SITE,
-        }
-    ]).execute()
-
-    if not is_admin and cost:
-        try:
-            sb.rpc("spend_credits", {"p_user_id": user_id, "p_amount": cost}).execute()
-        except Exception:
-            try:
-                row = sb.table("users").select("credits").eq("id", user_id).single().execute().data or []
-                sb.table("users").update({"credits": max(0, int(row.get("credits") or 0) - cost)}).eq("id", user_id).execute()
-            except Exception as e:
-                log.exception("charge failed: %s", e)
-
+    # Credits were taken when the task was created; nothing more to charge.
+    _update(sb, task_id, {
+        "status": "ready",
+        "mega_handle": mega_handle,
+        "content_type": ctype,
+        "mature_site_url": MATURE_SITE,
+    })
     return {"ok": True, "state": "succeeded", "mega_handle": mega_handle}, 200
