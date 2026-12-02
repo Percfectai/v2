@@ -2,62 +2,54 @@
 {% block title %}API Keys · PercfectAI{% endblock %}
 {% block content %}
 <h1>API KEYS</h1>
-<p class="sub">Use Percfect from your own apps · keys are shown once</p>
-<div style="max-width:760px;margin:0 auto">
-  <form class="panel" id="newKey" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-    <input class="input" style="flex:1 1 220px" id="keyName" maxlength="40" placeholder="Key name, e.g. my-app">
-    <button class="btn" type="submit" style="width:auto;margin:0;padding:11px 22px">Create key</button>
-  </form>
-  <div class="panel" id="shown" style="display:none;margin-top:14px;border-color:#39c0e6">
-    <div class="amount">Your new key</div>
-    <p class="small" style="margin:6px 0 10px">Copy it now. For your safety we can't show it again.</p>
-    <div style="display:flex;gap:8px"><input class="input" id="rawKey" readonly><button class="btn ghost" id="copyKey" type="button" style="width:auto;margin:0;padding:11px 18px">Copy</button></div>
+<p class="sub">Your AI brains &amp; providers · used by the AI writing tools in Posts</p>
+<div style="max-width:760px;margin:0 auto" id="keysApp">
+  <div class="panel small" style="margin-bottom:14px;line-height:1.6">
+    The built-in Percfect AI works with no setup. Add your own key from another AI service if you'd rather use it.
+    Keys are encrypted and never shown again after you save them.
   </div>
-  <div class="panel" style="margin-top:14px">
-    <div class="amount" style="margin-bottom:8px">Your keys</div>
-    <table class="simple" id="keys"><tr><th>Name</th><th>Starts with</th><th>Created</th><th></th></tr></table>
-    <p class="small" id="noKeys" style="margin-top:10px;display:none">No keys yet.</p>
-    <p class="small" id="keyErr" style="margin-top:10px;color:#ffb3b3"></p>
-  </div>
-  <div class="panel small" style="margin-top:14px;line-height:1.7">
-    Send your key as <code>Authorization: Bearer &lt;key&gt;</code>. Calls are charged to your credit balance at the same prices as the site.
-    Check your balance with <code>GET /api/v1/me</code>.
-  </div>
+  <div id="rows"></div>
+  <p class="small" id="msg" style="margin-top:10px"></p>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
 (function(){
-  var table=document.getElementById('keys'), none=document.getElementById('noKeys'), err=document.getElementById('keyErr');
-  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
-  function load(){
-    fetch('/account/api-keys',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
-      table.querySelectorAll('tr.k').forEach(function(r){r.remove()});
-      var keys=(d.keys||[]).filter(function(k){return !k.revoked_at});
-      none.style.display=keys.length?'none':'block';
-      keys.forEach(function(k){
-        var tr=document.createElement('tr'); tr.className='k';
-        tr.innerHTML='<td>'+esc(k.name)+'</td><td><code>'+esc(k.key_prefix)+'…</code></td><td>'+esc((k.created_at||'').slice(0,10))+'</td>'+
-          '<td style="text-align:right"><button class="btn ghost" style="width:auto;margin:0;padding:6px 12px">Revoke</button></td>';
-        tr.querySelector('button').onclick=function(){
-          if(!confirm('Revoke "'+k.name+'"? Apps using it stop working right away.'))return;
-          fetch('/account/api-keys/'+encodeURIComponent(k.id),{method:'DELETE',credentials:'same-origin'}).then(load);
-        };
-        table.appendChild(tr);
-      });
-    }).catch(function(){err.textContent='Could not load your keys. Refresh to try again.'});
-  }
-  document.getElementById('newKey').addEventListener('submit',function(e){
-    e.preventDefault(); err.textContent='';
-    fetch('/account/api-keys',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name:document.getElementById('keyName').value||'default'})})
-    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})}).then(function(res){
-      if(!res.ok){err.textContent=(res.d&&res.d.error)||'Could not create a key.';return;}
-      document.getElementById('rawKey').value=res.d.key; document.getElementById('shown').style.display='block';
-      document.getElementById('keyName').value=''; load();
+  var NAMES={grok:'Percfect AI (built-in)',openai:'OpenAI',claude:'Claude',gemini:'Gemini'};
+  var rows=document.getElementById('rows'), msg=document.getElementById('msg');
+  function say(t,bad){msg.textContent=t;msg.style.color=bad?'#ffb3b3':'#9be7b4';}
+  function post(url,body){return fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d}})});}
+  function render(list){
+    rows.innerHTML='';
+    list.forEach(function(p){
+      var builtin=p.provider==='grok';
+      var div=document.createElement('div'); div.className='panel'; div.style.marginBottom='12px';
+      div.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
+        '<div class="amount">'+NAMES[p.provider]+'</div>'+
+        '<span class="pill '+(p.enabled?'ok':'no')+'">'+(p.enabled?'On':'Off')+'</span></div>'+
+        (builtin
+          ? '<p class="small" style="margin:8px 0 12px">Included with your account. No key needed.</p>'
+          : '<div class="pw-wrap" style="margin:10px 0"><input class="input" type="password" placeholder="'+(p.has_key?'Key saved · paste a new one to replace':'Paste your API key')+'" autocomplete="off"><button type="button" class="pw-toggle">Show</button></div>')+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+        '<button class="btn" data-a="save" style="width:auto;margin:0;padding:10px 18px">'+(p.enabled?'Save':'Turn on')+'</button>'+
+        (p.enabled?'<button class="btn ghost" data-a="off" style="width:auto;margin:0;padding:10px 18px">Turn off</button>':'')+
+        (!builtin&&p.has_key?'<button class="btn ghost" data-a="test" style="width:auto;margin:0;padding:10px 18px">Test key</button>':'')+
+        '</div>';
+      var inp=div.querySelector('input');
+      var tog=div.querySelector('.pw-toggle'); if(tog) tog.onclick=function(){inp.type=inp.type==='password'?'text':'password';tog.textContent=inp.type==='password'?'Show':'Hide';};
+      div.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){
+        var a=b.getAttribute('data-a'), body={provider:p.provider};
+        if(a==='test'){ post('/api/percfectposts/ai-keys/test',body).then(function(r){say(r.ok&&r.d.ok?NAMES[p.provider]+' key works.':(r.d.error||'That key did not work.'),!(r.ok&&r.d.ok));load();}); return; }
+        body.enabled=(a==='save'); if(builtin) body.use_platform_key=body.enabled;
+        if(inp&&inp.value.trim()) body.api_key=inp.value.trim();
+        post('/api/percfectposts/ai-keys',body).then(function(r){ if(!r.ok){say(r.d.error||'Could not save.',true);return;} say(a==='save'?'Saved.':'Turned off.'); load(); });
+      };});
+      rows.appendChild(div);
     });
-  });
-  document.getElementById('copyKey').onclick=function(){var i=document.getElementById('rawKey');i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='Copied';};
+  }
+  function load(){fetch('/api/percfectposts/ai-keys',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+    if(Array.isArray(d)) render(d); else say((d&&d.error)||'Could not load your keys.',true);}).catch(function(){say('Could not load your keys.',true)});}
   load();
 })();
 </script>
