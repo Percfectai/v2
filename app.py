@@ -3983,7 +3983,7 @@ def verify_email(token):
 
 @app.route("/settings/resend-verification", methods=["POST"])
 @login_required
-def resend_verification():
+def settings_resend_verification():
     u = _load_settings_user(current_user.id)
     if u.get("email_verified"):
         flash("Your email is already verified.", "success")
