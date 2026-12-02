@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Buy Credits — PercfectAI{% endblock %}
+{% block head %}
+<style>
+  .bc-wrap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 120px; }
+  .bc-head h1 { font-weight: 800; letter-spacing: -.02em; margin: 0 0 6px; }
+  .bc-head p { opacity: .75; margin: 0 0 28px; }
+  .bc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+  .bc-card { position: relative; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.10);
+    border-radius: 16px; padding: 22px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .bc-card.featured { border-color: #e91e8c; box-shadow: 0 0 0 1px #e91e8c inset, 0 8px 30px rgba(233,30,140,.18); }
+  .bc-badge { position: absolute; top: -11px; left: 18px; background: #e91e8c; color: #fff; font-size: .72rem;
+    font-weight: 700; padding: 3px 10px; border-radius: 99px; text-transform: uppercase; letter-spacing: .04em; }
+  .bc-price { font-size: 2rem; font-weight: 800; line-height: 1; }
+  .bc-credits { font-size: 1.05rem; font-weight: 600; }
+  .bc-sub { font-size: .85rem; opacity: .7; }
+  .bc-btn { margin-top: auto; width: 100%; border: 0; border-radius: 10px; padding: 12px; font-weight: 700;
+    background: #e91e8c; color: #fff; cursor: pointer; }
+  .bc-btn:hover { filter: brightness(1.08); }
+  .bc-btn.ghost { background: transparent; border: 1px solid rgba(255,255,255,.25); }
+  .bc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 720px) { .bc-row { grid-template-columns: 1fr; } }
+  .bc-input { width: 100%; background: rgba(0,0,0,.35); color: inherit; border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px; padding: 11px 12px; font-size: 1rem; }
+  .bc-inline { display: flex; gap: 8px; align-items: center; }
+  .bc-inline .bc-input { flex: 1; }
+  .bc-dollar { font-size: 1.2rem; font-weight: 700; opacity: .8; }
+  .bc-note { font-size: .82rem; opacity: .65; margin-top: 18px; text-align: center; }
+  .bc-section { margin-top: 40px; }
+  .bc-section h2 { font-size: 1.25rem; font-weight: 800; margin-bottom: 14px; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="bc-wrap">
+  <div class="bc-head">
+    <h1>Buy Credits</h1>
+    <p>1 credit = 1¢. An image is 50 credits and video is {{ video_rate }} credits a second. Pay by card, Apple Pay, Google Pay and more. Stripe emails your receipt.</p>
+  </div>
+
+  <div class="bc-grid">
+    {% for key, pkg in packages.items() %}
+    <form class="bc-card{% if pkg.featured %} featured{% endif %}" method="post" action="/create-checkout-session">
+      {% if pkg.featured %}<span class="bc-badge">Most popular</span>{% endif %}
+      <input type="hidden" name="package" value="{{ key }}">
+      <div class="bc-price">${{ (pkg.price // 100) }}</div>
+      <div class="bc-credits">{{ "{:,}".format(pkg.credits) }} credits</div>
+      <div class="bc-sub">{{ pkg.tagline }}</div>
+      <button class="bc-btn" type="submit">Buy</button>
+    </form>
+    {% endfor %}
+  </div>
+
+  <div class="bc-row">
+    <form class="bc-card" method="post" action="/create-checkout-session">
+      <input type="hidden" name="package" value="{{ custom_key }}">
+      <div class="bc-credits">Custom amount</div>
+      <div class="bc-sub">Any whole-dollar amount from ${{ custom_min }} to ${{ custom_max }}. You get 100 credits per dollar.</div>
+      <div class="bc-inline">
+        <span class="bc-dollar">$</span>
+        <input class="bc-input" type="number" name="amount_usd" id="bc-custom" min="{{ custom_min }}" max="{{ custom_max }}"
+               step="1" value="{{ custom_min }}" inputmode="numeric" required aria-label="Amount in dollars">
+      </div>
+      <div class="bc-sub" id="bc-custom-out">= {{ "{:,}".format(custom_min * 100) }} credits</div>
+      <button class="bc-btn" type="submit">Buy custom amount</button>
+    </form>
+
+    {% if not trial_used %}
+    <form class="bc-card" method="post" action="/create-checkout-session">
+      <input type="hidden" name="package" value="{{ trial_key }}">
+      <div class="bc-credits">Trial deal · see the magic</div>
+      <div class="bc-sub">${{ trial_package.price // 100 }} for {{ "{:,}".format(trial_package.credits) }} credits with a trial code. One per account.</div>
+      <input class="bc-input" type="text" name="trial_code" placeholder="Trial code" autocomplete="off" required aria-label="Trial code">
+      <button class="bc-btn" type="submit">Get the ${{ trial_package.price // 100 }} trial</button>
+    </form>
+    {% else %}
+    <form class="bc-card" method="post" action="/redeem-promo">
+      <div class="bc-credits">Have a promo code?</div>
+      <div class="bc-sub">Free-credit codes are added to your balance right away.</div>
+      <input class="bc-input" type="text" name="code" placeholder="Promo code" autocomplete="off" required aria-label="Promo code">
+      <button class="bc-btn ghost" type="submit">Redeem</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not trial_used %}
+  <form class="bc-card" method="post" action="/redeem-promo" style="margin-top:16px">
+    <div class="bc-credits">Have a promo code?</div>
+    <div class="bc-inline">
+      <input class="bc-input" type="text" name="code" placeholder="Promo code" autocomplete="off" required aria-label="Promo code">
+      <button class="bc-btn ghost" type="submit" style="width:auto;margin:0;padding:11px 18px">Redeem</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if subscriptions %}
+  <div class="bc-section">
+    <h2>Monthly plans</h2>
+    <div class="bc-grid">
+      {% for key, plan in subscriptions.items() %}
+      <form class="bc-card{% if plan.featured %} featured{% endif %}" method="post" action="/create-subscription-checkout">
+        {% if plan.featured %}<span class="bc-badge">Best for creators</span>{% endif %}
+        <input type="hidden" name="plan" value="{{ key }}">
+        <div class="bc-credits">{{ plan.name }}</div>
+        <div class="bc-price">${{ plan.price // 100 }}<span class="bc-sub">/mo</span></div>
+        <div class="bc-sub">{{ "{:,}".format(plan.credits_per_month) }} credits every month · +{{ plan.topup_bonus_pct }}% on top-ups</div>
+        <button class="bc-btn ghost" type="submit">Subscribe</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <p class="bc-note">Secure checkout by Stripe. Prices in US dollars.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var inp = document.getElementById("bc-custom"), out = document.getElementById("bc-custom-out");
+  if (!inp || !out) return;
+  function upd() {
+    var v = Math.floor(Number(inp.value) || 0);
+    out.textContent = "= " + (v * 100).toLocaleString() + " credits";
+  }
+  inp.addEventListener("input", upd);
+})();
+</script>
+{% endblock %}

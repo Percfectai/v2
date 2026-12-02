@@ -141,7 +141,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
         from credit_wallet import photo_generate_cost
         cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
     except Exception:
-        cost = 1
+        cost = 10
     if not is_admin:
         if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
@@ -563,7 +563,7 @@ def handle_motion_build_character_preview(user_id: int, payload: dict) -> dict:
     char_video_url = payload.get("character_video")
     name = (payload.get("name") or "Motion Character")[:80]
     gender = payload.get("gender") or ""
-    preview_cost = 1
+    preview_cost = 10
 
     if not char_video_url:
         raise Exception("Missing character extract video.")
@@ -613,7 +613,7 @@ def handle_motion_build_character_preview(user_id: int, payload: dict) -> dict:
         "type": "image",
         "charged": 0 if is_admin else preview_cost,
         "preview_cost": preview_cost,
-        "pack_cost": int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50),
+        "pack_cost": int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 500) or 500),
         "complete": False,
         "needs_approval": True,
         "message": "Review this front photo. Approve only if you like it — pack (sides + back + 360) is 50 credits.",
@@ -634,7 +634,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     front_prompt = payload.get("prompt") or ""
     name = (payload.get("name") or "Motion Character")[:80]
     gender = payload.get("gender") or ""
-    pack_cost = int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 50) or 50)
+    pack_cost = int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 500) or 500)
     seed_urls = payload.get("seed_urls") or []
     seed_url = payload.get("seed_url") or (seed_urls[0] if seed_urls else "")
 
@@ -901,7 +901,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         ) from e
 
     if not is_admin:
-        if not a._apply_spend(user_id, u, 1, {
+        if not a._apply_spend(user_id, u, 10, {
             "images_today": int(u.get("images_today") or 0) + 1,
         }):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
@@ -949,7 +949,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
-    cost = int(payload.get("cost") or 6)
+    cost = int(payload.get("cost") or 60)
     characters = payload.get("characters") or []
     bg_url = payload.get("background_video")
     md1_url = payload.get("motion_data")
@@ -2169,7 +2169,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
 
     # Always full outfit rebuild on same card
     tier = "full"
-    cost = int(getattr(a, "VERSION_FULL_COST", 10))
+    cost = int(getattr(a, "VERSION_FULL_COST", 100))
     try:
         asked = int(payload.get("cost") or 0)
         if asked >= cost:
@@ -2332,7 +2332,7 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     char_id = payload.get("char_id")
     version_id = (payload.get("version_id") or "").strip() or None
-    cost = int(payload.get("cost") or getattr(a, "VERSION_SPLIT_COST", 30))
+    cost = int(payload.get("cost") or getattr(a, "VERSION_SPLIT_COST", 300))
     try:
         asked = int(payload.get("cost") or 0)
         if asked >= cost:

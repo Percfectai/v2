@@ -840,6 +840,6 @@ def retarget_video(
     return raw_mp4.read_bytes()
 
 
-def estimate_retarget_credits(duration_sec: float, video_rate: int = 6) -> int:
+def estimate_retarget_credits(duration_sec: float, video_rate: int = 60) -> int:
     d = max(1.0, min(float(duration_sec or 6), 45.0))
-    return max(6, min(90, int(math.ceil(d * video_rate * 0.5))))
+    return max(60, min(900, int(math.ceil(d * video_rate * 0.5))))
