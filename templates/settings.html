@@ -1,0 +1,118 @@
+{% extends "neon_base.html" %}
+{% block title %}Settings · Percfect{% endblock %}
+{% block content %}
+{% set tab = active_tab or 'personal' %}
+<h1>SETTINGS</h1>
+<p class="sub">{{ user.display_name or user.username }} · {{ "{:,}".format((user.picture_credits or 0) + (user.video_credits or 0)) }} credits</p>
+
+<div style="max-width:760px;margin:0 auto">
+  {% if success %}<div class="flash" style="padding:0"><div class="success">{{ success }}</div></div>{% endif %}
+  {% if error %}<div class="flash" style="padding:0"><div class="danger">{{ error }}</div></div>{% endif %}
+
+  <nav class="tabs" role="tablist">
+    {% for key, label in [('personal','Profile'),('account','Account'),('password','Password'),('social','Social'),('offers','Credits & promo'),('billing','Billing')] %}
+    <a href="?tab={{ key }}" data-tab="{{ key }}" class="{{ 'on' if tab == key }}" role="tab">{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'personal' }}" id="tab-personal">
+    <form method="POST">
+      <input type="hidden" name="action" value="personal"><input type="hidden" name="tab" value="personal">
+      <div class="field"><label for="display_name">Display name</label>
+        <input class="input" id="display_name" name="display_name" maxlength="80" value="{{ user.display_name or '' }}" placeholder="{{ user.username }}"></div>
+      <div class="field"><label for="birthday">Date of birth</label>
+        <input class="input" type="date" id="birthday" name="birthday" value="{{ user.birthday or '' }}"></div>
+      <button class="btn" type="submit">Save profile</button>
+    </form>
+  </section>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'account' }}" id="tab-account">
+    <div class="kv"><span>Email status</span>
+      <span>{% if user.email_verified %}<span class="pill ok">Verified</span>{% else %}<span class="pill no">Not verified</span>{% endif %}</span></div>
+    {% if not user.email_verified and user.email %}
+    <form method="POST" action="/settings/resend-verification" style="margin:12px 0 4px">
+      <button class="btn ghost" type="submit">Send verification email</button>
+    </form>
+    <p class="small" style="margin-bottom:14px">Verify your email to unlock your Library and keep your account safe.</p>
+    {% endif %}
+    <form method="POST" style="margin-top:10px">
+      <input type="hidden" name="action" value="account"><input type="hidden" name="tab" value="account">
+      <div class="field"><label for="username">Username</label>
+        <input class="input" id="username" name="username" value="{{ user.username or '' }}" pattern="[A-Za-z0-9_]{3,24}" title="3–24 letters, numbers or underscore" autocomplete="username"></div>
+      <div class="field"><label for="email">Email</label>
+        <input class="input" type="email" id="email" name="email" value="{{ user.email or '' }}" autocomplete="email"></div>
+      <button class="btn" type="submit">Save account</button>
+    </form>
+    <div class="kv" style="margin-top:16px"><span>Member since</span><span>{{ (user.created_at or '')[:10] }}</span></div>
+    <p style="margin-top:16px"><a class="btn ghost" href="/logout">Log out</a></p>
+  </section>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'password' }}" id="tab-password">
+    <form method="POST">
+      <input type="hidden" name="action" value="password"><input type="hidden" name="tab" value="password">
+      <div class="field"><label for="current_password">Current password</label>
+        <div class="pw-wrap"><input class="input" type="password" id="current_password" name="current_password" required autocomplete="current-password"><button type="button" class="pw-toggle">Show</button></div></div>
+      <div class="field"><label for="new_password">New password</label>
+        <div class="pw-wrap"><input class="input" type="password" id="new_password" name="new_password" required autocomplete="new-password"><button type="button" class="pw-toggle">Show</button></div>
+        <ul class="pw-rules" data-pw-rules="new_password"></ul></div>
+      <div class="field"><label for="confirm_password">Confirm new password</label>
+        <div class="pw-wrap"><input class="input" type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password" data-pw-match="new_password"><button type="button" class="pw-toggle">Show</button></div></div>
+      <button class="btn" type="submit">Change password</button>
+      <p class="small" style="margin-top:12px">Forgot your current password? <a href="/forgot-password" style="color:var(--gold)">Reset it by email</a>.</p>
+    </form>
+  </section>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'social' }}" id="tab-social">
+    <form method="POST">
+      <input type="hidden" name="action" value="social"><input type="hidden" name="tab" value="social">
+      {% for f, label, ph in [('social_twitter','X (Twitter)','@handle'),('social_instagram','Instagram','@handle'),('social_tiktok','TikTok','@handle'),('social_youtube','YouTube','channel link'),('social_website','Website','https://')] %}
+      <div class="field"><label for="{{ f }}">{{ label }}</label>
+        <input class="input" id="{{ f }}" name="{{ f }}" value="{{ user[f] or '' }}" placeholder="{{ ph }}"></div>
+      {% endfor %}
+      <button class="btn" type="submit">Save social profiles</button>
+    </form>
+  </section>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'offers' }}" id="tab-offers">
+    <div class="kv"><span>Balance</span><span class="amount">{{ "{:,}".format((user.picture_credits or 0) + (user.video_credits or 0)) }} credits</span></div>
+    {% if user.stripe_subscription_plan %}<div class="kv"><span>Monthly plan</span><span>{{ user.stripe_subscription_plan|title }}</span></div>{% endif %}
+    <p style="margin:14px 0"><a class="btn" href="/credits">Buy credits</a></p>
+    <form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="hidden" name="action" value="promo"><input type="hidden" name="tab" value="offers">
+      <input class="input" style="flex:1 1 200px" name="code" placeholder="Promo code" autocomplete="off" required>
+      <button class="btn ghost" type="submit" style="width:auto;margin:0;padding:11px 22px">Redeem</button>
+    </form>
+  </section>
+
+  <section class="tab-panel panel {{ 'on' if tab == 'billing' }}" id="tab-billing">
+    <h2 style="font-family:var(--font-display);letter-spacing:.08em;color:var(--gold);font-size:1.4rem;margin-bottom:8px">CARDS</h2>
+    {% if billing.cards %}
+      {% for c in billing.cards %}<div class="kv"><span>{{ c.brand }} ···· {{ c.last4 }}</span><span>exp {{ c.exp }}</span></div>{% endfor %}
+    {% else %}<p class="small">No saved cards.</p>{% endif %}
+    {% if billing.portal_available and user.stripe_customer_id %}
+    <p style="margin:14px 0"><a class="btn ghost" href="/settings/billing-portal">Manage cards, plan &amp; receipts</a></p>
+    {% endif %}
+    <h2 style="font-family:var(--font-display);letter-spacing:.08em;color:var(--gold);font-size:1.4rem;margin:18px 0 8px">PAYMENTS</h2>
+    {% if billing.payments %}
+    <table class="simple"><tr><th>Date</th><th>What</th><th>Amount</th></tr>
+      {% for p in billing.payments %}<tr><td>{{ p.date }}</td><td>{{ p.package }}</td><td>{{ p.amount }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="small">No payments yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/password_rules.js?v=1"></script>
+<script>
+// Switch tabs without reloading; keep ?tab= in the address bar.
+document.querySelectorAll('.tabs a').forEach(function (a) {
+  a.addEventListener('click', function (e) {
+    e.preventDefault();
+    var t = a.getAttribute('data-tab');
+    document.querySelectorAll('.tabs a').forEach(function (x) { x.classList.toggle('on', x === a); });
+    document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('on', p.id === 'tab-' + t); });
+    history.replaceState(null, '', '?tab=' + t);
+  });
+});
+</script>
+{% endblock %}

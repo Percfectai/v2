@@ -3709,7 +3709,7 @@ def extend_video_xai(
 
 # ── Auth Routes ───────────────────────────────────────────
 # Site minimum is 16 (owner's call, stricter than xAI's 13). DOB collected at sign-up only.
-MIN_ACCOUNT_AGE_YEARS = 16
+MIN_ACCOUNT_AGE_YEARS = 18  # adult content on the site; sign-up says 18+
 
 
 def _user_age_years(birthday: str) -> int | None:
@@ -3803,9 +3803,12 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register."
     if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
         return None, "Enter a valid email address."
-    if len(password) < 8 or not re.search(r'[A-Z]', password) \
-            or not re.search(r'[0-9]', password) or not re.search(r'[^A-Za-z0-9]', password):
-        return None, "Password needs 8+ characters, an uppercase letter, a number, and a symbol."
+    if not re.match(r'^[a-zA-Z0-9_]{3,24}$', username):
+        return None, "Username must be 3–24 characters: letters, numbers or underscore."
+    from password_reset import _password_errors
+    pw_errors = _password_errors(password)
+    if pw_errors:
+        return None, "Password needs " + ", ".join(pw_errors) + "."
     exists = supabase.table("users").select("id").eq("username", username).execute()
     if exists.data:
         return None, "Username already taken."
@@ -3836,6 +3839,7 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         "last_reset": now,
         "api_key1": str(uuid.uuid4()),
         "api_key2": str(uuid.uuid4()),
+        "is_adult": True,
     }
     try:
         result = supabase.table("users").insert(row).execute()
@@ -3850,16 +3854,42 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     return new_user, None
 
 
+_LOGIN_FAILS: dict = {}
+_LOGIN_MAX_FAILS = 8
+_LOGIN_LOCK_SECONDS = 600
+
+
+def _login_locked(key: str) -> bool:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, 0.0))
+    if fails >= _LOGIN_MAX_FAILS and time.time() - first < _LOGIN_LOCK_SECONDS:
+        return True
+    if time.time() - first >= _LOGIN_LOCK_SECONDS:
+        _LOGIN_FAILS.pop(key, None)
+    return False
+
+
+def _login_failed(key: str) -> None:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, time.time()))
+    _LOGIN_FAILS[key] = (fails + 1, first)
+
+
 def _do_login(username, password):
     ident = (username or "").strip()
+    key = ident.lower()
+    if _login_locked(key):
+        return None, "Too many wrong passwords. Wait 10 minutes or reset your password."
     if "@" in ident:
         res = supabase.table("users").select("*").eq("email", ident.lower()).maybe_single().execute()
     else:
         res = supabase.table("users").select("*").eq("username", ident).maybe_single().execute()
     data = _sb_row(res)
     if data and check_password_hash(data["password"], password):
+        _LOGIN_FAILS.pop(key, None)
         return User(data), None
-    return None, "Invalid username or password."
+    _login_failed(key)
+    return None, "Wrong username or password."
 
 
 def _get_client_ip():
@@ -3888,6 +3918,12 @@ def legal_pages():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
+        if request.form.get("password", "") != request.form.get("confirm_password", request.form.get("password", "")):
+            flash("Passwords don't match.", "danger")
+            return redirect(url_for("register"))
+        if not request.form.get("confirm_18"):
+            flash("You must be 18 or older and accept the Terms to create an account.", "danger")
+            return redirect(url_for("register"))
         user, err = _do_register(
             request.form.get("username", "").strip(),
             request.form.get("password", ""),
@@ -3943,6 +3979,21 @@ def verify_email(token):
         app.logger.exception("email verify update failed")
     flash("Email verified. Thanks!", "success")
     return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
+
+
+@app.route("/settings/resend-verification", methods=["POST"])
+@login_required
+def resend_verification():
+    u = _load_settings_user(current_user.id)
+    if u.get("email_verified"):
+        flash("Your email is already verified.", "success")
+    elif not u.get("email"):
+        flash("Add an email address first.", "danger")
+    elif _send_verification_email(current_user.id, u["email"], u.get("username") or ""):
+        flash("Verification email sent to " + u["email"] + ". Check your inbox and spam folder.", "success")
+    else:
+        flash("We couldn't send the email right now. Try again in a few minutes.", "danger")
+    return redirect(url_for("account_settings", tab="account"))
 
 
 @app.route("/unsubscribe/<token>")
@@ -8477,7 +8528,8 @@ def dashboard():
 SETTINGS_USER_FIELDS = (
     "username,email,display_name,birthday,picture_credits,video_credits,"
     "images_today,videos_today,created_at,stripe_customer_id,"
-    "social_twitter,social_instagram,social_tiktok,social_youtube,social_website"
+    "social_twitter,social_instagram,social_tiktok,social_youtube,social_website,"
+    "email_verified,marketing_opt_in,stripe_subscription_plan"
 )
 
 
@@ -8690,10 +8742,16 @@ def account_settings():
                         error = "That username is already taken."
                     else:
                         updates["username"] = username
+            email_changed = bool(updates.get("email")) and updates["email"] != (user_data.get("email") or "")
+            if email_changed:
+                updates["email_verified"] = False
             if not error and updates:
                 _safe_user_update(current_user.id, updates)
                 user_data.update(updates)
                 success = "Account details saved."
+                if email_changed:
+                    _send_verification_email(current_user.id, updates["email"], user_data.get("username") or "")
+                    success += " We sent a verification link to your new email."
 
         elif action == "social":
             updates = {}
@@ -8718,10 +8776,12 @@ def account_settings():
             current_pw = request.form.get("current_password", "")
             new_pw = request.form.get("new_password", "")
             confirm_pw = request.form.get("confirm_password", "")
+            from password_reset import _password_errors
+            pw_errors = _password_errors(new_pw)
             if not check_password_hash(stored_hash, current_pw):
                 error = "Current password is incorrect."
-            elif len(new_pw) < 8:
-                error = "New password must be at least 8 characters."
+            elif pw_errors:
+                error = "New password needs " + ", ".join(pw_errors) + "."
             elif new_pw != confirm_pw:
                 error = "Passwords don't match."
             else:
