@@ -3,7 +3,7 @@ name: Keep Alive
 on:
   schedule:
     # Every 14 minutes, 24/7.
-    # /healthz returns ~50 bytes, so this uses almost zero bandwidth.
+    # /ping returns 200, ~50 bytes, so this uses almost zero bandwidth.
     - cron: '*/14 * * * *'
   workflow_dispatch:
 
@@ -13,4 +13,4 @@ jobs:
     steps:
       - name: Poke percfectai.com
         run: |
-          curl -fsS --max-time 30 -o /dev/null -w "%{http_code}\n" https://percfectai.com/healthz || exit 1
+          curl -fsS --max-time 30 -o /dev/null -w "%{http_code}\n" https://percfectai.com/ping || exit 1

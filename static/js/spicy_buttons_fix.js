@@ -62,13 +62,13 @@
       const prompt = (document.getElementById('extend-prompt') || document.getElementById('prompt') || {}).value || '';
       const dur = (document.getElementById('extend-duration') || {}).value || '6';
       extBtn.disabled = true;
-      extBtn.textContent = 'Extending…';
+      extBtn.textContent = 'Generating…';
       postSpicy('extend_spicy', { prompt: prompt, duration_seconds: dur }).then(res => {
         if (res.ok && res.data.task_id) showVault(res.data);
         else alert(res.data.error || 'Spicy extend failed');
       }).catch(() => alert('Spicy extend failed')).finally(() => {
         extBtn.disabled = false;
-        extBtn.textContent = 'Spicy Extend';
+        extBtn.textContent = 'Spicy Generate';
       });
     };
   }

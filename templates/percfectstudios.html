@@ -36,6 +36,9 @@
             <span id="img-btn-text">Generate <span id="img-cost-label">(1)</span></span>
             <span id="img-btn-spinner" style="display:none">Generating…</span>
           </button>
+          <button class="generate-btn photos-gen-btn" id="img-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+            Spicy Generate
+          </button>
           <div id="img-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
           <div id="batch-toast" class="batch-toast" style="display:none" role="status" aria-live="polite"></div>
           <div id="batch-error" class="gen-error" style="display:none"></div>
@@ -138,6 +141,9 @@
             <span id="vid-btn-text">Generate (<span id="vid-cost">18</span>)</span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
+          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+            Spicy Generate
+          </button>
           {# Progress lives under Generate so it is always visible (not buried in mid frame) #}
           <div id="vid-progress-wrap" class="vid-progress-card" style="display:none;margin-top:0.65rem;" aria-live="polite">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;gap:.5rem;">
@@ -225,6 +231,9 @@
           </div>
           <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-btn" onclick="extendVideo()">
             ⤢ Extend (+<span id="extend-cost">36</span>)
+          </button>
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+            Spicy Generate
           </button>
           <div id="extend-error" class="gen-error" style="display:none"></div>
         </div>
@@ -1342,6 +1351,7 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 <script src="/static/js/studio_jobs.js?v=vid-progress-live-2"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
+<script src="{{ url_for('static', filename='js/spicy_buttons_fix.js') }}"></script>
 
 
 <script>const STUDIO_MODE = {{ mode|tojson }};</script>
