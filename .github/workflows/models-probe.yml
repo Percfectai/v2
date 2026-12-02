@@ -7,24 +7,18 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: List models and try a call
+      - name: Real call
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set +e
-          curl -sS -i https://models.github.ai/catalog/models -H "Authorization: Bearer $GH_TOKEN" | head -c 600; echo
-          curl -sS https://models.github.ai/catalog/models -H "Authorization: Bearer $GH_TOKEN" > cat.json
-          python3 - <<'PY'
-          import json
-          try: d=json.load(open('cat.json'))
-          except Exception as e: d=[]; print('catalog not json', e)
-          for m in d:
-              print(m.get('id'), '|', m.get('rate_limit_tier'), '|', m.get('limits'), '|', m.get('capabilities'))
-          PY
-          for model in openai/gpt-4.1 openai/gpt-5 openai/gpt-5-mini deepseek/deepseek-v3-0324 xai/grok-3; do
-            echo "== $model"
-            python3 -c "print('x '*12000)" > big.txt
-            jq -n --arg m "$model" --rawfile t big.txt '{model:$m,max_tokens:20,messages:[{role:"user",content:("Reply OK. "+$t)}]}' > req.json
-            curl -sS https://models.github.ai/inference/chat/completions -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @req.json | head -c 400; echo
+          for model in openai/gpt-4.1 openai/gpt-5-mini; do
+            echo "== $model small"
+            curl -sS -i https://models.github.ai/inference/chat/completions -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+              -d "{\"model\":\"$model\",\"messages\":[{\"role\":\"user\",\"content\":\"What is 17*23? Answer with the number only.\"}]}" | grep -iv "^set-cookie\|^strict\|^x-content" | head -c 1500; echo
+            python3 -c "print('word '*20000)" > big.txt
+            jq -n --arg m "$model" --rawfile t big.txt '{model:$m,messages:[{role:"user",content:("What is 6*7? number only. Ignore this filler: "+$t)}]}' > req.json
+            echo "== $model 20k-token input"
+            curl -sS https://models.github.ai/inference/chat/completions -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @req.json | head -c 600; echo
           done
