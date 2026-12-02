@@ -80,8 +80,10 @@ def _get_uid():
 
 @percfect_posts_bp.route("/percfectposts")
 def percfect_posts_page():
-    # Streamline V5 redesign (Jinja template extending base.html).
-    return render_template("percfect_posts.html")
+    # The Streamline V5 template (percfect_posts.html) is still a stub: its markup
+    # was never carried into v2, so static/js/percfect_posts.js crashes on it.
+    # Serve the working Media Center SPA until the V5 markup is restored.
+    return serve_spa()
 
 
 @percfect_posts_bp.route("/percfectposts/classic")

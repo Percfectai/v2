@@ -1587,9 +1587,18 @@ login_manager.login_view = "login"
 @login_manager.unauthorized_handler
 def _unauthorized():
     """Return JSON for studio API calls instead of an HTML login redirect."""
-    api_prefixes = ("/percfectstudios/", "/studios/", "/api/")
+    # Page loads (browser GET asking for HTML) go to the login page.
+    # API calls, fetch/XHR and non-GET requests keep getting JSON 401 so front-end code works.
     wants_json = request.accept_mimetypes.best_match(["application/json", "text/html"]) == "application/json"
-    if request.path.startswith(api_prefixes) or wants_json:
+    is_xhr = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    browser_page = (
+        request.method == "GET"
+        and not request.path.startswith("/api/")
+        and not wants_json
+        and not is_xhr
+        and request.accept_mimetypes.accept_html
+    )
+    if not browser_page:
         return jsonify({"error": "Log in to continue."}), 401
     return redirect(url_for("login", next=request.path))
 
@@ -1981,18 +1990,8 @@ def _user_facing_gen_error(err: str) -> str:
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Princess image — Perchance API first, Pollinations fallback so production never 500s empty."""
+    """Princess generator was removed in v2 (dead product)."""
     raise NotImplementedError("Princess generator removed in v2")
-
-    try:
-        return generate_one_sync(prompt, negative_prompt=PRINCESS_NEG_PROMPT)
-    except Exception as perchance_err:
-        app.logger.warning("Perchance generate failed, using fallback: %s", perchance_err)
-        try:
-            return _generate_perchance(prompt, 768, 768, PRINCESS_NEG_PROMPT)
-        except Exception:
-            app.logger.exception("Princess generate failed (primary + fallback)")
-            raise
 
 
 def _generate_perchance(
@@ -2433,6 +2432,7 @@ def _public_image_url_for_xai(src_url: str) -> str:
     # Last resort: absolute site URL (xAI may still fail if not public)
     if u.startswith("/"):
         try:
+            from three_d_character_gen import _public_base_url
             return _public_base_url().rstrip("/") + u
         except Exception:
             return u
@@ -5790,6 +5790,26 @@ def percfect_3d_page():
     if os.path.isfile(board_path):
         return send_from_directory(os.path.join(app.root_path, "prototypes"), "eternal-rivals-board.html")
     return render_template("percfect_3d.html")
+
+
+def _motion_lab_allowlist() -> frozenset:
+    """Files served by /motion-lab/<name>: everything directly in static/motion-lab
+    plus legacy names that pages still reference (served if present on disk)."""
+    names = {
+        "agent-field.html", "agent-stage.html", "aethelgard-stage.html",
+        "colosseum-duel.html", "colosseum-stage.html", "controller.html",
+        "retarget_v2.html", "meshy6_character.glb",
+        "eternal-rivals-board.html", "stage-board.html", "city-street-stage.html",
+    }
+    try:
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "motion-lab")
+        names.update(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
+    except OSError:
+        pass
+    return frozenset(names)
+
+
+_MOTION_LAB_ALLOW = _motion_lab_allowlist()
 
 
 @app.route("/motion-lab/<path:filename>")

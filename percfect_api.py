@@ -63,6 +63,14 @@ SPIN_SAMPLE_FRAMES = 24
 MIN_TURN_FLOW = 0.15  # px/frame; weaker than this = can't tell the direction
 VIEW_LABELS = ("front", "front-quarter", "side", "back-quarter", "back", "unclear")
 
+# Angle check for 360 spins. Built only from the preset VIEW_LABELS (owner-approved
+# 2026-12-02): no creative or style wording, so it never competes with Nick's prompts.
+FRAME_LABEL_PROMPT = (
+    "You label camera angles. You will get numbered frames of one character turning 360 degrees. "
+    "For each frame, answer with exactly one of: " + ", ".join(VIEW_LABELS) + ". "
+    'Reply with JSON only, one label per frame in order: {"frames": ["front", "side", ...]}'
+)
+
 
 
 def _app():

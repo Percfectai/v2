@@ -757,10 +757,12 @@ def list_library_characters_for_3d():
     """List the user's Characters roster cards (4-view packs) for 3D generate.
 
     Does NOT re-upload photos — frontend sends character_id; backend pulls views.
+    Logged-out visitors get an empty list (200) so public pages like /build/comics
+    load without a 401 in the console. Read-only; nothing is exposed.
     """
     user_id, err = _require_login()
     if err:
-        return err
+        return jsonify({"ok": True, "characters": [], "count": 0, "login_required": True})
     # Prefer flask-login numeric id (matches characters.user_id); fall back to session.
     uid = None
     try:
