@@ -1,0 +1,26 @@
+name: Models probe (temporary)
+on: pull_request
+permissions:
+  contents: read
+  models: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List models and try a call
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS https://models.github.ai/catalog/models -H "Authorization: Bearer $GH_TOKEN" > cat.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('cat.json'))
+          for m in d:
+              print(m.get('id'), '|', m.get('rate_limit_tier'), '|', m.get('limits'), '|', m.get('capabilities'))
+          PY
+          for model in openai/gpt-4.1 openai/gpt-5 openai/gpt-5-mini deepseek/deepseek-v3-0324 xai/grok-3; do
+            echo "== $model"
+            python3 -c "print('x '*12000)" > big.txt
+            jq -n --arg m "$model" --rawfile t big.txt '{model:$m,max_tokens:20,messages:[{role:"user",content:("Reply OK. "+$t)}]}' > req.json
+            curl -sS https://models.github.ai/inference/chat/completions -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @req.json | head -c 400; echo
+          done
