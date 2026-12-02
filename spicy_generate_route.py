@@ -139,7 +139,7 @@ def spicy_task_status(task_id):
     if sb:
         try:
             row = (
-                sb.table("private_library_items")
+                sb.table("spicy_tasks")
                 .select("status,error_message")
                 .eq("task_id", task_id)
                 .eq("user_id", user_id)

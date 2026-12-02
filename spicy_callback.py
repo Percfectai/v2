@@ -29,7 +29,8 @@ log = logging.getLogger("spicy_callback")
 
 cb = Blueprint("spicy_callback", __name__)
 
-VAULT_TABLE = "private_library_items"
+VAULT_TABLE = "private_library_items"   # the vault (mirrored to the mature site)
+TASKS_TABLE = "spicy_tasks"             # pending/ready/failed + held credits
 MATURE_SITE = "https://pornvault.si"
 
 
@@ -134,7 +135,11 @@ def _mega_upload(user_id, task_id, kind, raw_bytes, content_type):
 
 
 def _update(sb, task_id, fields: dict) -> None:
-    sb.table(VAULT_TABLE).update(fields).eq("task_id", task_id).execute()
+    fields = dict(fields)
+    if fields.get("status") in ("ready", "failed"):
+        import datetime
+        fields["finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    sb.table(TASKS_TABLE).update(fields).eq("task_id", task_id).execute()
 
 
 def _fail(sb, task_id, row: dict, message: str) -> None:
@@ -162,7 +167,7 @@ def spicy_callback():
 
     # The pending row was written when the task was created (studio_jobs_spicy).
     # SpicyAPI does not echo our metadata, so the row is the source of truth.
-    res = sb.table(VAULT_TABLE).select("*").eq("task_id", task_id).limit(1).execute()
+    res = sb.table(TASKS_TABLE).select("*").eq("task_id", task_id).limit(1).execute()
     row = (res.data or [None])[0]
     if not row:
         log.warning("spicy callback for unknown task %s", task_id)
@@ -171,7 +176,7 @@ def spicy_callback():
         return {"ok": True, "duplicate": True}, 200
 
     user_id = row.get("user_id")
-    kind = row.get("type") or "image"
+    kind = row.get("kind") or "image"
 
     if state != "succeeded":
         err = data.get("errorMessage") or data.get("error_message") or data.get("msg") or f"task {state}"
@@ -202,10 +207,24 @@ def spicy_callback():
         return {"ok": True, "error": "MEGA upload failed"}, 200
 
     # Credits were taken when the task was created; nothing more to charge.
-    _update(sb, task_id, {
-        "status": "ready",
-        "mega_handle": mega_handle,
-        "content_type": ctype,
-        "mature_site_url": MATURE_SITE,
-    })
+    _update(sb, task_id, {"status": "ready", "mega_handle": mega_handle, "content_type": ctype})
+    # Vault row in the vault's own layout (read by the mature site).
+    try:
+        sb.table(VAULT_TABLE).insert([{
+            "user_id": user_id,
+            "title": (row.get("prompt") or "Untitled")[:80] or "Untitled",
+            "prompt": row.get("prompt") or "",
+            "media_type": "video" if kind == "video" else "image",
+            "storage_path": f"mega:{mega_handle}",
+            "source_app": "percfectai",
+            "metadata": {
+                "task_id": task_id,
+                "model_id": row.get("model_id"),
+                "mega_handle": mega_handle,
+                "content_type": ctype,
+                "charged": row.get("charged"),
+            },
+        }]).execute()
+    except Exception:
+        log.exception("vault row insert failed for task %s (file is in MEGA)", task_id)
     return {"ok": True, "state": "succeeded", "mega_handle": mega_handle}, 200

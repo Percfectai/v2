@@ -250,10 +250,10 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
     try:
         import app as a
 
-        a.supabase.table("private_library_items").insert([{
-            "user_id": user_id,
+        a.supabase.table("spicy_tasks").insert([{
             "task_id": result["task_id"],
-            "type": kind,
+            "user_id": user_id,
+            "kind": kind,
             "model_id": model,
             "prompt": meta["prompt"],
             "status": "pending",
