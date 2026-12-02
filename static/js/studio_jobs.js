@@ -1,1 +1,1 @@
-$(cat /tmp/studio_jobs_patched.js)
+PLACEHOLDER
