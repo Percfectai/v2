@@ -186,29 +186,16 @@
   function photoSlots() { try { return photoRefs; } catch (e) { return []; } }
   function videoSlots() { try { return videoRefs; } catch (e) { return []; } }
 
+  // The page keeps the chosen seconds in _duration (generate) and _extendSec (extend).
   function getDuration(prefix) {
-    var el = document.getElementById(prefix + '-duration') || document.getElementById('vid-duration');
-    return parseInt((el || {}).value || '6', 10) || 6;
+    try { if (prefix === 'extend') return parseInt(_extendSec, 10) || 6; } catch (e) {}
+    try { return parseInt(_duration, 10) || 6; } catch (e) {}
+    return 6;
   }
 
-  function setQuotedLabel(btn, base, params) {
-    if (!btn) return;
-    var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
-    fetch('/api/spicy/quote?' + q, { credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) { if (d && d.credits != null && !btn.disabled) btn.textContent = base + ' (' + Number(d.credits).toLocaleString() + ')'; })
-      .catch(function () {});
-  }
-
-  function updateSpicyImgLabel() {
-    setQuotedLabel(imgBtn, 'Spicy Generate', { kind: 'image', refs: refUrls(photoSlots()).urls.length });
-  }
-  function updateSpicyVidLabel() {
-    setQuotedLabel(vidBtn, 'Spicy Generate', { kind: 'video', refs: refUrls(videoSlots()).urls.length, duration: getDuration('vid') });
-  }
-  function updateSpicyExtLabel() {
-    setQuotedLabel(extBtn, 'Spicy Extend', { kind: 'extend', duration: getDuration('extend') });
-  }
+  // Labels come from price_labels.js (/api/price): same numbers the server charges.
+  function refreshPrices() { if (window.PercfectPrices) PercfectPrices.refresh(); }
+  var updateSpicyImgLabel = refreshPrices, updateSpicyVidLabel = refreshPrices, updateSpicyExtLabel = refreshPrices;
 
   // ── Photos: Spicy Generate ─────────────────────────────────
   var imgBtn = document.getElementById('img-mature-btn');
@@ -301,7 +288,7 @@
       lockPair(vidBtn, vidRegBtn);
       showProgress('vid');
 
-      var vidExtras = { prompt: prompt, duration_seconds: dur, image_urls: vidRefs.urls };
+      var vidExtras = { prompt: prompt, duration_seconds: dur, image_urls: vidRefs.urls, resolution: window._vidRes || '480p' };
 
       postSpicy('video_spicy', vidExtras).then(function (res) {
         if (!res.ok) {
@@ -364,7 +351,7 @@
       lockPair(extBtn, extRegBtn);
       showProgress('ext');
 
-      postSpicy('extend_spicy', { prompt: prompt, duration_seconds: dur, video_url: vidUrl }).then(function (res) {
+      postSpicy('extend_spicy', { prompt: prompt, duration_seconds: dur, video_url: vidUrl, resolution: window._vidRes || '480p' }).then(function (res) {
         if (!res.ok) {
           hideProgress('ext');
           showError('ext', friendlyError(res.data.error));

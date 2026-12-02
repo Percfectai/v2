@@ -96,9 +96,14 @@ def video_model_for(n_refs: int) -> str:
     return VIDEO_ONE_REF_MODEL if n_refs <= 1 else VIDEO_MULTI_REF_MODEL
 
 
+# The site offers 480p and 720p; MiniMax has no 720p tier, so 720p runs at 768p.
+RESOLUTION_ALIASES = {"720p": "768p"}
+
+
 def _resolution(model: str, asked) -> str:
     table = RATES[model]
     asked = (asked or "").strip().lower()
+    asked = asked if asked in table else RESOLUTION_ALIASES.get(asked, asked)
     return asked if asked in table else DEFAULT_RESOLUTION
 
 

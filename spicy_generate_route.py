@@ -67,6 +67,37 @@ def generate_spicy():
         return {"ok": False, "error": "Generation couldn't start. You were not charged. Please try again."}, 500
 
 
+@spicy_gen.route("/api/price", methods=["GET"])
+def price_all():
+    """Every generate button's price for the current settings, from the same
+    functions the charge uses. Query: img_refs, img_url_refs, vid_refs,
+    vid_url_refs, duration, ext_duration, resolution."""
+    from credit_wallet import extend_video_cost, photo_generate_cost, video_cost
+    from studio_jobs_spicy import image_quote, video_quote
+
+    def _int(name, default=0):
+        try:
+            return max(0, int(request.args.get(name) or default))
+        except ValueError:
+            return default
+
+    res = (request.args.get("resolution") or "480p").strip().lower()
+    dur = _int("duration", 6) or 6
+    ext = _int("ext_duration", 6) or 6
+    vid_url_refs = _int("vid_url_refs")
+    spicy_vid = video_quote(max(1, vid_url_refs), dur, res)
+    return {
+        "ok": True,
+        "image": photo_generate_cost(_int("img_refs")),
+        "image_spicy": image_quote(_int("img_url_refs"))["credits"],
+        "video": video_cost(dur, num_reference_images=_int("vid_refs")),
+        "video_spicy": spicy_vid["credits"],
+        "extend": extend_video_cost(ext),
+        "extend_spicy": video_quote(0, ext, res, extend=True)["credits"],
+        "resolution": res if res in ("480p", "720p") else "480p",
+    }
+
+
 @spicy_gen.route("/api/spicy/quote", methods=["GET"])
 def spicy_quote():
     """Credit price for the spicy buttons, so labels always match what is charged."""
