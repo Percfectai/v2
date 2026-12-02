@@ -37,7 +37,3 @@ HANDOFFS/keys.txt
 # Mac archives
 __MACOSX/
 
-# Gemini fix bot scratch
-.gemini/
-.gemini-task/
-gha-creds-*.json

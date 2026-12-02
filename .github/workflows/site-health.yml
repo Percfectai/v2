@@ -1,6 +1,5 @@
 # Free error watch. Runs on every push and PR (code check) and every day (live site check).
 # If the live check fails on the daily run, it opens (or updates) one "Site health check failing" issue.
-# Add the `gemini-fix` label to that issue to hand it to the free Gemini bot.
 name: Site Health
 
 on:
@@ -67,7 +66,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           title="Site health check failing"
-          body=$(printf 'The daily live check found broken pages on https://percfectai.com:\n\n%s\n\nRun: %s/%s/actions/runs/%s\n\nAdd the `gemini-fix` label to hand this to the free Gemini bot.\n' \
+          body=$(printf 'The daily live check found broken pages on https://percfectai.com:\n\n%s\n\nRun: %s/%s/actions/runs/%s\n' \
             "$(cat bad.txt)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
           num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
           if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --body "$body" --label bug; fi
