@@ -19,8 +19,8 @@ from video_chains import insert_spicy_video_generation
 log = logging.getLogger("studio_jobs_spicy")
 
 SPICY_IMAGE_MODEL = "alibaba/z-image-spicy/text-to-image"
-SPICY_VIDEO_MODEL = "bytedance/seedance-1.5-pro-spicy/image-to-video"
-SPICY_EXTEND_MODEL = "bytedance/seedance-1.5-pro-spicy/video-extend"
+SPICY_VIDEO_MODEL = "minimax/h3-spicy/image-to-video"
+SPICY_EXTEND_MODEL = "minimax/h3-spicy/video-extend"
 
 SPICY_IMAGE_CREDITS = 10
 SPICY_VIDEO_CREDITS_PER_SEC = 15
