@@ -3486,6 +3486,7 @@ def generate_video_xai(
     api_key: str = None,
     reference_images: list = None,
     resolution: str = "480p",
+    aspect_ratio: str = "",
 ) -> dict:
     """Text / image-to-video / reference-to-video. GO-3 adaptive poll. Media keys only.
 
@@ -3561,6 +3562,8 @@ def generate_video_xai(
             "duration": duration,
             "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
+        if aspect_ratio in ("16:9", "9:16", "1:1") and not safe_image:
+            payload["aspect_ratio"] = aspect_ratio
         if use_reference_to_video:
             # Real multi-ref — xAI reference-to-video (no ``image`` field)
             payload["reference_images"] = [{"url": u} for u in ref_urls]
@@ -9591,6 +9594,12 @@ def generate_video():
             duration = int(request.form.get("duration", 6))
         except (TypeError, ValueError):
             duration = 6
+        if duration > 15:
+            return jsonify({"error": "Regular Generate goes up to 15 seconds. "
+                                     "Use Spicy Generate for longer videos."}), 400
+        if (request.form.get("resolution") or "").strip() == "1080p":
+            return jsonify({"error": "Regular Generate goes up to 720p. "
+                                     "Use Spicy Generate for 1080p."}), 400
         duration = snap_video_duration(duration, 6)
 
     # Normalize 📸1️⃣… → <IMAGE_N>, densify slots for xAI reference-to-video
@@ -9632,6 +9641,7 @@ def generate_video():
         "reference_images": reference_images,
         "duration": duration,
         "resolution": "720p" if (request.form.get("resolution") or "").strip() == "720p" else "480p",
+        "aspect_ratio": (request.form.get("aspect_ratio") or "").strip(),
         "cost": cost,
         "is_admin": current_user.is_admin,
         "model": model,
@@ -9799,6 +9809,9 @@ def extend_video():
         secs = int(request.form.get("duration", EXTEND_SECONDS))
     except (TypeError, ValueError):
         secs = EXTEND_SECONDS
+    if secs > 10:
+        return jsonify({"error": "Regular Extend goes up to 10 seconds. "
+                                 "Use Spicy Extend for longer extends."}), 400
     secs = snap_extend_duration(secs, EXTEND_SECONDS)
 
     if not video_url:

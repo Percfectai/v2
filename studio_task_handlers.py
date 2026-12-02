@@ -302,6 +302,7 @@ def handle_video(user_id: int, payload: dict) -> dict:
             api_key=_job_media_key(),
             reference_images=reference_images,
             resolution=payload.get("resolution") or "480p",
+            aspect_ratio=payload.get("aspect_ratio") or "",
         )
         video_url = (result.get("video") or {}).get("url") \
             or result.get("url") \

@@ -23,6 +23,25 @@
     if (el && !el.disabled) el.textContent = base + ' (' + fmt(credits) + ')';
   }
 
+  // Regular Generate limits. Messages never name a provider.
+  var REG_MAX_SECS = 15, REG_MAX_EXT = 10;
+  function limitNote(afterId, noteId, msg) {
+    var btn = document.getElementById(afterId);
+    if (!btn) return;
+    var note = document.getElementById(noteId);
+    if (!note) {
+      note = document.createElement('p');
+      note.id = noteId;
+      note.className = 'credit-note';
+      note.style.cssText = 'text-align:center;margin:.3rem 0 0;color:#f6b26b;font-size:.78rem;';
+      btn.parentNode.insertBefore(note, btn.nextSibling);
+    }
+    note.textContent = msg || '';
+    note.style.display = msg ? 'block' : 'none';
+    if (msg) { btn.disabled = true; btn.dataset.limitLocked = '1'; }
+    else if (btn.dataset.limitLocked) { btn.disabled = false; delete btn.dataset.limitLocked; }
+  }
+
   function apply(p) {
     var res = p.resolution || '480p';
     var dur = num(window._duration, 6);
@@ -35,6 +54,12 @@
     setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy);
     setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy);
     setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy);
+    var vmsg = '';
+    if (dur > REG_MAX_SECS) vmsg = 'Regular Generate goes up to ' + REG_MAX_SECS + ' seconds. Use Spicy Generate for longer videos.';
+    else if (res === '1080p') vmsg = 'Regular Generate goes up to 720p. Use Spicy Generate for 1080p.';
+    limitNote('vid-btn', 'vid-limit-note', vmsg);
+    limitNote('extend-btn', 'ext-limit-note', ext > REG_MAX_EXT
+      ? 'Regular Extend goes up to ' + REG_MAX_EXT + ' seconds. Use Spicy Extend for longer extends.' : '');
     var note = document.getElementById('duration-note');
     if (note) note.textContent = dur + 's · ' + res + ' · ' + fmt(p.video) + ' (spicy ' + fmt(p.video_spicy) + ')';
     var en = document.getElementById('extend-rate-note');
@@ -62,11 +87,18 @@
 
   window._vidRes = window._vidRes || '480p';
   window.setVidRes = function (chip, res) {
-    window._vidRes = res === '720p' ? '720p' : '480p';
+    window._vidRes = ['480p', '720p', '1080p'].indexOf(res) >= 0 ? res : '480p';
     document.querySelectorAll('.res-chips .style-chip').forEach(function (c) {
       c.classList.toggle('active', c.getAttribute('data-res') === window._vidRes);
     });
     refresh();
+  };
+  window._vidAspect = window._vidAspect || '16:9';
+  window.setVidAspect = function (chip, a) {
+    window._vidAspect = ['16:9', '9:16', '1:1'].indexOf(a) >= 0 ? a : '16:9';
+    document.querySelectorAll('.aspect-chips .style-chip').forEach(function (c) {
+      c.classList.toggle('active', c.getAttribute('data-aspect') === window._vidAspect);
+    });
   };
   window.PercfectPrices = { refresh: refresh };
 

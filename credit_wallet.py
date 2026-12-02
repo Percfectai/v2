@@ -146,6 +146,10 @@ def battle_loss_refund(duration: int, my_level: int, opp_level: int) -> int:
 
 VIDEO_DURATION_OPTIONS = (6, 10, 15)
 VIDEO_EXTEND_OPTIONS = (6, 8, 10)
+# Regular Generate limits (shown to users without naming the provider).
+REGULAR_VIDEO_MAX_SECONDS = 15
+REGULAR_EXTEND_MAX_SECONDS = 10
+REGULAR_MAX_RESOLUTION = "720p"
 
 
 def snap_video_duration(seconds, default: int = 6) -> int:

@@ -5,9 +5,10 @@ Routing (picked automatically from how many reference images the user loaded):
   Image  · no reference   → alibaba/z-image-spicy/text-to-image      (mature, uncensored)
   Image  · 1 reference    → alibaba/qwen-image-spicy-edit/edit       (mature, uncensored)
   Image  · 2+ references  → bytedance/seedream-4.5/edit              (policy "unrestricted", up to 14 refs)
-  Video  · 1 reference    → minimax/h3-spicy/image-to-video          (mature, uncensored)
-  Video  · 2+ references  → minimax/h3-lite/reference-to-video       (policy "unrestricted", up to 9 refs)
-  Extend                  → minimax/h3-spicy/video-extend            (mature, uncensored)
+  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
+  Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Site resolutions 480p/720p/1080p map onto each model's own tiers (VIDEO_MODELS["res"]).
 No provider offers a mature (adult-flagged) model that takes more than one reference,
 so the multi-reference routes use the closest "unrestricted" models.
 
@@ -34,29 +35,63 @@ SPICY_MARKUP = 4
 IMAGE_TEXT_MODEL = "alibaba/z-image-spicy/text-to-image"
 IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
 IMAGE_MULTI_REF_MODEL = "bytedance/seedream-4.5/edit"
-VIDEO_ONE_REF_MODEL = "minimax/h3-spicy/image-to-video"
-VIDEO_MULTI_REF_MODEL = "minimax/h3-lite/reference-to-video"
-EXTEND_MODEL = "minimax/h3-spicy/video-extend"
-
 IMAGE_MULTI_REF_MAX = 14
 VIDEO_MULTI_REF_MAX = 9
 
-# Provider USD prices. Images: per image. Videos: per second, by resolution.
-RATES = {
+IMAGE_RATES = {
     IMAGE_TEXT_MODEL: 0.01235,
     IMAGE_ONE_REF_MODEL: 0.038,
     IMAGE_MULTI_REF_MODEL: 0.04,
-    VIDEO_ONE_REF_MODEL: {"480p": 0.038, "540p": 0.057, "768p": 0.084, "1080p": 0.152},
-    VIDEO_MULTI_REF_MODEL: {"480p": 0.025, "768p": 0.04},
-    EXTEND_MODEL: {"480p": 0.038, "540p": 0.057, "768p": 0.084, "1080p": 0.152},
 }
-# Seconds each video model accepts.
-DURATION_RANGE = {
-    VIDEO_ONE_REF_MODEL: (3, 15),
-    VIDEO_MULTI_REF_MODEL: (4, 15),
-    EXTEND_MODEL: (3, 15),
+
+# Video/extend models: seconds allowed, USD per second by the provider's resolution
+# tier, how the site's 480p/720p/1080p map onto those tiers, and input style.
+# Prices from the live catalog, 2026-12-02.
+VIDEO_MODELS = {
+    "minimax/h3-spicy/image-to-video": {
+        "secs": (3, 15), "kind": "i2v",
+        "usd": {"480p": 0.038, "540p": 0.057, "768p": 0.084, "1080p": 0.152},
+        "res": {"480p": "480p", "720p": "768p", "1080p": "1080p"},
+    },
+    "lightricks/ltx-2.3-spicy/image-to-video": {
+        "secs": (3, 20), "kind": "i2v",
+        "usd": {"480p": 0.019, "720p": 0.038, "1080p": 0.057},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    "bytedance/seedance-2.5-spicy/image-to-video": {
+        "secs": (4, 30), "kind": "i2v",
+        "usd": {"480p": 0.216, "720p": 0.432, "1080p": 1.08},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    "minimax/h3-lite/reference-to-video": {
+        "secs": (4, 15), "kind": "r2v",
+        "usd": {"480p": 0.025, "768p": 0.04},
+        "res": {"480p": "480p", "720p": "768p", "1080p": "768p"},
+    },
+    "minimax/h3/reference-to-video": {
+        "secs": (4, 30), "kind": "r2v",
+        "usd": {"480p": 0.025, "768p": 0.037, "2k": 0.058},
+        "res": {"480p": "480p", "720p": "768p", "1080p": "2k"},
+    },
+    "minimax/h3-spicy/video-extend": {
+        "secs": (3, 15), "kind": "extend",
+        "usd": {"480p": 0.038, "540p": 0.057, "768p": 0.084, "1080p": 0.152},
+        "res": {"480p": "480p", "720p": "768p", "1080p": "1080p"},
+    },
+    "lightricks/ltx-2.3-spicy/video-extend": {
+        "secs": (3, 20), "kind": "extend",
+        "usd": {"480p": 0.019, "720p": 0.038, "1080p": 0.057},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    "bytedance/seedance-2.5-spicy/video-extend": {
+        "secs": (4, 30), "kind": "extend",
+        "usd": {"480p": 0.216, "720p": 0.432, "1080p": 1.08},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
 }
-DEFAULT_RESOLUTION = "480p"
+SITE_RESOLUTIONS = ("480p", "720p", "1080p")
+ASPECT_RATIOS = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+MAX_SECONDS = 30
 
 
 class SpicyUserError(Exception):
@@ -92,44 +127,54 @@ def image_model_for(n_refs: int) -> str:
     return IMAGE_MULTI_REF_MODEL
 
 
-def video_model_for(n_refs: int) -> str:
-    return VIDEO_ONE_REF_MODEL if n_refs <= 1 else VIDEO_MULTI_REF_MODEL
-
-
-# The site offers 480p and 720p; MiniMax has no 720p tier, so 720p runs at 768p.
-RESOLUTION_ALIASES = {"720p": "768p"}
-
-
-def _resolution(model: str, asked) -> str:
-    table = RATES[model]
-    asked = (asked or "").strip().lower()
-    asked = asked if asked in table else RESOLUTION_ALIASES.get(asked, asked)
-    return asked if asked in table else DEFAULT_RESOLUTION
-
-
-def _duration(model: str, asked) -> int:
-    lo, hi = DURATION_RANGE[model]
+def _secs(asked) -> int:
     try:
         d = int(asked)
     except (TypeError, ValueError):
         d = 6
-    return max(lo, min(hi, d))
+    return max(1, min(MAX_SECONDS, d))
+
+
+def video_model_for(n_refs: int, secs: int = 6) -> str:
+    if n_refs >= 2:
+        return "minimax/h3-lite/reference-to-video" if secs <= 15 else "minimax/h3/reference-to-video"
+    if secs <= 15:
+        return "minimax/h3-spicy/image-to-video"
+    if secs <= 20:
+        return "lightricks/ltx-2.3-spicy/image-to-video"
+    return "bytedance/seedance-2.5-spicy/image-to-video"
+
+
+def extend_model_for(secs: int) -> str:
+    if secs <= 15:
+        return "minimax/h3-spicy/video-extend"
+    if secs <= 20:
+        return "lightricks/ltx-2.3-spicy/video-extend"
+    return "bytedance/seedance-2.5-spicy/video-extend"
 
 
 def image_quote(n_refs: int) -> dict:
     model = image_model_for(n_refs)
-    return {"model": model, "credits": usd_to_credits(RATES[model])}
+    return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model])}
 
 
 def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) -> dict:
-    model = EXTEND_MODEL if extend else video_model_for(n_refs)
-    res = _resolution(model, resolution)
-    secs = _duration(model, duration)
+    secs = _secs(duration)
+    model = extend_model_for(secs) if extend else video_model_for(n_refs, secs)
+    spec = VIDEO_MODELS[model]
+    lo, hi = spec["secs"]
+    secs = max(lo, min(hi, secs))
+    site_res = (resolution or "480p").strip().lower()
+    if site_res not in SITE_RESOLUTIONS:
+        site_res = "480p"
+    tier = spec["res"][site_res]
     return {
         "model": model,
-        "resolution": res,
+        "kind": spec["kind"],
+        "resolution": tier,
+        "site_resolution": site_res,
         "duration": secs,
-        "credits": usd_to_credits(RATES[model][res] * secs),
+        "credits": usd_to_credits(spec["usd"][tier] * secs),
     }
 
 
@@ -223,7 +268,10 @@ def run_spicy_image(user_id, payload: dict) -> dict:
         inp = {"prompt": prompt, "image_url": refs[0]}
     else:
         inp = {"prompt": prompt, "image_urls": refs, "resolution": "2k"}
-    cost = usd_to_credits(RATES[model])
+    aspect = (payload.get("aspect_ratio") or "").strip()
+    if model == IMAGE_MULTI_REF_MODEL and aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
+        inp["aspect_ratio"] = aspect
+    cost = usd_to_credits(IMAGE_RATES[model])
     result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)})
     return {"task_id": result["task_id"], "status": "rendering", "credits": held}
 
@@ -234,8 +282,7 @@ def run_spicy_video(user_id, payload: dict) -> dict:
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"))
-    model = q["model"]
-    if model == VIDEO_ONE_REF_MODEL:
+    if q["kind"] == "i2v":
         inp = {"image_url": refs[0], "duration_seconds": q["duration"], "resolution": q["resolution"]}
         if prompt:
             inp["prompt"] = prompt
@@ -248,8 +295,11 @@ def run_spicy_video(user_id, payload: dict) -> dict:
             "duration_seconds": q["duration"],
             "resolution": q["resolution"],
         }
+        aspect = (payload.get("aspect_ratio") or "").strip()
+        if aspect in ASPECT_RATIOS:
+            inp["aspect_ratio"] = aspect
     result, held = _create(
-        user_id, payload, "video", model, inp, q["credits"],
+        user_id, payload, "video", q["model"], inp, q["credits"],
         {"duration": q["duration"], "refs": len(refs)},
     )
     return {"task_id": result["task_id"], "status": "rendering", "credits": held, "duration": q["duration"]}

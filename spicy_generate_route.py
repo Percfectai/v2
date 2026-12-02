@@ -53,6 +53,7 @@ def generate_spicy():
         "video_url": d.get("video_url"),
         "duration_seconds": d.get("duration_seconds") or 6,
         "resolution": d.get("resolution") or "",
+        "aspect_ratio": d.get("aspect_ratio") or "",
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
@@ -94,7 +95,7 @@ def price_all():
         "video_spicy": spicy_vid["credits"],
         "extend": extend_video_cost(ext),
         "extend_spicy": video_quote(0, ext, res, extend=True)["credits"],
-        "resolution": res if res in ("480p", "720p") else "480p",
+        "resolution": res if res in ("480p", "720p", "1080p") else "480p",
     }
 
 

@@ -288,7 +288,7 @@
       lockPair(vidBtn, vidRegBtn);
       showProgress('vid');
 
-      var vidExtras = { prompt: prompt, duration_seconds: dur, image_urls: vidRefs.urls, resolution: window._vidRes || '480p' };
+      var vidExtras = { prompt: prompt, duration_seconds: dur, image_urls: vidRefs.urls, resolution: window._vidRes || '480p', aspect_ratio: window._vidAspect || '16:9' };
 
       postSpicy('video_spicy', vidExtras).then(function (res) {
         if (!res.ok) {
