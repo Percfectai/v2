@@ -33,6 +33,11 @@ MATURE_SITE = "https://pornvault.si"
 CREDITS_PER_DOLLAR = 10
 
 
+def init_app(flask_app) -> None:
+    if cb.name not in getattr(flask_app, "blueprints", {}):
+        flask_app.register_blueprint(cb)
+
+
 def _cost_fields(credits: int, kind: str, duration_seconds: int = 0) -> dict:
     """Admin-only cost snapshot stored on the row.
 
@@ -43,10 +48,8 @@ def _cost_fields(credits: int, kind: str, duration_seconds: int = 0) -> dict:
     value = round(credits / CREDITS_PER_DOLLAR, 4)
     if kind == "video":
         secs = max(1, int(duration_seconds or 0))
-        # ~1.5 cents per second as a rough SpicyAPI video estimate
         provider_cents = round(secs * 1.5, 2)
     else:
-        # Images roughly 1-2 cents
         provider_cents = 1.5
     return {
         "credits_charged": credits,
@@ -144,8 +147,6 @@ def spicy_callback():
     existing = sb.table(VAULT_TABLE).select("id").eq("task_id", task_id).execute()
     if existing.data:
         return {"ok": True, "duplicate": True}
-
-    costs = _cost_fields(cost if not is_admin else 0, kind, duration)
 
     if state != "succeeded":
         err = data.get("errorMessage") or data.get("msg") or f"task {state}"
