@@ -1,34 +1,19 @@
-{% extends "base.html" %}
-{% block title %}Log In — Percfect Studios{% endblock %}
+{% extends "neon_base.html" %}
+{% block title %}Log in · Percfect{% endblock %}
 {% block content %}
-<div class="auth-card">
-    <h1 class="auth-title">Log In</h1>
-    <p class="auth-sub">Welcome back. Sign in to continue.</p>
-    <form method="POST" action="/login" class="auth-form">
-        <label class="auth-label" for="username">Username or Email</label>
-        <input class="auth-input" type="text" id="username" name="username" required autocomplete="username" placeholder="Username or email">
-        <label class="auth-label" for="password">Password</label>
-        <input class="auth-input" type="password" id="password" name="password" required autocomplete="current-password" placeholder="Password">
-        <p class="auth-forgot"><a href="/forgot-password">Forgot password?</a></p>
-        <button class="auth-btn" type="submit">Log In</button>
-    </form>
-    <p class="auth-foot">Don't have an account? <a href="/register">Register</a></p>
+<div class="auth">
+  <h1>LOG IN</h1>
+  <p class="sub">Welcome back</p>
+  <form class="panel" method="POST" action="/login">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <div class="field"><label for="username">Username or email</label>
+      <input class="input" id="username" name="username" required autocomplete="username" autofocus></div>
+    <div class="field"><label for="password">Password</label>
+      <div class="pw-wrap"><input class="input" type="password" id="password" name="password" required autocomplete="current-password"><button type="button" class="pw-toggle">Show</button></div></div>
+    <p style="text-align:right;margin:-4px 0 14px"><a href="/forgot-password" style="color:var(--gold);font-weight:700;font-size:.9rem">Forgot password?</a></p>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+  <p class="auth-foot">New here? <a href="/register{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">Create an account</a></p>
 </div>
-<style>
-  .auth-card { max-width: 420px; margin: 48px auto; padding: 36px 32px; background: rgba(15, 17, 26, .85); border: 1px solid rgba(255,255,255,.08); border-radius: 20px; box-shadow: 0 24px 64px rgba(0,0,0,.45); }
-  .auth-title { text-align: center; margin: 0 0 6px; font-size: 1.5rem; font-weight: 700; }
-  .auth-sub { text-align: center; color: #94a3b8; font-size: .9rem; margin: 0 0 24px; }
-  .auth-form { display: flex; flex-direction: column; gap: 8px; }
-  .auth-label { font-size: .8rem; color: #94a3b8; font-weight: 600; letter-spacing: .02em; margin-top: 6px; }
-  .auth-input { width: 100%; padding: 12px 14px; background: #0b0d14; border: 1px solid #2a2f3a; border-radius: 10px; color: #fff; font-size: .95rem; outline: none; transition: border-color .15s; }
-  .auth-input:focus { border-color: #e91e8c; }
-  .auth-forgot { text-align: right; margin: 2px 0 8px; }
-  .auth-forgot a { color: #e91e8c; font-size: .85rem; text-decoration: none; }
-  .auth-forgot a:hover { text-decoration: underline; }
-  .auth-btn { margin-top: 4px; padding: 13px; border: none; border-radius: 10px; background: linear-gradient(135deg, #e91e8c, #7c3aed); color: #fff; font-weight: 700; font-size: 1rem; cursor: pointer; transition: filter .15s; }
-  .auth-btn:hover { filter: brightness(1.08); }
-  .auth-foot { text-align: center; margin: 18px 0 0; font-size: .88rem; color: #94a3b8; }
-  .auth-foot a { color: #c4b5fd; text-decoration: none; }
-  .auth-foot a:hover { text-decoration: underline; }
-</style>
 {% endblock %}
+{% block scripts %}<script src="/static/js/password_rules.js?v=1"></script>{% endblock %}

@@ -173,6 +173,8 @@ def video_model_ids() -> List[str]:
     models: List[str] = []
     for m in (
         (os.getenv("XAI_VIDEO_MODEL") or "").strip(),
+        # Cheapest first: 1.5-lite is $0.02/s vs $0.05/s for grok-imagine-video (docs.grok.com/docs/pricing, 2026-12-02)
+        "grok-imagine-video-1.5-lite",
         "grok-imagine-video",
     ):
         if m and m not in models:

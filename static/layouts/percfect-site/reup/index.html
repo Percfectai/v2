@@ -8,12 +8,12 @@
 <style>
 :root{
   --void:#07080c; --ink:#f2f4f8; --muted:rgba(200,210,230,.6);
-  --line:rgba(224,169,78,.28); --gold:#e0a94e;
+  --line:rgba(57,192,230,.28); --gold:#39c0e6;
   --font-display:"Bebas Neue",Impact,sans-serif;
   --font-body:"Rajdhani",system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(224,169,78,.08),transparent 55%),var(--void);color:var(--ink);font-family:var(--font-body)}
+body{min-height:100vh;background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(57,192,230,.08),transparent 55%),var(--void);color:var(--ink);font-family:var(--font-body)}
 a{color:inherit;text-decoration:none}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(14px,3vw,28px);border-bottom:1px solid var(--line);background:rgba(0,0,0,.35);position:relative;z-index:20}
 .logo-btn{background:none;border:0;padding:0;cursor:pointer}
@@ -23,8 +23,8 @@ a{color:inherit;text-decoration:none}
 .dd{display:none;position:absolute;top:100%;left:14px;margin-top:6px;min-width:200px;padding:8px;border-radius:12px;background:#0c1018;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.5)}
 .dd.open{display:block}
 .dd a{display:block;padding:.45rem .65rem;border-radius:8px;font-size:.85rem;font-weight:600;color:rgba(230,235,245,.85)}
-.dd a:hover,.dd a.on{background:rgba(224,169,78,.12);color:var(--gold)}
-.dd .sep{height:1px;margin:6px 0;background:rgba(224,169,78,.15)}
+.dd a:hover,.dd a.on{background:rgba(57,192,230,.12);color:var(--gold)}
+.dd .sep{height:1px;margin:6px 0;background:rgba(57,192,230,.15)}
 .wrap{max-width:1100px;margin:0 auto;padding:20px clamp(14px,3vw,24px) 100px}
 h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spacing:.1em;color:var(--gold);text-align:center;margin-bottom:6px}
 .sub{text-align:center;color:var(--muted);font-size:.95rem;margin-bottom:22px}
@@ -34,12 +34,12 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 @media(max-width:860px){.film{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.film{grid-template-columns:1fr}}
 .cell{display:flex;flex-direction:column;gap:8px}
-.banner{display:block;border-radius:12px;overflow:hidden;border:1px solid rgba(224,169,78,.35);box-shadow:0 12px 32px rgba(0,0,0,.5);transition:transform .15s,border-color .15s;position:relative}
+.banner{display:block;border-radius:12px;overflow:hidden;border:1px solid rgba(57,192,230,.35);box-shadow:0 12px 32px rgba(0,0,0,.5);transition:transform .15s,border-color .15s;position:relative}
 .banner:hover{transform:translateY(-3px);border-color:var(--gold)}
 .banner.uc{opacity:.72;cursor:default}
 .banner.uc:hover{transform:none}
 .banner img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.banner .uc-tag{position:absolute;left:10px;top:10px;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:.25rem .5rem;border-radius:6px;background:rgba(0,0,0,.75);color:#ffb86b;border:1px solid rgba(255,184,107,.4)}
+.banner .uc-tag{position:absolute;left:10px;top:10px;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:.25rem .5rem;border-radius:6px;background:rgba(0,0,0,.75);color:#7ec8ff;border:1px solid rgba(126,200,255,.4)}
 .banner.lib-card{display:grid;place-items:center;aspect-ratio:2/3;background:radial-gradient(ellipse at 50% 30%,rgba(57,192,230,.22),transparent 55%),linear-gradient(165deg,#0c1524,#07080c 70%);text-decoration:none}
 .banner.lib-card img{width:42%;height:auto;aspect-ratio:auto;object-fit:contain;filter:drop-shadow(0 0 14px rgba(57,192,230,.55))}
 .banner.lib-card .lib-label{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-family:var(--font-display);letter-spacing:.14em;font-size:1.35rem;color:var(--gold)}
@@ -50,25 +50,7 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 </style>
 </head>
 <body>
-<header class="top">
-  <button type="button" class="logo-btn" id="logoBtn" aria-haspopup="true"><img src="/static/layouts/percfect-site/reup/logo-clear.png" alt="PERCFECT STUDIOS" onerror="this.src='/static/layouts/percfect-site/home/logo-clear.png'"/></button>
-  <div class="dd" id="pagesMenu">
-    <a href="/">Home</a>
-    <a href="/create">Create</a>
-    <a href="/build">Build</a>
-    <a href="/play">Play</a>
-    <a href="/percfectposts">Post</a>
-    <a href="/cards">Cards</a>
-    <div class="sep"></div>
-    <a class="on" href="/re-up">Re-Up</a>
-    <a href="/studios/library">Library</a>
-    <a href="/settings">Settings</a>
-  </div>
-  <div class="wallet">
-    <span class="chip"><span class="dot"></span><span id="crBal">0</span> credits</span>
-  </div>
-</header>
-
+<script src="/static/js/site_header.js?v=1"></script>
 <main class="wrap">
   <h1>RE-UP</h1>
   <p class="sub">Credits · tickets · account · support</p>
@@ -115,6 +97,11 @@ h1{font-family:var(--font-display);font-size:clamp(2.4rem,6vw,3.4rem);letter-spa
 (function(){
   var b=document.getElementById('logoBtn'), m=document.getElementById('pagesMenu');
   if(b&&m){ b.onclick=function(e){e.stopPropagation();m.classList.toggle('open')}; document.onclick=function(){m.classList.remove('open')}; }
+  var bal=document.getElementById('crBal'), chip=document.getElementById('crChip'); if(!bal) return;
+  fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){
+    if(d){ bal.textContent=Number(d.credits||0).toLocaleString(); }
+    else if(chip){ chip.textContent='Log in'; chip.href='/login?next=/re-up'; }
+  }).catch(function(){ bal.textContent='0'; });
 })();
 </script>
 </body>

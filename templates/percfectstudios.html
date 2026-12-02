@@ -146,6 +146,18 @@
             <span class="style-chip active" onclick="setDuration(this,6)">6s</span>
             <span class="style-chip" onclick="setDuration(this,10)">10s</span>
             <span class="style-chip" onclick="setDuration(this,15)">15s</span>
+            <span class="style-chip" onclick="setDuration(this,20)">20s</span>
+            <span class="style-chip" onclick="setDuration(this,30)">30s</span>
+          </div>
+          <div class="style-chips photos-split-chips duration-chips aspect-chips" id="vid-aspect-chips" role="group" aria-label="Shape">
+            <span class="style-chip active" data-aspect="16:9" onclick="setVidAspect(this,'16:9')">16:9</span>
+            <span class="style-chip" data-aspect="9:16" onclick="setVidAspect(this,'9:16')">9:16</span>
+            <span class="style-chip" data-aspect="1:1" onclick="setVidAspect(this,'1:1')">1:1</span>
+          </div>
+          <div class="style-chips photos-split-chips duration-chips res-chips" id="vid-res-chips" role="group" aria-label="Resolution">
+            <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
+            <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
+            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
           <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
@@ -286,7 +298,7 @@
           {# QT-style: yellow range = keep · two handles · scrub · Trim saves NEW source · then Extend #}
           <div id="extend-trim-wrap" class="extend-trim-wrap">
             <p class="credit-note" style="margin:0 0 .4rem;text-align:left;">
-              <strong style="color:#fbbf24">Yellow</strong> = keep · drag handles · free Trim saves a new clip · then Extend
+              <strong style="color:#39c0e6">Blue</strong> = keep · drag handles · free Trim saves a new clip · then Extend
             </p>
             <div class="clip-hl-track" id="clip-hl-track" title="Drag yellow ends to set in/out">
               <div class="clip-hl-rail"></div>
@@ -323,6 +335,14 @@
             <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
             <span class="style-chip" onclick="setExtend(this,8)">+8s</span>
             <span class="style-chip" onclick="setExtend(this,10)">+10s</span>
+            <span class="style-chip" onclick="setExtend(this,15)">+15s</span>
+            <span class="style-chip" onclick="setExtend(this,20)">+20s</span>
+            <span class="style-chip" onclick="setExtend(this,30)">+30s</span>
+          </div>
+          <div class="style-chips photos-split-chips duration-chips res-chips" id="ext-res-chips" role="group" aria-label="Resolution">
+            <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
+            <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
+            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>
@@ -640,9 +660,9 @@ body.theme-videos .videos-result-one {
   top: 3px; bottom: 3px; left: 0;
   min-width: 16px;
   border-radius: 6px;
-  background: rgba(251, 191, 36, 0.45);
-  border: 2px solid #fbbf24;
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+  background: rgba(57,192,230, 0.45);
+  border: 2px solid #39c0e6;
+  box-shadow: 0 0 12px rgba(57,192,230, 0.35);
   z-index: 2;
   pointer-events: none;
 }
@@ -650,7 +670,7 @@ body.theme-videos .videos-result-one {
   position: absolute;
   top: -2px; bottom: -2px;
   width: 12px;
-  background: #fbbf24;
+  background: #39c0e6;
   border-radius: 3px;
   cursor: ew-resize;
   pointer-events: auto;
@@ -1288,7 +1308,7 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .library-sub { font-size:.65rem; margin-bottom:.5rem; }
 .library-empty { font-size:.85rem; color:var(--text-muted); padding:1rem; border:1px dashed var(--border-2); border-radius:12px; margin-bottom:.75rem; }
 .library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:.55rem; margin-bottom:.5rem; }
-.library-tile-chain { box-shadow: 0 0 0 2px rgba(224,169,78,.45); }
+.library-tile-chain { box-shadow: 0 0 0 2px rgba(57,192,230,.45); }
 .library-tile-chain .library-type-badge { min-width: 2.4rem; text-align: center; }
 /* Videos page: last 6 + “All videos” tile → full library videos tab */
 .last6-head { margin-bottom: 0.55rem; }
@@ -1384,6 +1404,7 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 <script src="/static/js/studio_jobs.js?v=vid-progress-live-2"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
+<script src="{{ url_for('static', filename='js/price_labels.js') }}"></script>
 <script src="{{ url_for('static', filename='js/spicy_buttons_fix.js') }}"></script>
 
 
@@ -1395,7 +1416,7 @@ const ANIMATE_DEFAULT_PROMPT = 'animate this';
 const VIDEO_RATE = {{ video_rate|default(3)|int }};
 const VIDEO_REF_RATE = {{ video_ref_rate|default(6)|int }};
 const VIDEO_EXTEND_RATE = {{ video_extend_rate|default(6)|int }};
-const VIDEO_DURATIONS = [6, 10, 15];
+const VIDEO_DURATIONS = [6, 10, 15, 20, 30];
 // MUST be before vidPaintSlots / initVidRefs — those call updateVidCostUI on load.
 // TDZ on `let _duration` was killing the whole script so Generate did nothing.
 let _duration = 6;
@@ -1411,6 +1432,7 @@ function videoGenRate() {
   return n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
 }
 function updateVidCostUI() {
+  if (window.PercfectPrices) { PercfectPrices.refresh(); return; }
   const rate = videoGenRate();
   const cost = videoCreditCost(_duration || 6);
   const vc = document.getElementById('vid-cost');
@@ -1725,9 +1747,7 @@ function photoFirstEmpty() {
   return -1;
 }
 function photoUpdateCostUI() {
-  const c = photoCost();
-  const el = document.getElementById('img-cost-label');
-  if (el) el.textContent = '(' + c + ' credit' + (c === 1 ? '' : 's') + ')';
+  if (window.PercfectPrices) PercfectPrices.refresh();
 }
 /** Insert the two ref emojis at the prompt cursor (when they click that pic to reference it). */
 function photoInsertRefEmojisAtCursor(slotIndex) {
@@ -3181,6 +3201,8 @@ async function _generateVideo() {
   const fd = new FormData();
   fd.append('prompt', prompt);
   fd.append('duration', String(_duration || 6));
+  fd.append('resolution', window._vidRes || '480p');
+  fd.append('aspect_ratio', window._vidAspect || '16:9');
   appendVideoRefs(fd);
   const saveLib = document.getElementById('vid-save-library');
   fd.append('save_to_library', (saveLib && saveLib.checked) ? '1' : '0');
@@ -3487,7 +3509,7 @@ function suggestTrimForTooLong(rawMsg) {
   if (lab) lab.textContent = 'Clip too long to extend — set yellow range, hit Trim (free), then Extend';
   const tb = document.getElementById('trim-apply-btn');
   if (tb) {
-    tb.style.boxShadow = '0 0 0 2px #fbbf24';
+    tb.style.boxShadow = '0 0 0 2px #39c0e6';
     setTimeout(() => { tb.style.boxShadow = ''; }, 2800);
   }
   document.getElementById('vid-extend')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -3510,7 +3532,7 @@ function hideExtendError() {
   if (el) el.style.display = 'none';
 }
 
-const EXTEND_DURATIONS = [6, 8, 10];
+const EXTEND_DURATIONS = [6, 8, 10, 15, 20, 30];
 // _extendSec declared near VIDEO_RATE (must be before initVidRefs)
 /** QT-style keep range: inSec / outSec. Trim button saves NEW source. Extend never auto-trims. */
 let _clipHl = { inSec: 0, outSec: 0, sourceDur: 0, playhead: 0 };
@@ -3969,8 +3991,7 @@ function setExtend(chip, secs) {
   if (!EXTEND_DURATIONS.includes(secs)) secs = 6;
   _extendSec = secs;
   studioExtend.setDuration(secs, chip);
-  const ec = document.getElementById('extend-cost');
-  if (ec) ec.textContent = String(extendCreditCost(secs));
+  if (window.PercfectPrices) PercfectPrices.refresh();
 }
 
 async function extendVideo() {

@@ -89,7 +89,7 @@
       '}',
       '.wgc-send:disabled { opacity: 0.5; cursor: not-allowed; }',
       '.wgc-err { color: #f87171; font-size: 0.68rem; min-height: 0.9rem; }',
-      '.wgc-login { font-size: 0.72rem; color: #fbbf24; text-align: center; padding: 0.35rem; line-height: 1.4; }',
+      '.wgc-login { font-size: 0.72rem; color: #39c0e6; text-align: center; padding: 0.35rem; line-height: 1.4; }',
       '.wgc-login a { color: #00ff88; font-weight: 700; text-decoration: underline; }',
       '#wgc-root input, #wgc-root select, #wgc-root button, .wgc-root input, .wgc-root select, .wgc-root button {',
       '  pointer-events: auto !important;',

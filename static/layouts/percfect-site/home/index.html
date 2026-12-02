@@ -3,7 +3,7 @@
   :root{
     --void:#04090d; --inset:#0f1a26; --line2:#263d52;
     --ink:#eef4f9; --muted:#9fb0c0; --faint:#5b6d7c;
-    --gold:#e0a94e; --gold-hi:#ffeaa5; --electric:#2b7fd4; --cyan:#39c0e6; --ticket:#f0b54a;
+    --gold:#39c0e6; --gold-hi:#bfefff; --electric:#2b7fd4; --cyan:#39c0e6; --ticket:#5aa4ee;
   }
   *{box-sizing:border-box}
   html,body{margin:0; min-height:100%}
@@ -100,24 +100,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pacifico&family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
 
-<header class="topline">
-  <div class="logo-nav" id="logoNav">
-    <button class="logo-btn" id="logoBtn" aria-haspopup="true" aria-expanded="false">
-      <img class="logo" src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI — menu">
-      <svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <div class="dropdown" id="pagesMenu" role="menu">
-      <a href="/create">Create</a><a href="/build">Build</a><a href="/play">Play</a><a href="/percfectposts">Post</a><a href="/cards">Cards</a>
-      <div class="sep"></div><a href="/re-up">Re-Up</a><a href="/settings">Settings</a>
-    </div>
-  </div>
-  <div class="wallet">
-    <span class="chip cr"><span class="dot cr"></span>320</span>
-    <span class="chip tk"><span class="dot tk"></span>24</span>
-    <a href="/re-up" class="reup">Re-Up</a>
-  </div>
-</header>
-
+<script src="/static/js/site_header.js?v=1"></script>
 <div class="diner"><img src="/static/layouts/percfect-site/home/diner.jpg" alt="Your Percfect World — the diner"></div>
 
 <nav class="hub">
@@ -174,8 +157,8 @@
 
 <script>
   var nav=document.getElementById('logoNav'), btn=document.getElementById('logoBtn');
-  btn.addEventListener('click', function(e){ e.stopPropagation(); var open=nav.classList.toggle('open'); btn.setAttribute('aria-expanded', open); });
-  document.addEventListener('click', function(){ nav.classList.remove('open'); btn.setAttribute('aria-expanded','false'); });
+  if(nav&&btn){ btn.addEventListener('click', function(e){ e.stopPropagation(); var open=nav.classList.toggle('open'); btn.setAttribute('aria-expanded', open); });
+  document.addEventListener('click', function(){ nav.classList.remove('open'); btn.setAttribute('aria-expanded','false'); }); }
 
   var modal=document.getElementById('libModal');
   document.getElementById('libBtn').addEventListener('click', function(){ modal.hidden=false; });

@@ -105,7 +105,7 @@ def build_sal_knowledge_pack(max_total: int = 14000) -> str:
         "Grok Build / coding hands = apply patches from your BUILD_TASK; you write the task so they cannot miss intent.",
         "",
         "--- Product truth (do not invent) ---",
-        "1 credit = 1 image; ~6 credits/sec video; signup 0 credits; private promo codes only (never list on pages)",
+        "1 credit = 1 US cent; image 50 credits; video 100 credits/sec; $10 = 1,000 credits; private promo codes only (never list on pages)",
         "xAI moderated gen; Stripe-safe framing (no adult storefront marketing)",
         "Known live debt: hub mock labels, fake 240 credits, 10 free credits copy, legal path rewrites",
         "",

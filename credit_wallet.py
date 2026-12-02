@@ -1,18 +1,19 @@
 """Unified Percfect credit wallet.
 
-One balance for everything. Five tiers:
-  • Standard image: 5 credits flat
-  • Standard video: 10 credits per second
-  • Spicy image: 10 credits (includes 1 reference) + 2 per additional ref, capped at model max
-  • Spicy video: 15 credits per second
-  • Trading card: 20 credits flat
-  • Build Your Character: 50 credits flat
+One balance for everything. 1 credit = 1 US cent (CREDIT_USD).
+  • Standard image: 8 credits (4x xAI's 2 cents)
+  • Standard video: 8 credits per second (4x xAI's 2 cents/s)
+  • Spicy (image/video/extend): 4x the provider's cost, see studio_jobs_spicy.py
+  • Trading card: 200 credits flat
+  • Build Your Character: 500 credits flat
 
-Credit packs (Stripe live):
-  • $10 = 100 credits  (price_1Ui0SJBERYAsj2fvegCxNCMV)
-  • $20 = 200 credits  (price_1Ui0SKBERYAsj2fvpmTQKFWI)
-  • $30 = 300 credits  (price_1Ui0SKBERYAsj2fvFnqDzszD)
-  • $50 = 550 credits  (price_1Ui0SLBERYAsj2fvkTIRL09P)
+Credit packs (Stripe Checkout, price_data from this file so the name/receipt match):
+  • $5  = 500 credits    trial, needs the trial code, once per account
+  • $10 = 1,000 credits
+  • $20 = 2,000 credits
+  • $30 = 3,000 credits
+  • $50 = 5,500 credits
+  • Custom: any whole-dollar amount from $10 to $500 = 100 credits per dollar
 
 Legacy DB columns picture_credits + video_credits are merged for display and spend.
 New purchases add to the unified credits balance.
@@ -23,17 +24,29 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Optional
 
-# —— Five-tier rate card ——
-STANDARD_IMAGE_CREDITS = 5
-STANDARD_VIDEO_CREDITS_PER_SEC = 10
-SPICY_IMAGE_CREDITS = 10
-SPICY_IMAGE_EXTRA_REF_CREDITS = 2
-SPICY_VIDEO_CREDITS_PER_SEC = 15
-TRADING_CARD_CREDITS = 20
-BUILD_YOUR_CHARACTER_CREDITS = 50
+# 1 credit = 1 cent. Changed from 10 cents on the cents migration (all prices x10,
+# balances x10 by migrations/20261202_credits_to_cents.sql).
+CREDIT_USD = 0.01
+
+# —— Rate card ——
+# Every generation = 4x what it costs us, in cents (owner rule, 2026-12-02).
+GENERATION_MARKUP = 4
+# xAI list prices (docs.grok.com/docs/pricing, 2026-12-02):
+#   grok-imagine-image $0.02/image; grok-imagine-video-1.5-lite $0.02/s (same at 480p and 720p)
+XAI_IMAGE_USD = 0.02
+XAI_VIDEO_USD_PER_SEC = 0.02
+STANDARD_IMAGE_CREDITS = 8           # 4 x 2 cents
+STANDARD_VIDEO_CREDITS_PER_SEC = 8   # 4 x 2 cents per second
+SPICY_IMAGE_CREDITS = 100
+SPICY_IMAGE_EXTRA_REF_CREDITS = 20
+SPICY_VIDEO_CREDITS_PER_SEC = 150
+TRADING_CARD_CREDITS = 200
+BUILD_YOUR_CHARACTER_CREDITS = 500
+PERCFECT_PRECISION_COST = BUILD_YOUR_CHARACTER_CREDITS
+IMAGE_CREDIT_COST = STANDARD_IMAGE_CREDITS  # percfect_api.edit_cost imports this name
 
 # Photos still: each attached reference photo adds this on top of the base generate
-REFERENCE_PHOTO_CREDIT_COST = 1
+REFERENCE_PHOTO_CREDIT_COST = 0  # references don't change xAI's price
 MAX_REFERENCE_PHOTOS = 3
 MAX_VIDEO_REFERENCE_PHOTOS = 4
 # Default max for spicy image models if the caller does not pass the model's limit
@@ -43,8 +56,8 @@ DEFAULT_SPICY_IMAGE_MAX_REFS = 4
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
     """Character front generate cost.
 
-    - Regular Generate: 5 credits flat
-    - Build Your Character (super_accuracy): 50 credits flat
+    - Regular Generate: 8 credits flat
+    - Build Your Character (super_accuracy): 500 credits flat
     """
     if super_accuracy:
         return int(BUILD_YOUR_CHARACTER_CREDITS)
@@ -52,7 +65,7 @@ def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bo
 
 
 def photo_generate_cost(num_reference_photos: int = 0) -> int:
-    """Percfect Pictures — 5 base + 1 per ref (max 3 → 8)."""
+    """Percfect Pictures — 8 credits; references are free."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
     return STANDARD_IMAGE_CREDITS + (REFERENCE_PHOTO_CREDIT_COST * n)
 
@@ -66,20 +79,20 @@ def video_rate_for_refs(num_reference_images: int = 0) -> int:
 
 
 def video_cost(seconds: int, num_reference_images: int = 0) -> int:
-    """Standard video generate cost. 10 credits per second."""
+    """Standard video generate cost. 8 credits per second."""
     return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
 def extend_video_cost(seconds: int) -> int:
-    """Standard extend cost. 10 credits per second."""
+    """Standard extend cost. 8 credits per second."""
     return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
 def spicy_image_cost(num_references: int = 0, max_refs: int = None) -> int:
     """Spicy image cost.
 
-    10 credits includes the image and the first reference.
-    Each additional reference is +2 credits.
+    100 credits includes the image and the first reference.
+    Each additional reference is +20 credits.
     Clamped to the model's max reference count (default 4).
     """
     cap = int(max_refs) if max_refs is not None else DEFAULT_SPICY_IMAGE_MAX_REFS
@@ -101,7 +114,7 @@ BATTLE_TICKET_COST = {6: 5, 10: 7, 15: 15}
 BATTLE_TICKET_WIN = {6: 8, 10: 12, 15: 24}
 TICKET_GAP_MULT = {3: 3.0, 2: 2.0, 1: 1.5, 0: 1.0, -1: 0.6, -2: 0.4, -3: 0.25}
 DAILY_FREE_TICKETS = 2
-CREDITS_PER_TICKET = 5
+CREDITS_PER_TICKET = 50
 
 
 def battle_ticket_cost(duration: int) -> int:
@@ -133,6 +146,10 @@ def battle_loss_refund(duration: int, my_level: int, opp_level: int) -> int:
 
 VIDEO_DURATION_OPTIONS = (6, 10, 15)
 VIDEO_EXTEND_OPTIONS = (6, 8, 10)
+# Regular Generate limits (shown to users without naming the provider).
+REGULAR_VIDEO_MAX_SECONDS = 15
+REGULAR_EXTEND_MAX_SECONDS = 10
+REGULAR_MAX_RESOLUTION = "720p"
 
 
 def snap_video_duration(seconds, default: int = 6) -> int:
@@ -158,41 +175,75 @@ def snap_extend_duration(seconds, default: int = 6) -> int:
 # Live Stripe price IDs (acct_1TjTOiBERYAsj2fv)
 CREDIT_PACKAGES: Dict[str, Dict[str, Any]] = {
     "pack_10": {
-        "name": "100 Credits",
+        "name": "1,000 Credits",
         "price": 1000,
-        "credits": 100,
-        "tagline": "$10 · 100 credits",
-        "price_id": "price_1Ui0SJBERYAsj2fvegCxNCMV",
+        "credits": 1000,
+        "tagline": "$10 · 1,000 credits",
+        "price_id": None,
     },
     "pack_20": {
-        "name": "200 Credits",
+        "name": "2,000 Credits",
         "price": 2000,
-        "credits": 200,
-        "tagline": "$20 · 200 credits",
-        "price_id": "price_1Ui0SKBERYAsj2fvpmTQKFWI",
+        "credits": 2000,
+        "tagline": "$20 · 2,000 credits",
+        "price_id": None,
     },
     "pack_30": {
-        "name": "300 Credits",
+        "name": "3,000 Credits",
         "price": 3000,
-        "credits": 300,
-        "tagline": "$30 · 300 credits",
+        "credits": 3000,
+        "tagline": "$30 · 3,000 credits",
         "featured": True,
-        "price_id": "price_1Ui0SKBERYAsj2fvFnqDzszD",
+        "price_id": None,
     },
     "pack_50": {
-        "name": "550 Credits",
+        "name": "5,500 Credits",
         "price": 5000,
-        "credits": 550,
-        "tagline": "$50 · 550 credits (best value)",
-        "price_id": "price_1Ui0SLBERYAsj2fvkTIRL09P",
+        "credits": 5500,
+        "tagline": "$50 · 5,500 credits (best value)",
+        "price_id": None,
     },
 }
+
+# $5 trial: hidden until the buyer enters TRIAL_CODE, once per account.
+TRIAL_PACKAGE_KEY = "trial_5"
+TRIAL_PACKAGE: Dict[str, Any] = {
+    "name": "Trial · 500 Credits",
+    "price": 500,
+    "credits": 500,
+    "tagline": "$5 trial · 500 credits · see the magic",
+    "price_id": None,
+}
+TRIAL_CODE = (os.environ.get("TRIAL_CODE") or "SEETHEMAGIC").strip().upper()
+
+# Custom amount: whole dollars, 100 credits per dollar.
+CUSTOM_PACKAGE_KEY = "custom"
+CUSTOM_MIN_USD = 10
+CUSTOM_MAX_USD = 500
+
+
+def custom_package(usd: int) -> Optional[Dict[str, Any]]:
+    """A one-off pack for a whole-dollar amount, or None if out of range."""
+    try:
+        usd = int(usd)
+    except (TypeError, ValueError):
+        return None
+    if usd < CUSTOM_MIN_USD or usd > CUSTOM_MAX_USD:
+        return None
+    credits = int(round(usd / CREDIT_USD))
+    return {
+        "name": f"{credits:,} Credits",
+        "price": usd * 100,
+        "credits": credits,
+        "tagline": f"${usd} · {credits:,} credits",
+        "price_id": None,
+    }
 
 SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     "creator": {
         "name": "Creator",
         "price": 1900,
-        "credits_per_month": 300,
+        "credits_per_month": 3000,
         "topup_bonus_pct": 15,
         "tagline": "Steady creator flow",
         "price_id": None,
@@ -200,7 +251,7 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     "pro": {
         "name": "Pro",
         "price": 3900,
-        "credits_per_month": 750,
+        "credits_per_month": 7500,
         "topup_bonus_pct": 25,
         "tagline": "Daily production",
         "featured": True,
@@ -209,7 +260,7 @@ SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
     "studio": {
         "name": "Studio",
         "price": 7900,
-        "credits_per_month": 2000,
+        "credits_per_month": 20000,
         "topup_bonus_pct": 35,
         "tagline": "Team-scale output",
         "price_id": None,

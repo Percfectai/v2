@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{% block title %}Percfect{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/css/percfect_neon.css?v=2"/>
+{% block head %}{% endblock %}
+</head>
+<body>
+{% include 'partials/site_header.html' %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}<div class="flash">{% for cat, m in messages %}<div class="{{ cat }}">{{ m }}</div>{% endfor %}</div>{% endif %}
+{% endwith %}
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+{% if current_user.is_authenticated %}
+<a class="libfab" href="/studios/library" id="libFab" title="Open Library"><img src="/static/layouts/percfect-site/reup/crownp.png" alt="" onerror="this.src='/static/layouts/percfect-site/home/crownp.png'"/></a>
+<script src="/static/js/user_library_sidebar.js" defer></script>
+{% endif %}
+<script src="/static/js/percfect_playlist.js?v=playlist-bl-1" defer></script>
+<script>
+(function(){
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

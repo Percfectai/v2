@@ -571,7 +571,7 @@ def comics_turnaround():
 
 
 # Handoff: a finished comic is $20 and "credits are dollars" for comics unlock.
-COMICS_ISSUE_CREDIT_COST = 20
+COMICS_ISSUE_CREDIT_COST = 200
 
 
 @bp.route("/comics/api/unlock", methods=["POST", "OPTIONS"])

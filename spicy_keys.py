@@ -10,20 +10,39 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 import threading
 
 _lock = threading.Lock()
 _counter = itertools.count()
 
 
+_NAMED_KEY = re.compile(r"^spicy(?:_?api_?key)?_?\d*$", re.IGNORECASE)
+
+
 def _pool() -> list[str]:
+    """Every SpicyAPI key on Render: SPICY_API_KEYS (comma list), SPICY_API_KEY,
+    and one-per-variable names like spicy, spicy2 … spicy10 (any case)."""
+    keys: list[str] = []
     raw = (os.environ.get("SPICY_API_KEYS") or "").strip()
-    if raw:
-        keys = [k.strip() for k in raw.split(",") if k.strip()]
-        if keys:
-            return keys
+    keys += [k.strip() for k in raw.split(",") if k.strip()]
     single = (os.environ.get("SPICY_API_KEY") or "").strip()
-    return [single] if single else []
+    if single:
+        keys.append(single)
+
+    def _order(name):
+        digits = "".join(ch for ch in name if ch.isdigit())
+        return int(digits) if digits else 1
+
+    for name in sorted((n for n in os.environ if _NAMED_KEY.match(n)), key=_order):
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            keys.append(val)
+    out = []
+    for k in keys:
+        if k not in out:
+            out.append(k)
+    return out
 
 
 def use_key() -> str:

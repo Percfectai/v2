@@ -28,7 +28,7 @@
   --radius:    14px;
   --radius-lg: 22px;
   /* Multi-hue spectrum — use on studio pages so nothing is one purple wash */
-  --hue-amber:  #fbbf24;
+  --hue-amber:  #39c0e6;
   --hue-orange: #fb923c;
   --hue-rose:   #f43f5e;
   --hue-cyan:   #22d3ee;
@@ -37,7 +37,7 @@
   --hue-stone:  #c4b5a0;
   --hue-bronze: #d4a056;
   --grad-brand: linear-gradient(135deg, #a855f7 0%, #ec4899 55%, #fb923c 100%);
-  --grad-arena: linear-gradient(135deg, #e8a54b 0%, #c45c2a 45%, #8b2942 100%);
+  --grad-arena: linear-gradient(135deg, #39c0e6 0%, #c45c2a 45%, #8b2942 100%);
   --mesh:
     radial-gradient(ellipse 70% 45% at 12% -8%, rgba(168, 85, 247, 0.22), transparent 55%),
     radial-gradient(ellipse 55% 40% at 92% 0%, rgba(236, 72, 153, 0.12), transparent 50%),
@@ -52,14 +52,14 @@ body.theme-arena {
   --bg-3: #221a14;
   --border: #3d2e22;
   --border-2: #5c4330;
-  --accent: #e8a54b;
+  --accent: #39c0e6;
   --accent-2: #f0c674;
   --accent-3: #f5e0b8;
   --text: #fff6ea;
   --text-muted: #b8a08a;
-  --theme-soft: rgba(232, 165, 75, 0.14);
+  --theme-soft: rgba(57,192,230, 0.14);
   --mesh:
-    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(232, 165, 75, 0.18), transparent 55%),
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(57,192,230, 0.18), transparent 55%),
     radial-gradient(ellipse 60% 40% at 0% 80%, rgba(139, 41, 66, 0.2), transparent 50%),
     radial-gradient(ellipse 50% 35% at 100% 60%, rgba(196, 92, 42, 0.12), transparent 50%);
 }
@@ -361,170 +361,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
-<nav class="navbar navbar-expand-lg">
-  <div class="container">
-    <a class="navbar-brand" href="/" title="PercfectAI">
-      <img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI"
-           onerror="this.onerror=null;this.src='/static/assets/brand/logo_percfect_studios.jpg'" />
-    </a>
-
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
-      <span class="navbar-toggler-icon"></span>
-    </button>
-
-    <div class="collapse navbar-collapse" id="navMain">
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-            Studios
-          </a>
-          <ul class="dropdown-menu dropdown-menu-dark">
-            <li>
-              <a class="dropdown-item" href="/percfectstudios">
-                <span class="dropdown-icon">⬡</span>
-                All studios
-                <small class="d-block text-muted">Studios · pick a page</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/percfectstudios/photos">
-                <span class="dropdown-icon">🖼</span>
-                PERCFECT PHOTOS
-                <small class="d-block text-muted">Images · batch · library pictures</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/percfectstudios/videos">
-                <span class="dropdown-icon">🎬</span>
-                PERCFECT VIDEOS
-                <small class="d-block text-muted">Video · animate · extend</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/percfectcharacter">
-                <span class="dropdown-icon">🎭</span>
-                PERCFECT CHARACTERS
-                <small class="d-block text-muted">Build, spin & roster packs</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/trading-cards">
-                <span class="dropdown-icon">🃏</span>
-                PERCFECT CARDS
-                <small class="d-block text-muted">360 on card · save 2/5 cr · Battle Cards</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/battle-cards">
-                <span class="dropdown-icon">⚔</span>
-                BATTLE CARDS
-                <small class="d-block text-muted">Two cards fight · stats drive match</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/character-shop">
-                <span class="dropdown-icon">🛒</span>
-                Premade Characters
-                <small class="d-block text-muted">Buy finished roster ready-to-use</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/percfectcharacter/arena">
-                <span class="dropdown-icon">⚔</span>
-                PERCFECT ARENA
-                <small class="d-block text-muted">Scenes · dual cast · actions</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/percfectmotion">
-                <span class="dropdown-icon">🦴</span>
-                PERCFECT MOTION
-                <small class="d-block text-muted">Extract · stage map · layover</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/studios/the-dome">
-                <span class="dropdown-icon">◉</span>
-                THE DOME
-                <small class="d-block text-muted">Living 3D stage · silent booth</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/3d">
-                <span class="dropdown-icon">🧊</span>
-                3D STAGE
-                <small class="d-block text-muted">Three.js board · GLB · world grid</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/percfectposts">
-                <span class="dropdown-icon">📣</span>
-                PERCFECT POSTS
-                <small class="d-block text-muted">One caption · every network · you publish</small>
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="/discord">
-                <span class="dropdown-icon">💬</span>
-                PERCFECT DISCORD
-                <small class="d-block text-muted">Bot · API keys · characters drop in Discord</small>
-              </a>
-            </li>
-          </ul>
-        </li>
-        {% if current_user.is_authenticated %}
-        <li class="nav-item">
-          <a class="nav-link" href="/percfectposts">Posts</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="/studios/library">Library</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="/settings">Settings</a>
-        </li>
-        {% endif %}
-        <li class="nav-item">
-          <a class="nav-link" href="/studios/support">Support</a>
-        </li>
-      </ul>
-
-      <ul class="navbar-nav ms-auto align-items-center">
-        {% if current_user.is_authenticated %}
-          <li class="nav-item me-3 d-none d-md-flex align-items-center" style="gap:0.4rem;">
-            <span class="credit-badge" title="One wallet for images + video"><span class="dot"></span><span id="nav-img-credits">{{ current_user.credits }}</span> credits</span>
-            {# keep id for any JS that still updates vid badge — same unified number #}
-            <span id="nav-vid-credits" style="display:none" aria-hidden="true">{{ current_user.credits }}</span>
-          </li>
-          <li class="nav-item me-2">
-            {# nav library button removed 2026-07-16 (Nick) — one library UI only: the corner FAB #}
-          </li>
-          <li class="nav-item me-3">
-            <a href="/buy-credits" class="btn btn-sm btn-outline-accent">Buy Credits</a>
-          </li>
-          <li class="nav-item dropdown">
-            <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-              {{ current_user.username }}
-            </a>
-            <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end">
-              <li><a class="dropdown-item" href="/">Homebase</a></li>
-              <li><a class="dropdown-item" href="/studios/library">Library</a></li>
-              <li><a class="dropdown-item" href="/settings">Account Settings</a></li>
-              <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item" href="/logout">Log out</a></li>
-            </ul>
-          </li>
-        {% else %}
-          <li class="nav-item me-2">
-            <a class="nav-link" href="/login">Log in</a>
-          </li>
-          <li class="nav-item">
-            <a href="/register" class="btn btn-sm btn-accent">Get started</a>
-          </li>
-        {% endif %}
-      </ul>
-    </div>
-  </div>
-</nav>
+{% include 'partials/site_header.html' %}
 
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}

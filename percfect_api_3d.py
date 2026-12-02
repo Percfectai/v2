@@ -22,7 +22,7 @@ import percfect_api_store as store
 
 # Price per 3D model in Percfect credits — Nick hasn't picked it yet
 # (provider cost is ~$0.30 ≈ 4–6 credits). Only charged once 3D is switched on.
-MODEL_3D_CREDITS = int(os.environ.get("PERCFECT_3D_CREDITS") or 15)
+MODEL_3D_CREDITS = int(os.environ.get("PERCFECT_3D_CREDITS") or 150)
 VIEWS = ("front", "left", "back", "right")
 
 

@@ -1,29 +1,28 @@
-{% extends "base.html" %}
-{% block title %}Register — Percfect Studios{% endblock %}
+{% extends "neon_base.html" %}
+{% block title %}Create account · Percfect{% endblock %}
 {% block content %}
-<div style="max-width:400px; margin:60px auto; padding:30px; background:rgba(255,255,255,0.05); border-radius:12px;">
-    <h2 style="text-align:center; margin-bottom:24px;">Create Account</h2>
-    <form method="POST" action="/register">
-        <div style="margin-bottom:16px;">
-            <label style="display:block; margin-bottom:4px; color:#aaa;">Username</label>
-            <input type="text" name="username" required style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; border-radius:6px; color:#fff;">
-        </div>
-        <div style="margin-bottom:16px;">
-            <label style="display:block; margin-bottom:4px; color:#aaa;">Email</label>
-            <input type="email" name="email" required style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; border-radius:6px; color:#fff;">
-        </div>
-        <div style="margin-bottom:16px;">
-            <label style="display:block; margin-bottom:4px; color:#aaa;">Password</label>
-            <input type="password" name="password" required style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; border-radius:6px; color:#fff;">
-        </div>
-        <div style="margin-bottom:24px;">
-            <label style="display:flex; align-items:flex-start; gap:8px; color:#ccc; font-size:0.9rem; cursor:pointer;">
-                <input type="checkbox" name="confirm_18" required style="margin-top:3px;">
-                <span>I confirm that I am 18 years of age or older and agree to the <a href="/legal" target="_blank" style="color:#e91e8c;">Terms of Service</a>.</span>
-            </label>
-        </div>
-        <button type="submit" style="width:100%; padding:12px; background:linear-gradient(135deg,#e91e8c,#7c3aed); border:none; border-radius:6px; color:#fff; font-size:1rem; cursor:pointer;">Register</button>
-    </form>
-    <p style="text-align:center; margin-top:16px; color:#aaa;">Already have an account? <a href="/login">Log In</a></p>
+<div class="auth">
+  <h1>WELCOME TO PERCFECTAI</h1>
+  <p class="sub">Sign up and start generating · 18+</p>
+  <form class="panel" method="POST" action="/register">
+    <div class="field"><label for="username">Username</label>
+      <input class="input" id="username" name="username" required pattern="[A-Za-z0-9_]{3,24}" title="3–24 letters, numbers or underscore" autocomplete="username"></div>
+    <div class="field"><label for="email">Email</label>
+      <input class="input" type="email" id="email" name="email" required autocomplete="email"></div>
+    <div class="field"><label for="birthday">Date of birth</label>
+      <input class="input" type="date" id="birthday" name="birthday" required></div>
+    <div class="field"><label for="password">Password</label>
+      <div class="pw-wrap"><input class="input" type="password" id="password" name="password" required autocomplete="new-password"><button type="button" class="pw-toggle">Show</button></div>
+      <ul class="pw-rules" data-pw-rules="password"></ul></div>
+    <div class="field"><label for="confirm_password">Confirm password</label>
+      <div class="pw-wrap"><input class="input" type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password" data-pw-match="password"><button type="button" class="pw-toggle">Show</button></div></div>
+    <label class="check"><input type="checkbox" name="confirm_18" required>
+      <span>I'm 18 or older and I agree to the <a href="/terms" target="_blank">Terms</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
+    <label class="check"><input type="checkbox" name="marketing_opt_in" value="1">
+      <span>Send me news and offers (you can unsubscribe any time).</span></label>
+    <button class="btn" type="submit">Sign up</button>
+  </form>
+  <p class="auth-foot">Already have an account? <a href="/login">Log in</a></p>
 </div>
 {% endblock %}
+{% block scripts %}<script src="/static/js/password_rules.js?v=1"></script>{% endblock %}

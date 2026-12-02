@@ -47,6 +47,13 @@ load_dotenv()
 
 from credit_wallet import (
     CREDIT_PACKAGES,
+    CUSTOM_MAX_USD,
+    CUSTOM_MIN_USD,
+    CUSTOM_PACKAGE_KEY,
+    TRIAL_CODE,
+    TRIAL_PACKAGE,
+    TRIAL_PACKAGE_KEY,
+    custom_package,
     CREDITS_PER_TICKET,
     DAILY_FREE_TICKETS,
     STANDARD_IMAGE_CREDITS as IMAGE_CREDIT_COST,
@@ -463,7 +470,7 @@ ARENA_ACTIONS_OTHER = {
 LEWD_ACTION_KEY = "lewd"
 # Arena "More" / Lewd chips — same credit surcharge on top of video_cost(seconds).
 # Site is moderated via xAI; no adult-product framing in UI.
-ARENA_EXTRA_SCENE_CREDITS = 15
+ARENA_EXTRA_SCENE_CREDITS = 0  # Arena charges the same as Videos: 4x cost, no surcharge (owner, 2026-12-02)
 ADULT_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS  # back-compat alias
 LEWD_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
 ADULT_SCENE_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
@@ -794,11 +801,11 @@ def character_pack_credit_cost() -> int:
 CHARACTER_PACK_CREDIT_COST = character_pack_credit_cost()  # e.g. 1+18=19 at 3 cr/s
 # New look on the SAME roster entry (Version 2, 3, …) — not a separate product.
 # No separate "prop" tier: any Version change is a full look at VERSION_FULL_COST.
-VERSION_LIGHT_COST = 10  # legacy alias — treated as full (no prop tier)
-VERSION_FULL_COST = 10   # outfit / look → Version 2+ on SAME player card
+VERSION_LIGHT_COST = 100  # legacy alias — treated as full (no prop tier)
+VERSION_FULL_COST = 100   # outfit / look → Version 2+ on SAME player card
 # Optional: promote active Version look to its own roster card + dedicated 360 spin
-VERSION_SPLIT_COST = 30
-CHARACTER_REGEN_CREDIT_COST = 1
+VERSION_SPLIT_COST = 300
+CHARACTER_REGEN_CREDIT_COST = 10
 
 
 def pose_edit_prompt(pose_desc: str) -> str:
@@ -1000,7 +1007,7 @@ def build_character_prompt(
 
 
 # Super-accuracy / Precision: 5 credits — search "picture of {name}" → first usable still.
-SUPER_ACCURACY_COST = 5
+SUPER_ACCURACY_COST = 50
 
 
 def _looks_like_image_url(url: str) -> bool:
@@ -1587,9 +1594,18 @@ login_manager.login_view = "login"
 @login_manager.unauthorized_handler
 def _unauthorized():
     """Return JSON for studio API calls instead of an HTML login redirect."""
-    api_prefixes = ("/percfectstudios/", "/studios/", "/api/")
+    # Page loads (browser GET asking for HTML) go to the login page.
+    # API calls, fetch/XHR and non-GET requests keep getting JSON 401 so front-end code works.
     wants_json = request.accept_mimetypes.best_match(["application/json", "text/html"]) == "application/json"
-    if request.path.startswith(api_prefixes) or wants_json:
+    is_xhr = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    browser_page = (
+        request.method == "GET"
+        and not request.path.startswith("/api/")
+        and not wants_json
+        and not is_xhr
+        and request.accept_mimetypes.accept_html
+    )
+    if not browser_page:
         return jsonify({"error": "Log in to continue."}), 401
     return redirect(url_for("login", next=request.path))
 
@@ -1981,18 +1997,8 @@ def _user_facing_gen_error(err: str) -> str:
 
 
 def _generate_princess_backend(prompt: str) -> bytes:
-    """Princess image — Perchance API first, Pollinations fallback so production never 500s empty."""
+    """Princess generator was removed in v2 (dead product)."""
     raise NotImplementedError("Princess generator removed in v2")
-
-    try:
-        return generate_one_sync(prompt, negative_prompt=PRINCESS_NEG_PROMPT)
-    except Exception as perchance_err:
-        app.logger.warning("Perchance generate failed, using fallback: %s", perchance_err)
-        try:
-            return _generate_perchance(prompt, 768, 768, PRINCESS_NEG_PROMPT)
-        except Exception:
-            app.logger.exception("Princess generate failed (primary + fallback)")
-            raise
 
 
 def _generate_perchance(
@@ -2433,6 +2439,7 @@ def _public_image_url_for_xai(src_url: str) -> str:
     # Last resort: absolute site URL (xAI may still fail if not public)
     if u.startswith("/"):
         try:
+            from three_d_character_gen import _public_base_url
             return _public_base_url().rstrip("/") + u
         except Exception:
             return u
@@ -3478,6 +3485,8 @@ def generate_video_xai(
     duration: int = 6,
     api_key: str = None,
     reference_images: list = None,
+    resolution: str = "480p",
+    aspect_ratio: str = "",
 ) -> dict:
     """Text / image-to-video / reference-to-video. GO-3 adaptive poll. Media keys only.
 
@@ -3551,8 +3560,10 @@ def generate_video_xai(
             "model": model,
             "prompt": prompt,
             "duration": duration,
-            "resolution": "480p",
+            "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
+        if aspect_ratio in ("16:9", "9:16", "1:1") and not safe_image:
+            payload["aspect_ratio"] = aspect_ratio
         if use_reference_to_video:
             # Real multi-ref — xAI reference-to-video (no ``image`` field)
             payload["reference_images"] = [{"url": u} for u in ref_urls]
@@ -3698,7 +3709,7 @@ def extend_video_xai(
 
 # ── Auth Routes ───────────────────────────────────────────
 # Site minimum is 16 (owner's call, stricter than xAI's 13). DOB collected at sign-up only.
-MIN_ACCOUNT_AGE_YEARS = 16
+MIN_ACCOUNT_AGE_YEARS = 18  # adult content on the site; sign-up says 18+
 
 
 def _user_age_years(birthday: str) -> int | None:
@@ -3792,9 +3803,12 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register."
     if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
         return None, "Enter a valid email address."
-    if len(password) < 8 or not re.search(r'[A-Z]', password) \
-            or not re.search(r'[0-9]', password) or not re.search(r'[^A-Za-z0-9]', password):
-        return None, "Password needs 8+ characters, an uppercase letter, a number, and a symbol."
+    if not re.match(r'^[a-zA-Z0-9_]{3,24}$', username):
+        return None, "Username must be 3–24 characters: letters, numbers or underscore."
+    from password_reset import _password_errors
+    pw_errors = _password_errors(password)
+    if pw_errors:
+        return None, "Password needs " + ", ".join(pw_errors) + "."
     exists = supabase.table("users").select("id").eq("username", username).execute()
     if exists.data:
         return None, "Username already taken."
@@ -3809,9 +3823,9 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     # Welcome bonus: every new account starts with free credits (no card required).
     try:
-        signup_bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "10")))
+        signup_bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "100")))
     except (TypeError, ValueError):
-        signup_bonus = 10
+        signup_bonus = 100
     row = {
         "username": username,
         "email": email,
@@ -3825,6 +3839,7 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         "last_reset": now,
         "api_key1": str(uuid.uuid4()),
         "api_key2": str(uuid.uuid4()),
+        "is_adult": True,
     }
     try:
         result = supabase.table("users").insert(row).execute()
@@ -3839,16 +3854,42 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     return new_user, None
 
 
+_LOGIN_FAILS: dict = {}
+_LOGIN_MAX_FAILS = 8
+_LOGIN_LOCK_SECONDS = 600
+
+
+def _login_locked(key: str) -> bool:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, 0.0))
+    if fails >= _LOGIN_MAX_FAILS and time.time() - first < _LOGIN_LOCK_SECONDS:
+        return True
+    if time.time() - first >= _LOGIN_LOCK_SECONDS:
+        _LOGIN_FAILS.pop(key, None)
+    return False
+
+
+def _login_failed(key: str) -> None:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, time.time()))
+    _LOGIN_FAILS[key] = (fails + 1, first)
+
+
 def _do_login(username, password):
     ident = (username or "").strip()
+    key = ident.lower()
+    if _login_locked(key):
+        return None, "Too many wrong passwords. Wait 10 minutes or reset your password."
     if "@" in ident:
         res = supabase.table("users").select("*").eq("email", ident.lower()).maybe_single().execute()
     else:
         res = supabase.table("users").select("*").eq("username", ident).maybe_single().execute()
     data = _sb_row(res)
     if data and check_password_hash(data["password"], password):
+        _LOGIN_FAILS.pop(key, None)
         return User(data), None
-    return None, "Invalid username or password."
+    _login_failed(key)
+    return None, "Wrong username or password."
 
 
 def _get_client_ip():
@@ -3877,6 +3918,12 @@ def legal_pages():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
+        if request.form.get("password", "") != request.form.get("confirm_password", request.form.get("password", "")):
+            flash("Passwords don't match.", "danger")
+            return redirect(url_for("register"))
+        if not request.form.get("confirm_18"):
+            flash("You must be 18 or older and accept the Terms to create an account.", "danger")
+            return redirect(url_for("register"))
         user, err = _do_register(
             request.form.get("username", "").strip(),
             request.form.get("password", ""),
@@ -3932,6 +3979,21 @@ def verify_email(token):
         app.logger.exception("email verify update failed")
     flash("Email verified. Thanks!", "success")
     return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
+
+
+@app.route("/settings/resend-verification", methods=["POST"])
+@login_required
+def resend_verification():
+    u = _load_settings_user(current_user.id)
+    if u.get("email_verified"):
+        flash("Your email is already verified.", "success")
+    elif not u.get("email"):
+        flash("Add an email address first.", "danger")
+    elif _send_verification_email(current_user.id, u["email"], u.get("username") or ""):
+        flash("Verification email sent to " + u["email"] + ". Check your inbox and spam folder.", "success")
+    else:
+        flash("We couldn't send the email right now. Try again in a few minutes.", "danger")
+    return redirect(url_for("account_settings", tab="account"))
 
 
 @app.route("/unsubscribe/<token>")
@@ -4177,8 +4239,8 @@ def cards_hub_page():
 @app.route("/reup")
 @app.route("/studios/re-up")
 def reup_hub_page():
-    """Re-Up hub: film-strip options — Credits / Account / Support live; rest UC."""
-    return Response(_layout_page_html("reup"), mimetype="text/html")
+    """Re-Up hub: credits, library, profile, password, billing, API keys, support."""
+    return render_template("reup.html")
 
 
 @app.route("/credits")
@@ -4368,7 +4430,7 @@ def _card_shop_listings() -> list:
         not_for_sale = bool(c.get("not_for_sale") or c.get("obtain") in (
             "packs_or_tournaments", "packs", "tournaments", "exclusive",
         ))
-        price = int(c.get("price_credits") if c.get("price_credits") is not None else 25)
+        price = int(c.get("price_credits") if c.get("price_credits") is not None else 250)
         if not_for_sale:
             price = 0
         num = int(c.get("number") or 1)
@@ -5792,6 +5854,26 @@ def percfect_3d_page():
     return render_template("percfect_3d.html")
 
 
+def _motion_lab_allowlist() -> frozenset:
+    """Files served by /motion-lab/<name>: everything directly in static/motion-lab
+    plus legacy names that pages still reference (served if present on disk)."""
+    names = {
+        "agent-field.html", "agent-stage.html", "aethelgard-stage.html",
+        "colosseum-duel.html", "colosseum-stage.html", "controller.html",
+        "retarget_v2.html", "meshy6_character.glb",
+        "eternal-rivals-board.html", "stage-board.html", "city-street-stage.html",
+    }
+    try:
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "motion-lab")
+        names.update(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
+    except OSError:
+        pass
+    return frozenset(names)
+
+
+_MOTION_LAB_ALLOW = _motion_lab_allowlist()
+
+
 @app.route("/motion-lab/<path:filename>")
 def motion_lab_assets(filename):
     """Public 3D lab assets (agent stage + character GLB). Allowlisted only.
@@ -6261,12 +6343,12 @@ TRADING_CARD_LOGO_RULE = (
 )
 # Official crowned-P mark (Nick art · bottom-right card stamp + Imagine ref)
 TRADING_CARD_LOGO_PATH = "static/assets/brand/percfect_logo_crowned_p.png"
-TRADING_CARD_COST = 2  # legacy Imagine path if used (not on product cards page)
+TRADING_CARD_COST = 20  # legacy Imagine path if used (not on product cards page)
 # Buy premade character → roster / trading card deck (wallet credits, not Stripe)
-TRADING_CARD_BUY_CREDITS = 30
+TRADING_CARD_BUY_CREDITS = 300
 # Percfect Cards product (wired into /studios/trading-cards)
-CARD_STATIC_CREDITS = 2   # save static card image
-CARD_SPIN_CREDITS = 5     # save spinning card (uses character 360)
+CARD_STATIC_CREDITS = 20   # save static card image
+CARD_SPIN_CREDITS = 50     # save spinning card (uses character 360)
 # Card themes = real scene background + frame layout (not just color swatches).
 # scene.jpg under static/assets/cards/themes/<key>/
 # layout: vintage (thick black frame, stats grid) | tcg (gold TCG bars) | legend (GoT window)
@@ -7084,10 +7166,10 @@ def _support_build_input(history: list, message: str, image_data_url: str = None
 def _support_product_facts() -> str:
     return (
         "\n\nPercfect product facts:\n"
-        f"- Unified credits: 1 credit = 1 image; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
-        "- Characters: Generate 1 credit (one ref max); Percfect Precision 5 credits "
+        f"- Unified credits: 1 credit = 1 US cent ($10 = 1,000 credits); image = {IMAGE_CREDIT_COST} credits; video = {VIDEO_CREDITS_PER_SECOND} credits/sec.\n"
+        f"- Characters: Generate {IMAGE_CREDIT_COST} credits (one ref max); Percfect Precision 500 credits "
         "searches a portrait of {prompt} (e.g. a portrait of super Mario), first result "
-        "is the ref seed, then auto-generates; new Outfit 10 credits on same card.\n"
+        "is the ref seed, then auto-generates; new Outfit 100 credits on same card.\n"
         "- Motion / Arena / Buy credits / human email support@percfectai.com for billing.\n"
         "Never invent API keys, passwords, or refunds."
     )
@@ -7145,7 +7227,7 @@ def _support_agent_instructions(role: str = "debug") -> str:
             "What you know about PercfectAI (keep accurate; use web_search when unsure about live pages):\n"
             "- One host: the whole site, homepage included, is the Flask app on Render "
             "(percfectstudios), behind Cloudflare.\n"
-            "- Product truth: 1 credit = 1 image; ~6 credits = 1s video; signup gets 0 credits unless coupon "
+            "- Product truth: 1 credit = 1 US cent; image 50 credits; video 100 credits/s; packs from $10 (1,000 credits); signup gets 0 credits unless coupon "
             "(private promo codes only — never invent or list free codes on pages).\n"
             "- Surfaces: Hub /percfectstudios, Photos, Videos, Characters, Arena, Motion 4.5 (extract→map→layover), "
             "character shop, buy-credits, Ashley customer support, Sal admin coder, legal pages.\n"
@@ -8446,7 +8528,8 @@ def dashboard():
 SETTINGS_USER_FIELDS = (
     "username,email,display_name,birthday,picture_credits,video_credits,"
     "images_today,videos_today,created_at,stripe_customer_id,"
-    "social_twitter,social_instagram,social_tiktok,social_youtube,social_website"
+    "social_twitter,social_instagram,social_tiktok,social_youtube,social_website,"
+    "email_verified,marketing_opt_in,stripe_subscription_plan"
 )
 
 
@@ -8659,10 +8742,16 @@ def account_settings():
                         error = "That username is already taken."
                     else:
                         updates["username"] = username
+            email_changed = bool(updates.get("email")) and updates["email"] != (user_data.get("email") or "")
+            if email_changed:
+                updates["email_verified"] = False
             if not error and updates:
                 _safe_user_update(current_user.id, updates)
                 user_data.update(updates)
                 success = "Account details saved."
+                if email_changed:
+                    _send_verification_email(current_user.id, updates["email"], user_data.get("username") or "")
+                    success += " We sent a verification link to your new email."
 
         elif action == "social":
             updates = {}
@@ -8687,10 +8776,12 @@ def account_settings():
             current_pw = request.form.get("current_password", "")
             new_pw = request.form.get("new_password", "")
             confirm_pw = request.form.get("confirm_password", "")
+            from password_reset import _password_errors
+            pw_errors = _password_errors(new_pw)
             if not check_password_hash(stored_hash, current_pw):
                 error = "Current password is incorrect."
-            elif len(new_pw) < 8:
-                error = "New password must be at least 8 characters."
+            elif pw_errors:
+                error = "New password needs " + ", ".join(pw_errors) + "."
             elif new_pw != confirm_pw:
                 error = "Passwords don't match."
             else:
@@ -9583,6 +9674,12 @@ def generate_video():
             duration = int(request.form.get("duration", 6))
         except (TypeError, ValueError):
             duration = 6
+        if duration > 15:
+            return jsonify({"error": "Regular Generate goes up to 15 seconds. "
+                                     "Use Spicy Generate for longer videos."}), 400
+        if (request.form.get("resolution") or "").strip() == "1080p":
+            return jsonify({"error": "Regular Generate goes up to 720p. "
+                                     "Use Spicy Generate for 1080p."}), 400
         duration = snap_video_duration(duration, 6)
 
     # Normalize 📸1️⃣… → <IMAGE_N>, densify slots for xAI reference-to-video
@@ -9623,6 +9720,8 @@ def generate_video():
         "image_url": image_url if not reference_images else None,
         "reference_images": reference_images,
         "duration": duration,
+        "resolution": "720p" if (request.form.get("resolution") or "").strip() == "720p" else "480p",
+        "aspect_ratio": (request.form.get("aspect_ratio") or "").strip(),
         "cost": cost,
         "is_admin": current_user.is_admin,
         "model": model,
@@ -9790,6 +9889,9 @@ def extend_video():
         secs = int(request.form.get("duration", EXTEND_SECONDS))
     except (TypeError, ValueError):
         secs = EXTEND_SECONDS
+    if secs > 10:
+        return jsonify({"error": "Regular Extend goes up to 10 seconds. "
+                                 "Use Spicy Extend for longer extends."}), 400
     secs = snap_extend_duration(secs, EXTEND_SECONDS)
 
     if not video_url:
@@ -9839,35 +9941,35 @@ _PROMO_ALIASES = {
 
 # Free promo codes — private (never list on public pages).
 # One unified wallet: image_credits = total credits granted (video_credits always 0).
-# Ladder matches product: Try pack = 75 credits · 1 credit = 1 image · ~6 credits = 1s video.
+# 1 credit = 1 cent. Image 50 credits, video 100 credits/s.
 _CANONICAL_PROMO_CODES = {
     "LAUNCH": {
-        "description": "Launch welcome — 25 wallet credits",
-        "image_credits": 25,  # ~1/3 of Try pack
+        "description": "Launch welcome — 250 wallet credits",
+        "image_credits": 250,  # ~1/3 of Try pack
         "video_credits": 0,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "SULTANSPECIAL": {
-        "description": "Sultan VIP — 50 wallet credits",
-        "image_credits": 50,
+        "description": "Sultan VIP — 500 wallet credits",
+        "image_credits": 500,
         "video_credits": 0,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "DEVIANTVIP": {
-        "description": "DeviantArt VIP — 75 wallet credits (full Try pack)",
-        "image_credits": 75,  # equals Try pack
+        "description": "DeviantArt VIP — 750 wallet credits",
+        "image_credits": 750,  # equals Try pack
         "video_credits": 0,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "MOTIONLAUNCH": {
-        "description": "Motion launch — 60 wallet credits (~10s video or 60 images)",
-        "image_credits": 60,  # 10 × 6 credits/sec video rate
+        "description": "Motion launch — 600 wallet credits",
+        "image_credits": 600,  # 10 × 6 credits/sec video rate
         "video_credits": 0,
         "max_uses": None,
         "max_uses_per_user": 1,
@@ -10146,6 +10248,77 @@ def pricing_redirect():
     return redirect(url_for("buy_credits"))
 
 
+def _trial_already_bought(user_id) -> bool:
+    try:
+        res = (
+            supabase.table("processed_payments")
+            .select("session_id")
+            .eq("user_id", int(user_id))
+            .eq("package", TRIAL_PACKAGE_KEY)
+            .limit(1)
+            .execute()
+        )
+        return bool(res.data)
+    except Exception:
+        return False
+
+
+def _resolve_checkout_package(src, user_id):
+    """Pick the pack for a checkout request: a fixed pack, the $5 trial or a custom amount.
+
+    Returns (package_key, pkg, extra_metadata, error_message).
+    """
+    package_key = (src.get("package") or "").strip()
+    if package_key == CUSTOM_PACKAGE_KEY:
+        pkg = custom_package(src.get("amount_usd"))
+        if not pkg:
+            return None, None, None, (
+                f"Enter a whole-dollar amount from ${CUSTOM_MIN_USD} to ${CUSTOM_MAX_USD}."
+            )
+        return package_key, pkg, {"custom_usd": str(pkg["price"] // 100)}, None
+    if package_key == TRIAL_PACKAGE_KEY:
+        code = re.sub(r"[^A-Z0-9]+", "", (src.get("trial_code") or "").upper())
+        if not code or code != TRIAL_CODE:
+            return None, None, None, "That trial code isn't valid."
+        if _trial_already_bought(user_id):
+            return None, None, None, "The $5 trial is one per account, and you've already used it."
+        return package_key, TRIAL_PACKAGE, {}, None
+    pkg = CREDIT_PACKAGES.get(package_key)
+    if not pkg:
+        return None, None, None, "Invalid package."
+    return package_key, pkg, {}, None
+
+
+def _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, bonus_pct):
+    """Shared Stripe Checkout settings for one-time credit packs.
+
+    No payment_method_types: Stripe shows every method switched on in the
+    Dashboard (cards, Apple Pay, Google Pay, Link, Cash App, crypto, ...).
+    receipt_email makes Stripe email its standard receipt.
+    """
+    grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
+    meta = {
+        "user_id": str(current_user.id),
+        "package": package_key,
+        "credits": str(grant_credits),
+        "bonus_pct": str(bonus_pct),
+    }
+    meta.update(extra_meta or {})
+    kwargs = {
+        "line_items": [package_line_item(pkg)],
+        "mode": "payment",
+        "metadata": meta,
+    }
+    email = (user_data or {}).get("email")
+    if email:
+        kwargs["payment_intent_data"] = {"receipt_email": email}
+    if customer_id:
+        kwargs["customer"] = customer_id
+    elif email:
+        kwargs["customer_email"] = email
+    return kwargs
+
+
 @app.route("/buy-credits")
 @login_required
 def buy_credits():
@@ -10162,16 +10335,21 @@ def buy_credits():
         video_rate=VIDEO_CREDITS_PER_SECOND,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
         checkout_promo=session.get("stripe_promo_code"),
+        trial_package=TRIAL_PACKAGE,
+        trial_key=TRIAL_PACKAGE_KEY,
+        trial_used=_trial_already_bought(current_user.id),
+        custom_key=CUSTOM_PACKAGE_KEY,
+        custom_min=CUSTOM_MIN_USD,
+        custom_max=CUSTOM_MAX_USD,
     )
 
 
 @app.route("/create-checkout-session", methods=["POST"])
 @login_required
 def create_checkout_session():
-    package_key = request.form.get("package")
-    pkg = CREDIT_PACKAGES.get(package_key)
-    if not pkg:
-        flash("Invalid package.", "danger")
+    package_key, pkg, extra_meta, err = _resolve_checkout_package(request.form, current_user.id)
+    if err:
+        flash(err, "danger")
         return redirect(url_for("buy_credits"))
     if not stripe.api_key:
         flash("Payments are not configured.", "danger")
@@ -10181,24 +10359,9 @@ def create_checkout_session():
     customer_id = _ensure_stripe_customer(user_data)
     base_url = _site_base_url()
     bonus_pct = _subscription_bonus_pct(current_user.id)
-    grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
-    checkout_kwargs = {
-        "payment_method_types": ["card"],
-        "line_items": [package_line_item(pkg)],
-        "mode": "payment",
-        "success_url": f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
-        "cancel_url": f"{base_url}/buy-credits",
-        "metadata": {
-            "user_id": str(current_user.id),
-            "package": package_key,
-            "credits": str(grant_credits),
-            "bonus_pct": str(bonus_pct),
-        },
-    }
-    if customer_id:
-        checkout_kwargs["customer"] = customer_id
-    elif user_data.get("email"):
-        checkout_kwargs["customer_email"] = user_data["email"]
+    checkout_kwargs = _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, bonus_pct)
+    checkout_kwargs["success_url"] = f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}"
+    checkout_kwargs["cancel_url"] = f"{base_url}/buy-credits"
 
     promo_id = session.pop("stripe_promo_id", None)
     if promo_id:
@@ -10212,7 +10375,7 @@ def create_checkout_session():
         session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
     except Exception as e:
         app.logger.exception("create-checkout-session failed: %s", e)
-        flash(f"Checkout failed: {e}", "danger")
+        flash("Checkout couldn't start. Please try again in a minute.", "danger")
         return redirect(url_for("buy_credits"))
     return redirect(session_stripe.url, code=303)
 
@@ -10238,7 +10401,6 @@ def create_subscription_checkout():
         "credits": str(plan["credits_per_month"]),
     }
     checkout_kwargs = {
-        "payment_method_types": ["card"],
         "line_items": [subscription_line_item(plan)],
         "mode": "subscription",
         "success_url": f"{base_url}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
@@ -10274,38 +10436,23 @@ def create_subscription_checkout():
 def create_embedded_checkout_session():
     """Stripe Embedded Checkout — pay in-page without losing builder state."""
     payload = request.get_json(silent=True) or {}
-    package_key = request.form.get("package") or payload.get("package")
-    pkg = CREDIT_PACKAGES.get(package_key)
-    if not pkg:
-        return jsonify({"error": "Invalid package."}), 400
+    src = {**payload, **request.form.to_dict()}
+    package_key, pkg, extra_meta, err = _resolve_checkout_package(src, current_user.id)
+    if err:
+        return jsonify({"error": err}), 400
     if not stripe.api_key:
         return jsonify({"error": "Payments are not configured."}), 503
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
     base_url = _site_base_url()
-    return_flow = request.form.get("return_flow") or payload.get("return_flow") or ""
+    return_flow = src.get("return_flow") or ""
     return_path = "/studios/percfectcharacter" if return_flow == "character_pack" else "/buy-credits"
     bonus_pct = _subscription_bonus_pct(current_user.id)
-    grant_credits = topup_bonus_credits(pkg["credits"], bonus_pct)
-    checkout_kwargs = {
-        "payment_method_types": ["card"],
-        "line_items": [package_line_item(pkg)],
-        "mode": "payment",
-        "ui_mode": "embedded",
-        "return_url": f"{base_url}{return_path}?payment=complete&session_id={{CHECKOUT_SESSION_ID}}",
-        "metadata": {
-            "user_id": str(current_user.id),
-            "package": package_key,
-            "return_flow": return_flow,
-            "credits": str(grant_credits),
-            "bonus_pct": str(bonus_pct),
-        },
-    }
-    if customer_id:
-        checkout_kwargs["customer"] = customer_id
-    elif user_data.get("email"):
-        checkout_kwargs["customer_email"] = user_data["email"]
+    extra_meta = {**(extra_meta or {}), "return_flow": return_flow}
+    checkout_kwargs = _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, bonus_pct)
+    checkout_kwargs["ui_mode"] = "embedded"
+    checkout_kwargs["return_url"] = f"{base_url}{return_path}?payment=complete&session_id={{CHECKOUT_SESSION_ID}}"
 
     promo_id = session.get("stripe_promo_id")
     if promo_id:
@@ -10322,7 +10469,7 @@ def create_embedded_checkout_session():
         return jsonify({"client_secret": session_stripe.client_secret})
     except Exception as e:
         app.logger.exception("embedded checkout failed: %s", e)
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Checkout couldn't start. Please try again in a minute."}), 500
 
 
 @app.route("/api/user-credits")
@@ -10391,7 +10538,12 @@ def _stripe_session_paid_amount_cents(session_obj) -> int:
 def _credits_for_package(package_key: str, meta: dict = None) -> int:
     """Pack credits capped to known package + bonus (blocks metadata inflate)."""
     meta = meta or {}
-    pkg = CREDIT_PACKAGES.get(package_key or "")
+    if package_key == CUSTOM_PACKAGE_KEY:
+        pkg = custom_package(meta.get("custom_usd"))
+    elif package_key == TRIAL_PACKAGE_KEY:
+        pkg = TRIAL_PACKAGE
+    else:
+        pkg = CREDIT_PACKAGES.get(package_key or "")
     if not pkg:
         return 0
     expected = topup_bonus_credits(pkg["credits"], int(meta.get("bonus_pct") or 0))
@@ -14383,6 +14535,26 @@ try:
     _card_studio_mod.init_app(app)
 except Exception:
     app.logger.exception("card_studio.init_app failed")
+
+
+# One-time: 10-cent credits → 1-cent credits (balances x10). Runs once, ever.
+import credits_migration as _credits_migration  # noqa: E402
+
+try:
+    _credits_migration.run_once_on_startup(supabase)
+except Exception as _cm_err:  # never block startup
+    app.logger.warning("credits migration not started: %s", _cm_err)
+
+
+@app.route("/admin/credits-migration", methods=["GET", "POST"])
+@login_required
+def admin_credits_migration():
+    """Admin: GET shows status; POST resumes an interrupted conversion (never doubles)."""
+    if not getattr(current_user, "is_admin", False):
+        return jsonify({"error": "Not found."}), 404
+    if request.method == "POST":
+        return jsonify(_credits_migration.resume(supabase))
+    return jsonify(_credits_migration.status(supabase))
 
 
 if __name__ == "__main__":

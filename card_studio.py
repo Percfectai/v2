@@ -456,7 +456,7 @@ def stamp_hero_card(
         .data
         or {}
     )
-    cost = int(getattr(app_mod, "CARD_STATIC_CREDITS", 2) or 2)
+    cost = int(getattr(app_mod, "CARD_STATIC_CREDITS", 20) or 20)
     bal = credit_balance(u)
     if not is_admin and bal < cost:
         raise RuntimeError(f"Hero card needs {cost} credits — you have {bal}.")

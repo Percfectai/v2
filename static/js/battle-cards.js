@@ -12,7 +12,7 @@
   const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/><path d="M2 12h3M19 12h3" stroke="#39c0e6"/></svg>';
   const ARENA_LOOK = {
     neon_rooftop: "linear-gradient(160deg, rgba(160,92,255,.35), rgba(57,192,230,.18) 60%, rgba(4,9,13,.9))",
-    throne_hall: "linear-gradient(160deg, rgba(224,169,78,.32), rgba(80,40,20,.35) 60%, rgba(4,9,13,.9))",
+    throne_hall: "linear-gradient(160deg, rgba(57,192,230,.32), rgba(80,40,20,.35) 60%, rgba(4,9,13,.9))",
     storm_coast: "linear-gradient(160deg, rgba(120,140,170,.35), rgba(30,50,80,.4) 60%, rgba(4,9,13,.9))",
     ice_citadel: "linear-gradient(160deg, rgba(169,221,238,.35), rgba(43,127,212,.25) 60%, rgba(4,9,13,.9))",
     circuit_void: "linear-gradient(160deg, rgba(57,192,230,.3), rgba(10,18,27,.6) 60%, rgba(4,9,13,.95))",
