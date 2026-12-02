@@ -3485,6 +3485,7 @@ def generate_video_xai(
     duration: int = 6,
     api_key: str = None,
     reference_images: list = None,
+    resolution: str = "480p",
 ) -> dict:
     """Text / image-to-video / reference-to-video. GO-3 adaptive poll. Media keys only.
 
@@ -3558,7 +3559,7 @@ def generate_video_xai(
             "model": model,
             "prompt": prompt,
             "duration": duration,
-            "resolution": "480p",
+            "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
         if use_reference_to_video:
             # Real multi-ref — xAI reference-to-video (no ``image`` field)
@@ -9630,6 +9631,7 @@ def generate_video():
         "image_url": image_url if not reference_images else None,
         "reference_images": reference_images,
         "duration": duration,
+        "resolution": "720p" if (request.form.get("resolution") or "").strip() == "720p" else "480p",
         "cost": cost,
         "is_admin": current_user.is_admin,
         "model": model,

@@ -1,8 +1,8 @@
 """Unified Percfect credit wallet.
 
 One balance for everything. 1 credit = 1 US cent (CREDIT_USD).
-  • Standard image: 50 credits flat
-  • Standard video: 100 credits per second
+  • Standard image: 8 credits (4x xAI's 2 cents)
+  • Standard video: 8 credits per second (4x xAI's 2 cents/s)
   • Spicy (image/video/extend): 4x the provider's cost, see studio_jobs_spicy.py
   • Trading card: 200 credits flat
   • Build Your Character: 500 credits flat
@@ -29,8 +29,14 @@ from typing import Any, Dict, Optional
 CREDIT_USD = 0.01
 
 # —— Rate card ——
-STANDARD_IMAGE_CREDITS = 50
-STANDARD_VIDEO_CREDITS_PER_SEC = 100
+# Every generation = 4x what it costs us, in cents (owner rule, 2026-12-02).
+GENERATION_MARKUP = 4
+# xAI list prices (docs.grok.com/docs/pricing, 2026-12-02):
+#   grok-imagine-image $0.02/image; grok-imagine-video-1.5-lite $0.02/s (same at 480p and 720p)
+XAI_IMAGE_USD = 0.02
+XAI_VIDEO_USD_PER_SEC = 0.02
+STANDARD_IMAGE_CREDITS = 8           # 4 x 2 cents
+STANDARD_VIDEO_CREDITS_PER_SEC = 8   # 4 x 2 cents per second
 SPICY_IMAGE_CREDITS = 100
 SPICY_IMAGE_EXTRA_REF_CREDITS = 20
 SPICY_VIDEO_CREDITS_PER_SEC = 150
@@ -40,7 +46,7 @@ PERCFECT_PRECISION_COST = BUILD_YOUR_CHARACTER_CREDITS
 IMAGE_CREDIT_COST = STANDARD_IMAGE_CREDITS  # percfect_api.edit_cost imports this name
 
 # Photos still: each attached reference photo adds this on top of the base generate
-REFERENCE_PHOTO_CREDIT_COST = 10
+REFERENCE_PHOTO_CREDIT_COST = 0  # references don't change xAI's price
 MAX_REFERENCE_PHOTOS = 3
 MAX_VIDEO_REFERENCE_PHOTOS = 4
 # Default max for spicy image models if the caller does not pass the model's limit
@@ -50,7 +56,7 @@ DEFAULT_SPICY_IMAGE_MAX_REFS = 4
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
     """Character front generate cost.
 
-    - Regular Generate: 50 credits flat
+    - Regular Generate: 8 credits flat
     - Build Your Character (super_accuracy): 500 credits flat
     """
     if super_accuracy:
@@ -59,7 +65,7 @@ def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bo
 
 
 def photo_generate_cost(num_reference_photos: int = 0) -> int:
-    """Percfect Pictures — 50 base + 10 per ref (max 3 → 80)."""
+    """Percfect Pictures — 8 credits; references are free."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
     return STANDARD_IMAGE_CREDITS + (REFERENCE_PHOTO_CREDIT_COST * n)
 
@@ -73,12 +79,12 @@ def video_rate_for_refs(num_reference_images: int = 0) -> int:
 
 
 def video_cost(seconds: int, num_reference_images: int = 0) -> int:
-    """Standard video generate cost. 100 credits per second."""
+    """Standard video generate cost. 8 credits per second."""
     return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
 def extend_video_cost(seconds: int) -> int:
-    """Standard extend cost. 100 credits per second."""
+    """Standard extend cost. 8 credits per second."""
     return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
 
 
