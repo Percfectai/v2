@@ -91,9 +91,22 @@ def _wire_keep_alive() -> None:
         pass
 
 
+def _wire_spicy_callback() -> None:
+    try:
+        import app as app_mod
+        import spicy_callback
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            spicy_callback.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
 _wire_card_studio()
 _wire_comics()
 _wire_password_reset()
 _wire_keep_alive()
+_wire_spicy_callback()
