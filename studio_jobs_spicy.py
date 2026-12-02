@@ -168,6 +168,17 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) 
     if site_res not in SITE_RESOLUTIONS:
         site_res = "480p"
     tier = spec["res"][site_res]
+    asked_secs = _secs(duration)
+    what = "Spicy Extend" if extend else ("Spicy video with 2+ references" if n_refs >= 2 else "Spicy video")
+    notes = []
+    if tier != site_res:
+        notes.append(f"{what} at this length can't do {site_res}, so it renders at {tier}.")
+    if asked_secs > hi:
+        notes.append(f"{what} goes up to {hi} seconds, so it will make {hi}s.")
+    elif asked_secs < lo:
+        notes.append(f"{what} needs at least {lo} seconds, so it will make {lo}s.")
+    if not extend and spec["kind"] == "i2v":
+        notes.append("With one reference, the video keeps your image's shape.")
     return {
         "model": model,
         "kind": spec["kind"],
@@ -175,6 +186,7 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) 
         "site_resolution": site_res,
         "duration": secs,
         "credits": usd_to_credits(spec["usd"][tier] * secs),
+        "notes": notes,
     }
 
 

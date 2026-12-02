@@ -42,6 +42,23 @@
     else if (btn.dataset.limitLocked) { btn.disabled = false; delete btn.dataset.limitLocked; }
   }
 
+  // Plain-language notes when a setting is adjusted for the model that will run.
+  function spicyNote(afterId, noteId, notes) {
+    var btn = document.getElementById(afterId);
+    if (!btn) return;
+    var note = document.getElementById(noteId);
+    if (!note) {
+      note = document.createElement('p');
+      note.id = noteId;
+      note.className = 'credit-note';
+      note.style.cssText = 'text-align:center;margin:.3rem 0 0;color:#f6b26b;font-size:.78rem;';
+      btn.parentNode.insertBefore(note, btn.nextSibling);
+    }
+    var text = (notes || []).join(' ');
+    note.textContent = text;
+    note.style.display = text ? 'block' : 'none';
+  }
+
   function apply(p) {
     var res = p.resolution || '480p';
     var dur = num(window._duration, 6);
@@ -60,6 +77,9 @@
     limitNote('vid-btn', 'vid-limit-note', vmsg);
     limitNote('extend-btn', 'ext-limit-note', ext > REG_MAX_EXT
       ? 'Regular Extend goes up to ' + REG_MAX_EXT + ' seconds. Use Spicy Extend for longer extends.' : '');
+    spicyNote('vid-mature-btn', 'vid-spicy-note', p.video_spicy_notes);
+    spicyNote('extend-mature-btn', 'ext-spicy-note', p.extend_spicy_notes);
+    spicyNote('img-mature-btn', 'img-spicy-note', p.image_spicy_notes);
     var note = document.getElementById('duration-note');
     if (note) note.textContent = dur + 's · ' + res + ' · ' + fmt(p.video) + ' (spicy ' + fmt(p.video_spicy) + ')';
     var en = document.getElementById('extend-rate-note');

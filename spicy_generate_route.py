@@ -87,14 +87,22 @@ def price_all():
     ext = _int("ext_duration", 6) or 6
     vid_url_refs = _int("vid_url_refs")
     spicy_vid = video_quote(max(1, vid_url_refs), dur, res)
+    spicy_ext = video_quote(0, ext, res, extend=True)
+    img_url_refs = _int("img_url_refs")
+    img_notes = []
+    if img_url_refs == 1:
+        img_notes.append("With one reference, the picture keeps your image's shape.")
     return {
+        "video_spicy_notes": spicy_vid["notes"],
+        "extend_spicy_notes": spicy_ext["notes"],
+        "image_spicy_notes": img_notes,
         "ok": True,
         "image": photo_generate_cost(_int("img_refs")),
         "image_spicy": image_quote(_int("img_url_refs"))["credits"],
         "video": video_cost(dur, num_reference_images=_int("vid_refs")),
         "video_spicy": spicy_vid["credits"],
         "extend": extend_video_cost(ext),
-        "extend_spicy": video_quote(0, ext, res, extend=True)["credits"],
+        "extend_spicy": spicy_ext["credits"],
         "resolution": res if res in ("480p", "720p", "1080p") else "480p",
     }
 
