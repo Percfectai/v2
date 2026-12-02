@@ -77,17 +77,14 @@
       var actions = header.querySelector(".ml-auto");
       if (actions) header.insertBefore(w, actions);
       else header.appendChild(w);
-      fetch("/api/me", { credentials: "same-origin" })
+      fetch("/api/user-credits", { credentials: "same-origin" })
         .then(function (r) {
           return r.ok ? r.json() : null;
         })
         .then(function (d) {
           var el = document.getElementById("ppCr");
           if (!el || !d) return;
-          var cr =
-            (d.picture_credits || 0) +
-            (d.video_credits || 0) +
-            (d.credits || d.balance || 0);
+          var cr = d.credits || d.balance || 0;
           el.textContent = String(cr || 0);
         })
         .catch(function () {
