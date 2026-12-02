@@ -24,6 +24,9 @@ type InkInput = {
   hasPrevPage?: boolean;
   refs?: string[];
   model?: "grok-imagine-image" | "grok-imagine-image-quality" | "grok-imagine-image-2.0";
+  panels?: number;
+  hasSheet?: boolean;
+  paid?: "edit" | "remake";
 };
 
 type PlanInput = {

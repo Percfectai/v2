@@ -32,6 +32,8 @@ export type ComicPage = {
   extraRefUrl?: string;
   /** Paid edits left on this page. Granted when its block is unlocked. */
   editsLeft?: number;
+  /** Panels on this page (3–10). Cover is always one splash. */
+  panels?: number;
   /** Page-by-page only. The next page stays closed until this is true. */
   approved?: boolean;
   error?: string;
@@ -67,6 +69,8 @@ export type Issue = {
   characters: CastMember[];
   /** One page: all four character fronts in a 2×2 sheet (front-only cast path). */
   castSheetUrl?: string;
+  /** Fast build: after each approval the next page is drawn automatically. */
+  fast?: boolean;
   pages: ComicPage[];
   rewritesLeft: number;
   smallChangesLeft: number;

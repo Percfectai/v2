@@ -587,7 +587,7 @@ export function Studio() {
     });
   }
 
-  async function ink(page: ComicPage, kind: "cover" | "interior" | "small" | "rewrite", note?: string) {
+  async function ink(page: ComicPage, kind: "cover" | "interior" | "small" | "rewrite", note?: string, paid?: "edit" | "remake") {
     const live = issueRef.current;
     if (!live) return;
     const current = live.pages.find((p) => p.n === page.n) ?? page;
@@ -598,8 +598,8 @@ export function Studio() {
         setError("Pay to unlock the clean image. That leaves 2 edits. Three pictures total.");
         return;
       }
-      if ((current.editsLeft ?? 0) <= 0) {
-        setError("This page has used all 3 pictures.");
+      if ((current.editsLeft ?? 0) <= 0 && !paid) {
+        setError("Free edits used. Use a paid quick edit (8 credits) or remake (16 credits).");
         return;
       }
       if (kind === "small" && !note?.trim()) {
@@ -646,10 +646,9 @@ export function Studio() {
     }
     // PageRef model: 1) cast sheet, 2) previous page, 3) optional extra (prop/location/costume).
     // Cover has no previous page — cast sheet (+ optional extra).
-    if (fixing && current.imageUrl) {
-      refs.push(...sheets.slice(0, 1));
+    if (kind === "small" && current.imageUrl) {
+      // Quick edit: only the page itself, cheaper single-image edit.
       refs.push(current.imageUrl);
-      if (current.extraRefUrl) refs.push(current.extraRefUrl);
     } else {
       // Page N: 1) the approved page before it, 2) the character sheet of who is on this page.
       const prev = live.pages.find((p) => p.n === current.n - 1);
@@ -664,7 +663,10 @@ export function Studio() {
     const actSummary = current.n === 0 ? live.summary : current.n <= 3 ? live.beginning : current.n <= 6 ? live.middle : live.ending;
     const result = await inkPage({
       data: {
-        kind: fixing || kind === "small" ? "small" : current.n === 0 ? "cover" : "interior",
+        kind: kind === "small" ? "small" : current.n === 0 ? "cover" : "interior",
+        panels: current.panels ?? 6,
+        hasSheet: sheets.length > 0,
+        paid,
         page: current.n,
         title: live.title || "My Percfect Hero",
         issueNumber: live.issueNumber || 1,
@@ -675,7 +677,7 @@ export function Studio() {
         actSummary,
         hasPrevPage,
         refs,
-        model: "grok-imagine-image-2.0",
+        model: kind === "small" ? "grok-imagine-image" : "grok-imagine-image-2.0",
       },
     });
     setBusy(null);
@@ -686,7 +688,7 @@ export function Studio() {
     }
     patch((i) => ({
       ...i,
-      pages: i.pages.map((p) => (p.n === current.n ? { ...p, status: "done", imageUrl: result.url, editsLeft: editing ? Math.max(0, (p.editsLeft ?? 0) - 1) : p.editsLeft, error: undefined } : p)),
+      pages: i.pages.map((p) => (p.n === current.n ? { ...p, status: "done", imageUrl: result.url, editsLeft: editing && !paid ? Math.max(0, (p.editsLeft ?? 0) - 1) : p.editsLeft, error: undefined } : p)),
     }));
   }
 
@@ -730,6 +732,54 @@ export function Studio() {
     }
   }
 
+  const [fastPreview, setFastPreview] = useState(false);
+
+  /** Fast build: the AI writes every page from the summary + acts, picks the cast
+   *  and a panel count, shows the plan; on OK it draws page by page as each is approved. */
+  async function fastBuild() {
+    const live = issueRef.current;
+    if (!live || busy) return;
+    if (!live.summary.trim() && !live.beginning.trim()) {
+      setError("Write a short summary (or the beginning, middle and ending) first.");
+      return;
+    }
+    setError("");
+    setBusy("plan");
+    const planned = await planBeats({
+      data: {
+        title: live.title || "My Percfect Hero",
+        genre: live.genre,
+        cast: live.characters.map((c) => `${c.name}: ${c.look}`).join("; "),
+        summary: live.summary,
+        beginning: live.beginning,
+        middle: live.middle,
+        ending: live.ending,
+      },
+    });
+    setBusy(null);
+    if (!planned.ok) { setError(planned.error); return; }
+    const everyone = live.characters.map((c) => c.id);
+    patch((issue) => ({
+      ...issue,
+      pages: issue.pages.map((p) => p.imageUrl ? p : ({
+        ...p,
+        prompt: p.prompt.trim() || planned.beats[p.n] || fallbackBeat(p.n, issue.summary, issue, issue.title),
+        characterIds: p.characterIds.length ? p.characterIds : everyone,
+        panels: p.n === 0 ? 1 : (p.panels ?? 6),
+        status: "ready" as const,
+      })),
+    }));
+    setFastPreview(true);
+  }
+
+  function startFastDrawing() {
+    setFastPreview(false);
+    patch((i) => ({ ...i, fast: true }));
+    setTab(1);
+    const cover = issueRef.current?.pages.find((p) => p.n === 0);
+    if (cover && !cover.imageUrl) void ink(cover, "cover");
+  }
+
   function approvePage(n: number) {
     const live = issueRef.current;
     const page = live?.pages.find((p) => p.n === n);
@@ -739,6 +789,11 @@ export function Studio() {
     }
     setError("");
     patchPage(n, (p) => ({ ...p, approved: true }));
+    // Fast build: draw the next page straight away with the planned prompt.
+    const next = live?.pages.find((p) => p.n === n + 1);
+    if (live?.fast && next && !next.imageUrl && next.prompt.trim()) {
+      setTimeout(() => { const fresh = issueRef.current?.pages.find((p) => p.n === n + 1); if (fresh) void ink(fresh, "interior"); }, 50);
+    }
     if (n >= 9) setTab(7);
     else if (n === 0) setTab(4);
     else setTab(n + 1 <= 3 ? 4 : n + 1 <= 6 ? 5 : 6);
@@ -1114,6 +1169,28 @@ export function Studio() {
                   onChange={(v) => patch((i) => ({ ...i, summary: v }))}
                   onRewrite={() => onRewrite("summary", issue.summary)}
                 />
+                <div className="block">
+                  <div className="label">Fast build</div>
+                  <p className="help">The AI splits your story into the cover and 9 pages (beginning 1–3, middle 4–6, ending 7–9), picks who is on each page and lays out the panels. You check the plan, then approve each page as it is drawn.</p>
+                  <button className="btn-sm primary" type="button" disabled={!!busy} onClick={() => void fastBuild()}>
+                    {busy === "plan" ? "Planning…" : "⚡ Fast build the whole book"}
+                  </button>
+                </div>
+                {fastPreview && (
+                  <div className="block">
+                    <div className="label">The plan</div>
+                    {issue.pages.map((p) => (
+                      <div key={p.n} className="help" style={{ marginBottom: 8 }}>
+                        <b>{p.n === 0 ? "Cover" : `Page ${p.n}`}</b>
+                        {p.n > 0 ? ` · ${p.panels ?? 6} panels` : " · one splash"}
+                        {" · "}{issue.characters.filter((c) => p.characterIds.includes(c.id)).map((c) => c.name).join(", ") || "cast"}
+                        <br />{p.prompt}
+                      </div>
+                    ))}
+                    <p className="help">Change any page's words or panel count on its tab, or start now.</p>
+                    <button className="btn-sm primary" type="button" disabled={!!busy} onClick={startFastDrawing}>Looks good — start drawing</button>
+                  </div>
+                )}
               </section>
 
               <section className={`subpage${tab === 0 ? " on" : ""}`}>
@@ -1334,6 +1411,15 @@ export function Studio() {
                     onRewriteImage={(n) => {
                       const page = issue.pages.find((p) => p.n === n);
                       if (page) void ink({ ...page }, "rewrite");
+                    }}
+                    onPanels={(n, k) => patchPage(n, (p) => ({ ...p, panels: k }))}
+                    onPaid={(n, kind, note) => {
+                      const page = issue.pages.find((p) => p.n === n);
+                      if (!page) return;
+                      if (kind === "edit") {
+                        if (!note.trim()) { setError("Describe the quick edit first, e.g. green hat instead of red."); return; }
+                        void ink(page, "small", note, "edit");
+                      } else void ink({ ...page }, "rewrite", undefined, "remake");
                     }}
                     onBuy={() => void unlockBook()}
                     onGenerate={() => {
@@ -1744,6 +1830,8 @@ function ActBlock({
   onInk,
   onSmall,
   onRewriteImage,
+  onPanels,
+  onPaid,
   onBuy,
   onGenerate,
   onApprove,
@@ -1766,6 +1854,8 @@ function ActBlock({
   onInk: (n: number) => void;
   onSmall: (n: number, note: string) => void;
   onRewriteImage: (n: number) => void;
+  onPanels: (n: number, panels: number) => void;
+  onPaid: (n: number, kind: "edit" | "remake", note: string) => void;
   onBuy: () => void;
   onGenerate: () => void;
   onApprove: (n: number) => void;
@@ -1853,6 +1943,14 @@ function ActBlock({
                         ))}
                       </div>
                     </div>
+                    <div>
+                      <span className="label">Panels on this page</span>
+                      <div className="chips">
+                        {[3, 4, 5, 6, 7, 8, 9, 10].map((k) => (
+                          <button key={k} className={`chip${(page.panels ?? 6) === k ? " sel" : ""}`} type="button" onClick={() => onPanels(n, k)}>{k}</button>
+                        ))}
+                      </div>
+                    </div>
                     {!page.imageUrl && !issue.pages.find((p) => p.n === n - 1)?.approved && (
                       <p className="help">Approve {n === 1 ? "the cover" : `page ${n - 1}`} before this page can be drawn.</p>
                     )}
@@ -1872,7 +1970,13 @@ function ActBlock({
                           <button className="btn-smchg" type="button" disabled={!!busy || (page.editsLeft ?? 0) <= 0} onClick={() => onSmall(n, notes[n] ?? "")}>Small change</button>
                           <button className="btn-rew" type="button" disabled={!!busy || (page.editsLeft ?? 0) <= 0} onClick={() => onRewriteImage(n)}>Use an edit</button>
                         </div>
-                        <div className="caps">{page.editsLeft ?? 0} edits left.</div>
+                        <div className="caps">{page.editsLeft ?? 0} free edits left.</div>
+                        {(page.editsLeft ?? 0) <= 0 && (
+                          <div className="rowbtns">
+                            <button className="btn-smchg" type="button" disabled={!!busy} onClick={() => onPaid(n, "edit", notes[n] ?? "")}>Quick edit · 8 credits</button>
+                            <button className="btn-rew" type="button" disabled={!!busy} onClick={() => onPaid(n, "remake", "")}>Remake · 16 credits</button>
+                          </div>
+                        )}
                       </div>
                     )}
                     {page.error && <div className="errbox">{page.error}</div>}
