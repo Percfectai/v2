@@ -103,6 +103,18 @@ def _wire_spicy_callback() -> None:
         pass
 
 
+def _wire_spicy_generate() -> None:
+    try:
+        import app as app_mod
+        import spicy_generate_route
+
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            spicy_generate_route.init_app(flask_app)
+    except Exception:
+        pass
+
+
 _wire_world_chat_api()
 _wire_discord_bridge()
 _wire_card_studio()
@@ -110,3 +122,4 @@ _wire_comics()
 _wire_password_reset()
 _wire_keep_alive()
 _wire_spicy_callback()
+_wire_spicy_generate()
