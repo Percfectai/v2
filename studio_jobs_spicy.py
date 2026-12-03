@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 import math
 
+from flask import current_app
 import spicy_keys
 import spicy_media
 from credit_wallet import CREDIT_USD
@@ -190,8 +191,7 @@ def _styled(prompt: str, payload: dict) -> str:
     if not style or style.lower() == "none":
         return prompt
     try:
-        import app as a
-
+        
         return a._apply_style(prompt, style)
     except Exception:
         log.exception("style wrap failed")
@@ -260,13 +260,12 @@ def _hold(user_id, cost: int, is_admin: bool) -> int:
     """Take the credits now. Returns the amount held (0 for admins)."""
     if is_admin or cost <= 0:
         return 0
-    import app as a
-
-    row = a.supabase.table("users").select("picture_credits,video_credits").eq(
+    
+    row = current_app.supabase.table("users").select("picture_credits,video_credits").eq(
         "id", user_id
     ).single().execute().data or {}
-    if not a._apply_spend(user_id, row, cost):
-        bal = a.credit_balance(row)
+    if not deduct_update(user_id, row, cost):
+        bal = credit_balance(row)
         raise SpicyUserError(f"This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
     return cost
 
@@ -274,10 +273,9 @@ def _hold(user_id, cost: int, is_admin: bool) -> int:
 def _release(user_id, held: int) -> None:
     if held <= 0:
         return
-    import app as a
-
+    
     try:
-        a._grant_credits(user_id, held)
+        add_credits_update(user_id, held)
     except Exception:
         log.exception("spicy hold refund failed user=%s amount=%s", user_id, held)
 
@@ -289,12 +287,11 @@ def _check_capacity(user_id) -> None:
     """At most MAX_CONCURRENT unfinished creations per user (ignoring ones stuck for 3+ hours)."""
     import datetime
 
-    import app as a
-
+    
     cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=3)).isoformat()
     try:
         res = (
-            a.supabase.table("spicy_tasks").select("task_id", count="exact")
+            current_app.supabase.table("spicy_tasks").select("task_id", count="exact")
             .eq("user_id", user_id).eq("status", "pending").gte("created_at", cutoff).execute()
         )
         running = res.count if getattr(res, "count", None) is not None else len(res.data or [])
@@ -313,9 +310,8 @@ def settle_user_tasks(user_id) -> None:
     credits were taken at the start and simply stay spent. Each refund is claimed with a
     conditional update so it can only be paid once. Also runs when someone starts or checks a
     creation, in case an alert was lost while the site was down."""
-    import app as a
-
-    sb = a.supabase
+    
+    sb = current_app.supabase
     try:
         rows = (sb.table("spicy_tasks").select("task_id,charged").eq("user_id", user_id)
                 .eq("status", "failed").gt("charged", 0).execute().data or [])
@@ -382,9 +378,8 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
     # SpicyAPI does not echo metadata back, so the callback finds the user and the
     # held credits through this row (spicy_callback looks it up by task_id).
     try:
-        import app as a
-
-        a.supabase.table("spicy_tasks").insert([{
+        
+        current_app.supabase.table("spicy_tasks").insert([{
             "task_id": result["task_id"],
             "user_id": user_id,
             "kind": kind,
