@@ -1,9 +1,9 @@
 """Unified Percfect credit wallet.
 
 One balance for everything. 1 credit = 1 US cent (CREDIT_USD).
-  • Standard image: 8 credits (4x xAI's 2 cents)
-  • Standard video: 8 credits per second (4x xAI's 2 cents/s)
-  • Spicy (image/video/extend): 4x the provider's cost, see studio_jobs_spicy.py
+  • Standard image: 20 credits (10x xAI's 2 cents)
+  • Standard video: 20 credits per second (10x xAI's 2 cents/s)
+  • Spicy (image/video/extend): 10x the provider's cost, see studio_jobs_spicy.py
   • Trading card: 200 credits flat
   • Build Your Character: 500 credits flat
 
@@ -29,8 +29,8 @@ from typing import Any, Dict, Optional
 CREDIT_USD = 0.01
 
 # —— Rate card ——
-# Every generation = 4x what it costs us, in cents (owner rule, 2026-12-02).
-GENERATION_MARKUP = 4
+# Every generation = 10x what it costs us, in cents (owner rule, 2026-12-03).
+GENERATION_MARKUP = 10
 # xAI list prices (docs.grok.com/docs/pricing, 2026-12-02):
 #   grok-imagine-image $0.02/image; grok-imagine-video-1.5-lite $0.02/s (same at 480p and 720p)
 #   grok-imagine-video (the only one that can extend) $0.05/s
@@ -47,12 +47,15 @@ XAI_IMAGE_USD = 0.02
 XAI_VIDEO_USD_PER_SEC = 0.02          # one reference or none
 XAI_VIDEO_MULTIREF_USD_PER_SEC = 0.08  # two or more references
 XAI_EXTEND_USD_PER_SEC = 0.05
-STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 8
-STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 8
-MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 32
-EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 20
-SPICY_IMAGE_CREDITS = 100
+STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 20
+STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 20
+MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 80
+EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 50
+# Spicy image: Z-Image Spicy ~1.2 cents/image → 12 credits base (10x).
+# First reference included in base; each additional ref +2 cents → +20 credits.
+SPICY_IMAGE_CREDITS = 12
 SPICY_IMAGE_EXTRA_REF_CREDITS = 20
+# Spicy video: set from studio_jobs_spicy.py live provider rate × 10.
 SPICY_VIDEO_CREDITS_PER_SEC = 150
 TRADING_CARD_CREDITS = 200
 BUILD_YOUR_CHARACTER_CREDITS = 500
@@ -70,7 +73,7 @@ DEFAULT_SPICY_IMAGE_MAX_REFS = 4
 def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bool = False) -> int:
     """Character front generate cost.
 
-    - Regular Generate: 8 credits flat
+    - Regular Generate: 20 credits flat
     - Build Your Character (super_accuracy): 500 credits flat
     """
     if super_accuracy:
@@ -79,7 +82,7 @@ def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bo
 
 
 def photo_generate_cost(num_reference_photos: int = 0) -> int:
-    """Percfect Pictures — 8 credits; references are free."""
+    """Percfect Pictures — 20 credits; references are free."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
     return STANDARD_IMAGE_CREDITS + (REFERENCE_PHOTO_CREDIT_COST * n)
 
@@ -96,20 +99,20 @@ def video_rate_for_refs(num_reference_images: int = 0) -> int:
 
 
 def video_cost(seconds: int, num_reference_images: int = 0) -> int:
-    """Standard video generate cost: 8 credits/s, or 32/s with two or more references."""
+    """Standard video generate cost: 20 credits/s, or 80/s with two or more references."""
     return max(1, int(seconds)) * video_rate_for_refs(num_reference_images)
 
 
 def extend_video_cost(seconds: int) -> int:
-    """Standard extend cost: 20 credits per second (extend runs on the original video model)."""
+    """Standard extend cost: 50 credits per second (extend runs on the original video model)."""
     return max(1, int(seconds)) * EXTEND_CREDITS_PER_SEC
 
 
 def spicy_image_cost(num_references: int = 0, max_refs: int = None) -> int:
     """Spicy image cost.
 
-    100 credits includes the image and the first reference.
-    Each additional reference is +20 credits.
+    12 credits includes the image and the first reference (10x ~1.2 cent provider cost).
+    Each additional reference is +20 credits (10x 2 cents).
     Clamped to the model's max reference count (default 4).
     """
     cap = int(max_refs) if max_refs is not None else DEFAULT_SPICY_IMAGE_MAX_REFS
