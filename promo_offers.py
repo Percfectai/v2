@@ -1,4 +1,4 @@
-"""Blueprint: promo_offers"""
+"""Promo and offers — discounts, campaigns, referral codes."""
 from flask import Blueprint
 bp = Blueprint("promo_offers", __name__)
 
