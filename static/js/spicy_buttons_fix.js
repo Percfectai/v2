@@ -223,8 +223,8 @@
       box.className = 'spt-back';
       box.innerHTML =
         '<div class="spt" role="dialog" aria-modal="true" aria-labelledby="spTermsT">' +
-        '<div class="spt-top"><div class="spt-badge">18+</div><div><h3 id="spTermsT">Adult content</h3><p class="spt-sub">One quick check before your first Spicy creation.</p></div></div>' +
-        '<p><b>In plain terms:</b> Spicy makes adult content on request. What you ask for, and what you do with it, is on you.</p>' +
+        '<div class="spt-top"><div class="spt-badge">18+</div><div><h3 id="spTermsT">Unmoderated content</h3><p class="spt-sub">One quick check before your first Spicy creation.</p></div></div>' +
+        '<p><b>In plain terms:</b> Spicy creates unmoderated content. Nothing is filtered or reviewed for you. What you ask for, and what you do with it, is on you.</p>' +
         '<h4>Never allowed</h4>' +
         '<ul><li>Anyone under 18, in any way</li>' +
         '<li>Real people without their permission, including face-swaps and deepfakes</li>' +
