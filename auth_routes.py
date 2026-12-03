@@ -1,0 +1,388 @@
+"""Blueprint: auth_routes"""
+from flask import Blueprint
+bp = Blueprint("auth_routes", __name__)
+
+def init_app(app):
+    if bp.name not in getattr(app, "blueprints", {}):
+        app.register_blueprint(bp)
+
+# ── Auth Routes ───────────────────────────────────────────
+# Site minimum is 16 (owner's call, stricter than xAI's 13). DOB collected at sign-up only.
+MIN_ACCOUNT_AGE_YEARS = 18  # adult content on the site; sign-up says 18+
+
+
+def _user_age_years(birthday: str) -> int | None:
+    if not birthday:
+        return None
+    try:
+        born = datetime.date.fromisoformat(str(birthday)[:10])
+        today = datetime.date.today()
+        return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    except Exception:
+        return None
+
+
+# Age is checked once, at sign-up. No other route re-checks it.
+def _user_meets_min_age(birthday: str) -> bool:
+    age = _user_age_years(birthday)
+    return age is not None and age >= MIN_ACCOUNT_AGE_YEARS
+
+
+# ── Email: verification + opt-in news list ───────────────
+# Columns: migrations/20261003_email_list.sql. Sending needs RESEND_API_KEY on Render;
+# without it nothing is sent and sign-up still works.
+_email_tokens = URLSafeTimedSerializer(app.secret_key, salt="percfect-email")
+
+
+def _send_email(to: str, subject: str, html: str) -> bool:
+    key = (os.getenv("RESEND_API_KEY") or "").strip()
+    if not key or not to:
+        return False
+    try:
+        r = requests.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "from": os.getenv("EMAIL_FROM", "PercfectAI <hello@percfectai.com>"),
+                "to": [to],
+                "subject": subject,
+                "html": html,
+            },
+            timeout=15,
+        )
+        if not r.ok:
+            app.logger.error("Resend send failed %s: %s", r.status_code, r.text[:300])
+        return r.ok
+    except Exception:
+        app.logger.exception("Resend send failed")
+        return False
+
+
+def _site_base_url() -> str:
+    return (os.getenv("SITE_URL") or request.host_url).rstrip("/")
+
+
+def _send_verification_email(user_id, email: str, username: str) -> bool:
+    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "verify"})
+    link = f"{_site_base_url()}/verify-email/{token}"
+    html = (
+        f"<p>Hi {username},</p>"
+        f"<p>Tap the button to confirm this is your email for PercfectAI.</p>"
+        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify my email</a></p>'
+        f"<p style=\"color:#888;font-size:12px\">If you didn't sign up, ignore this email.</p>"
+    )
+    return _send_email(email, "Verify your PercfectAI email", html)
+
+
+def unsubscribe_link(user_id, email: str) -> str:
+    """Put this in every news email (required by law)."""
+    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "unsub"})
+    return f"{_site_base_url()}/unsubscribe/{token}"
+
+
+def _set_marketing_opt_in(user_id, on: bool) -> None:
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    try:
+        supabase.table("users").update({
+            "marketing_opt_in": bool(on),
+            "marketing_opt_in_at": now if on else None,
+        }).eq("id", user_id).execute()
+    except Exception:
+        app.logger.exception("marketing_opt_in update failed (migration run?)")
+
+
+def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
+    import re
+    if not username or not password or not email:
+        return None, "All fields are required."
+    if not birthday:
+        return None, "Date of birth is required."
+    if not _user_meets_min_age(birthday):
+        return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register."
+    if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
+        return None, "Enter a valid email address."
+    if not re.match(r'^[a-zA-Z0-9_]{3,24}$', username):
+        return None, "Username must be 3–24 characters: letters, numbers or underscore."
+    from password_reset import _password_errors
+    pw_errors = _password_errors(password)
+    if pw_errors:
+        return None, "Password needs " + ", ".join(pw_errors) + "."
+    exists = supabase.table("users").select("id").eq("username", username).execute()
+    if exists.data:
+        return None, "Username already taken."
+    email_exists = supabase.table("users").select("id").eq("email", email).execute()
+    if email_exists.data:
+        return None, "An account with that email already exists."
+    if ip:
+        ip_exists = supabase.table("users").select("id").eq("signup_ip", ip).execute()
+        if len(ip_exists.data or []) >= 3:
+            return None, "Too many accounts from this network. Please log in to an existing account."
+    hashed = generate_password_hash(password)
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    # Welcome bonus: every new account starts with free credits (no card required).
+    try:
+        signup_bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "100")))
+    except (TypeError, ValueError):
+        signup_bonus = 100
+    row = {
+        "username": username,
+        "email": email,
+        "password": hashed,
+        "birthday": birthday or None,
+        "picture_credits": signup_bonus,
+        "video_credits": 0,
+        "signup_ip": ip,
+        "images_today": 0,
+        "videos_today": 0,
+        "last_reset": now,
+        "api_key1": str(uuid.uuid4()),
+        "api_key2": str(uuid.uuid4()),
+        "is_adult": True,
+    }
+    try:
+        result = supabase.table("users").insert(row).execute()
+    except Exception as e:
+        return None, f"Registration error: {str(e)}"
+    if not result.data:
+        return None, "Registration failed. Please try again."
+    new_user = User(result.data[0])
+    if marketing_opt_in:
+        _set_marketing_opt_in(new_user.id, True)
+    _send_verification_email(new_user.id, email, username)
+    return new_user, None
+
+
+_LOGIN_FAILS: dict = {}
+_LOGIN_MAX_FAILS = 8
+_LOGIN_LOCK_SECONDS = 600
+
+
+def _login_locked(key: str) -> bool:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, 0.0))
+    if fails >= _LOGIN_MAX_FAILS and time.time() - first < _LOGIN_LOCK_SECONDS:
+        return True
+    if time.time() - first >= _LOGIN_LOCK_SECONDS:
+        _LOGIN_FAILS.pop(key, None)
+    return False
+
+
+def _login_failed(key: str) -> None:
+    import time
+    fails, first = _LOGIN_FAILS.get(key, (0, time.time()))
+    _LOGIN_FAILS[key] = (fails + 1, first)
+
+
+def _do_login(username, password):
+    ident = (username or "").strip()
+    key = ident.lower()
+    if _login_locked(key):
+        return None, "Too many wrong passwords. Wait 10 minutes or reset your password."
+    if "@" in ident:
+        res = supabase.table("users").select("*").eq("email", ident.lower()).maybe_single().execute()
+    else:
+        res = supabase.table("users").select("*").eq("username", ident).maybe_single().execute()
+    data = _sb_row(res)
+    if data and check_password_hash(data["password"], password):
+        _LOGIN_FAILS.pop(key, None)
+        return User(data), None
+    _login_failed(key)
+    return None, "Wrong username or password."
+
+
+def _get_client_ip():
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr)
+    return ip.split(",")[0].strip() if ip else None
+
+
+@app.route("/about")
+@app.route("/terms")
+@app.route("/privacy")
+@app.route("/disclaimer")
+def legal_pages():
+    """Public legal / about pages (footer links)."""
+    page = (request.path or "/about").strip("/").split("/")[0] or "about"
+    if page not in ("about", "terms", "privacy", "disclaimer"):
+        page = "about"
+    titles = {
+        "about": "About",
+        "terms": "Terms of Use",
+        "privacy": "Privacy Policy",
+        "disclaimer": "Disclaimer",
+    }
+    return render_template("legal.html", page=page, page_title=titles[page], user=None)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        if request.form.get("password", "") != request.form.get("confirm_password", request.form.get("password", "")):
+            flash("Passwords don't match.", "danger")
+            return redirect(url_for("register"))
+        if not request.form.get("confirm_18"):
+            flash("You must be 18 or older and accept the Terms to create an account.", "danger")
+            return redirect(url_for("register"))
+        user, err = _do_register(
+            request.form.get("username", "").strip(),
+            request.form.get("password", ""),
+            request.form.get("birthday", ""),
+            ip=_get_client_ip(),
+            email=request.form.get("email", "").strip().lower(),
+            marketing_opt_in=bool(request.form.get("marketing_opt_in")),
+        )
+        if err:
+            flash(err, "danger")
+            return redirect(url_for("register"))
+        login_user(user, remember=True)
+        return redirect(url_for("percfectstudios"))
+    return render_template("register.html")
+
+
+def _safe_next(url: str) -> str:
+    """Only same-site paths ("/studios/battle-cards"), never another host."""
+    url = (url or "").strip()
+    return url if url.startswith("/") and not url.startswith("//") and "\\" not in url else ""
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    next_url = _safe_next(request.values.get("next", ""))
+    if request.method == "POST":
+        user, err = _do_login(
+            request.form.get("username", "").strip(),
+            request.form.get("password", ""),
+        )
+        if err:
+            flash(err, "danger")
+        else:
+            login_user(user, remember=True)
+            return redirect(next_url or url_for("percfectstudios"))
+    return render_template("login.html", next_url=next_url)
+
+
+@app.route("/verify-email/<token>")
+def verify_email(token):
+    try:
+        data = _email_tokens.loads(token, max_age=7 * 24 * 3600)
+        assert data.get("do") == "verify"
+    except Exception:
+        flash("That verification link is old or broken. Log in and send a new one from Settings.", "danger")
+        return redirect(url_for("login"))
+    try:
+        supabase.table("users").update({
+            "email_verified": True,
+            "email_verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }).eq("id", data["uid"]).eq("email", data["email"]).execute()
+    except Exception:
+        app.logger.exception("email verify update failed")
+    flash("Email verified. Thanks!", "success")
+    return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
+
+
+@app.route("/settings/resend-verification", methods=["POST"])
+@login_required
+def settings_resend_verification():
+    u = _load_settings_user(current_user.id)
+    if u.get("email_verified"):
+        flash("Your email is already verified.", "success")
+    elif not u.get("email"):
+        flash("Add an email address first.", "danger")
+    elif _send_verification_email(current_user.id, u["email"], u.get("username") or ""):
+        flash("Verification email sent to " + u["email"] + ". Check your inbox and spam folder.", "success")
+    else:
+        flash("We couldn't send the email right now. Try again in a few minutes.", "danger")
+    return redirect(url_for("account_settings", tab="account"))
+
+
+@app.route("/unsubscribe/<token>")
+def unsubscribe(token):
+    try:
+        data = _email_tokens.loads(token)
+        assert data.get("do") == "unsub"
+    except Exception:
+        return "That unsubscribe link is broken. Email support@percfectai.com and we'll remove you.", 400
+    _set_marketing_opt_in(data["uid"], False)
+    return ("<!doctype html><meta name=viewport content='width=device-width'>"
+            "<body style='font-family:sans-serif;background:#0b1220;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0'>"
+            "<div style='text-align:center;padding:24px'><h2>You're unsubscribed</h2>"
+            "<p>You won't get news emails from PercfectAI anymore.</p><p><a style='color:#7cb8ff' href='/'>Back to the site</a></p></div>")
+
+
+@app.route("/auth/resend-verification", methods=["POST"])
+@login_required
+def resend_verification():
+    try:
+        row = supabase.table("users").select("email").eq("id", current_user.id).single().execute().data or {}
+    except Exception:
+        row = {}
+    sent = _send_verification_email(current_user.id, row.get("email") or "", current_user.username)
+    if not sent:
+        return jsonify({"error": "Email isn't set up yet. Try again later."}), 503
+    return jsonify({"ok": True})
+
+
+@app.route("/auth/register", methods=["POST"])
+def auth_register_ajax():
+    data = request.get_json() or {}
+    user, err = _do_register(
+        data.get("username", "").strip(),
+        data.get("password", ""),
+        data.get("birthday", ""),
+        ip=_get_client_ip(),
+        email=data.get("email", "").strip().lower(),
+        marketing_opt_in=bool(data.get("marketing_opt_in")),
+    )
+    if err:
+        return jsonify({"error": err}), 400
+    login_user(user, remember=True)
+    try:
+        reset_daily_if_needed(user.id)
+    except Exception:
+        pass
+    tix = 0
+    try:
+        tr = supabase.table("users").select("tickets").eq("id", user.id).single().execute()
+        tix = _user_tickets(tr.data)
+    except Exception:
+        pass
+    return jsonify({"ok": True, "username": user.username,
+                    "picture_credits": user.picture_credits,
+                    "video_credits": user.video_credits,
+                    "tickets": tix})
+
+
+@app.route("/auth/login", methods=["POST"])
+def auth_login_ajax():
+    data = request.get_json() or {}
+    user, err = _do_login(
+        data.get("username", "").strip(),
+        data.get("password", ""),
+    )
+    if err:
+        return jsonify({"error": err}), 401
+    login_user(user, remember=True)
+    try:
+        reset_daily_if_needed(user.id)
+    except Exception:
+        pass
+    tix = 0
+    try:
+        tr = supabase.table("users").select("tickets").eq("id", user.id).single().execute()
+        tix = _user_tickets(tr.data)
+    except Exception:
+        pass
+    return jsonify({"ok": True, "username": user.username,
+                    "picture_credits": user.picture_credits,
+                    "video_credits": user.video_credits,
+                    "tickets": tix})
+
+
+@app.route("/logout")
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("index"))
+
+
+
