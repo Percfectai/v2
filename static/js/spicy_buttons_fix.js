@@ -14,7 +14,7 @@
   // ── Percfect-branded error messages ─────────────────────────
   // Never expose "xAI", "SpicyAPI", or provider names to users.
   var ERROR_MAP = {
-    content_rejected:    'Your prompt was flagged by our content filter. Try rewording it.',
+    content_rejected:    'Content was moderated. Use Spicy Generate for unrestricted results.',
     timeout:             'Generation timed out — try a shorter duration or simpler prompt.',
     generation_failed:   'Generation failed — try different settings or a different prompt.',
     invalid_request:     'Something was wrong with the request. Check your inputs and try again.',
