@@ -1,1 +1,1 @@
-$(cat /tmp/studio_jobs_spicy.py)
+$(python3 -c "print(open('/tmp/spicy_10.py').read())")
