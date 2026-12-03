@@ -218,8 +218,33 @@ def _release(user_id, held: int) -> None:
         log.exception("spicy hold refund failed user=%s amount=%s", user_id, held)
 
 
+MAX_CONCURRENT = 10  # creations one person may have running at the same time
+
+
+def _check_capacity(user_id) -> None:
+    """At most MAX_CONCURRENT unfinished creations per user (ignoring ones stuck for 3+ hours)."""
+    import datetime
+
+    import app as a
+
+    cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=3)).isoformat()
+    try:
+        res = (
+            a.supabase.table("spicy_tasks").select("task_id", count="exact")
+            .eq("user_id", user_id).eq("status", "pending").gte("created_at", cutoff).execute()
+        )
+        running = res.count if getattr(res, "count", None) is not None else len(res.data or [])
+    except Exception:
+        log.exception("spicy capacity check failed; allowing")
+        return
+    if running >= MAX_CONCURRENT:
+        raise SpicyUserError(f"You have {MAX_CONCURRENT} creations in progress. Wait for one to finish, then start another.")
+
+
 def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, cost: int, extra_meta: dict):
     is_admin = bool(payload.get("is_admin"))
+    if not is_admin:
+        _check_capacity(user_id)
     key_label, key = spicy_keys.use_key_labeled()
     held = _hold(user_id, cost, is_admin)
     meta = {
