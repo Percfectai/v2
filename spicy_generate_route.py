@@ -172,91 +172,143 @@ def spicy_upload_ref():
     return {"ok": True, "url": url, "kind": kind}
 
 
-@spicy_gen.route("/api/spicy/vault-extend", methods=["POST"])
-def spicy_vault_extend():
-    """Extend a creation from inside the vault.
+def _vault_gate(want_type):
+    """Shared checks for requests that come from the vault site.
 
-    The vault site can't take credits. It sends this one request, signed with the shared secret
-    (env VAULT_SHARED_SECRET, header X-Vault-Secret), naming the person and the library item.
-    PercfectAI then does everything that involves money, in this order: check the item is the
-    person's own video, price it, check their balance, hold the credits, and only then start the
-    creation. If anything fails the credits are not taken (or are given straight back).
-    With "quote_only": true it only returns the price and the person's balance.
-
-    JSON: {user_id, item_id, duration_seconds, resolution, prompt?, seed?, look?, sound?,
-           quote_only?}"""
+    Returns (ctx, None) when fine, or (None, (json, status)) to send back. ctx holds user_id,
+    the library item, the person's balance, and a 6-hour private link to the item's file.
+    Nothing is held or charged here."""
     import hmac
     import os
+    import re
 
     secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
     if not secret:
-        return {"ok": False, "error": "Not available yet."}, 503
+        return None, ({"ok": False, "error": "Not available yet."}, 503)
     if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
-        return {"ok": False, "error": "Not allowed."}, 403
+        return None, ({"ok": False, "error": "Not allowed."}, 403)
     d = request.get_json(silent=True) or {}
     sb = getattr(current_app, "supabase", None)
+    item_id = str(d.get("item_id") or "").strip().lower()
     try:
         user_id = int(d.get("user_id"))
-        item_id = int(d.get("item_id"))
     except (TypeError, ValueError):
-        return {"ok": False, "error": "Missing details."}, 400
+        return None, ({"ok": False, "error": "Missing details."}, 400)
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", item_id):
+        return None, ({"ok": False, "error": "Missing details."}, 400)
     if sb is None:
-        return {"ok": False, "error": "Please try again."}, 503
-
-    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError, video_quote
-
+        return None, ({"ok": False, "error": "Please try again."}, 503)
     try:
         item = (sb.table("private_library_items").select("id,user_id,media_type,storage_path")
                 .eq("id", item_id).eq("user_id", user_id).limit(1).execute().data or [None])[0]
         person = (sb.table("users").select("picture_credits,video_credits")
                   .eq("id", user_id).limit(1).execute().data or [None])[0]
     except Exception:
-        log.exception("vault extend lookup failed")
-        return {"ok": False, "error": "Please try again."}, 503
-    if not item or item.get("media_type") != "video" or not item.get("storage_path") or not person:
-        return {"ok": False, "error": "That video wasn't found in your library."}, 404
+        log.exception("vault lookup failed")
+        return None, ({"ok": False, "error": "Please try again."}, 503)
+    if not item or item.get("media_type") != want_type or not item.get("storage_path") or not person:
+        what = "video" if want_type == "video" else "photo"
+        return None, ({"ok": False, "error": f"That {what} wasn't found in your library."}, 404)
     if not _has_consent(user_id):
-        return {"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.", "consent_required": True}, 403
-
-    q = video_quote(0, d.get("duration_seconds"), d.get("resolution"), extend=True)
+        return None, ({"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.",
+                       "consent_required": True}, 403)
     try:
         import app as a
 
         balance = int(a.credit_balance(person))
     except Exception:
         balance = None
-    if d.get("quote_only"):
-        return {"ok": True, "credits": q["credits"], "duration": q["duration"], "balance": balance}
-    if balance is not None and balance < q["credits"]:
-        return {"ok": False, "credits": q["credits"], "balance": balance,
-                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Buy credits on PercfectAI to continue."}, 402
+    return {"d": d, "user_id": user_id, "item": item, "balance": balance, "sb": sb}, None
+
+
+def _vault_sign(ctx):
+    import os
 
     try:
-        signed = sb.storage.from_("private-library-media").create_signed_url(item["storage_path"], 6 * 3600)
+        signed = ctx["sb"].storage.from_("private-library-media").create_signed_url(ctx["item"]["storage_path"], 6 * 3600)
         url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
     except Exception:
-        log.exception("vault extend sign failed")
-        return {"ok": False, "error": "Please try again."}, 503
+        log.exception("vault sign failed")
+        return ""
     if url and not url.startswith("http"):
         base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
         url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    return url
+
+
+def _vault_run(ctx, q, handler_key, payload):
+    """Quote, balance check, hold, start. Credits are held only after the balance check passes,
+    and the handler gives them straight back if the provider refuses."""
+    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError
+
+    d, balance, user_id = ctx["d"], ctx["balance"], ctx["user_id"]
+    if d.get("quote_only"):
+        return {"ok": True, "credits": q["credits"], "duration": q["duration"], "balance": balance,
+                "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}, 200
+    if balance is not None and balance < q["credits"]:
+        return {"ok": False, "credits": q["credits"], "balance": balance,
+                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Buy credits on PercfectAI to continue."}, 402
+    url = _vault_sign(ctx)
     if not url:
         return {"ok": False, "error": "Please try again."}, 503
-
-    payload = {
-        "user_id": user_id, "is_admin": False, "video_url": url,
-        "prompt": d.get("prompt") or "", "duration_seconds": d.get("duration_seconds") or 6,
-        "resolution": d.get("resolution") or "", "seed": d.get("seed"),
-        "look": d.get("look") or "", "sound": d.get("sound"),
-    }
+    payload = dict(payload, user_id=user_id, is_admin=False, **{payload.pop("_url_key"): url})
     try:
-        result = SPICY_HANDLERS["extend_spicy"](user_id, payload)
+        result = SPICY_HANDLERS[handler_key](user_id, payload)
         return {"ok": True, **result}, 200
     except SpicyUserError as e:
         return {"ok": False, "error": str(e)}, (402 if "credits" in str(e) else 400)
     except Exception:
-        log.exception("vault extend failed user=%s", user_id)
+        log.exception("vault %s failed user=%s", handler_key, user_id)
         return {"ok": False, "error": "Couldn't start. You were not charged. Please try again."}, 500
+
+
+@spicy_gen.route("/api/spicy/vault-extend", methods=["POST"])
+def spicy_vault_extend():
+    """Extend a creation from inside the vault.
+
+    The vault site can't take credits. Its backend sends this one request, signed with the shared
+    secret (env VAULT_SHARED_SECRET, header X-Vault-Secret), naming the person and the library
+    item. PercfectAI does everything that involves money, in this order: check the item is the
+    person's own video, price it, check their balance, hold the credits, then start the creation.
+    If anything fails the credits are not taken (or are given straight back).
+    With "quote_only": true it only returns the price and the person's balance.
+
+    JSON: {user_id, item_id (uuid), duration_seconds, resolution, prompt?, seed?, look?, sound?,
+           quote_only?}"""
+    from studio_jobs_spicy import video_quote
+
+    ctx, err = _vault_gate("video")
+    if err:
+        return err
+    d = ctx["d"]
+    q = video_quote(0, d.get("duration_seconds"), d.get("resolution"), extend=True)
+    return _vault_run(ctx, q, "extend_spicy", {
+        "_url_key": "video_url", "prompt": d.get("prompt") or "",
+        "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
+        "seed": d.get("seed"), "look": d.get("look") or "", "sound": d.get("sound"),
+    })
+
+
+@spicy_gen.route("/api/spicy/vault-make-video", methods=["POST"])
+def spicy_vault_make_video():
+    """Turn a library photo into a video from inside the vault. Same rules as vault-extend:
+    secret, ownership, price, balance, hold, then start; "quote_only" just prices it.
+
+    JSON: {user_id, item_id (uuid), prompt, duration_seconds, resolution, aspect_ratio?, seed?,
+           look?, sound?, quote_only?}"""
+    from studio_jobs_spicy import video_quote
+
+    ctx, err = _vault_gate("image")
+    if err:
+        return err
+    d = ctx["d"]
+    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"))
+    return _vault_run(ctx, q, "video_spicy", {
+        "_url_key": "image_url", "prompt": d.get("prompt") or "",
+        "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
+        "aspect_ratio": d.get("aspect_ratio") or "", "seed": d.get("seed"),
+        "look": d.get("look") or "", "sound": d.get("sound"),
+    })
 
 
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])
