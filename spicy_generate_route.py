@@ -552,13 +552,58 @@ def spicy_quote():
 @spicy_gen.route("/api/spicy/task-status/<task_id>", methods=["GET"])
 @login_required
 def spicy_task_status(task_id):
-    """Poll spicy task status. Checks vault table first (callback may have landed),
-    then falls back to SpicyAPI getTask if available."""
-    user = current_user
-    user_id = getattr(user, "id", None)
+    """Poll spicy task status for the signed-in person."""
+    user_id = getattr(current_user, "id", None)
     if not user_id:
         return {"ok": False, "error": "Log in required"}, 401
+    return _task_status_for(user_id, task_id)
 
+
+@spicy_gen.route("/api/spicy/vault-task-status", methods=["POST"])
+def spicy_vault_task_status():
+    """Same status, for the vault's pages. JSON: {user_id, task_id}"""
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    return _task_status_for(user_id, str(d.get("task_id") or "")[:80])
+
+
+@spicy_gen.route("/api/spicy/vault-consent", methods=["POST"])
+def spicy_vault_consent():
+    """The Spicy terms, for the vault's pages. JSON: {user_id, accept?}. Without accept it only
+    reports whether the terms were accepted; with accept it records that they were."""
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, _ = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    if not d.get("accept"):
+        return {"ok": True, "accepted": _has_consent(user_id), "version": CONSENT_VERSION}
+    sb = getattr(current_app, "supabase", None)
+    try:
+        sb.table("spicy_consents").upsert({
+            "user_id": user_id, "version": CONSENT_VERSION, "ip": "vault",
+            "user_agent": "vault",
+        }, on_conflict="user_id,version").execute()
+    except Exception as e:
+        log.warning("vault consent save failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    return {"ok": True, "accepted": True}
+
+
+def _task_status_for(user_id, task_id):
+    """Checks the vault table first (the callback may have landed), then asks SpicyAPI."""
     label = None
     sb = getattr(current_app, "supabase", None)
     if sb:
