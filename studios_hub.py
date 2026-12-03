@@ -1,5 +1,12 @@
 """PercfectStudios hub — photos, videos, extend, character pages."""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("studios_hub", __name__)
 
 def init_app(app):
@@ -35,36 +42,36 @@ def _studio_user_credits():
                 pass
             user_data["has_purchased"] = purchased
         except Exception:
-            app.logger.exception("studio user credits load failed")
+            current_app.logger.exception("studio user credits load failed")
             user_data = None
     return user_data
 
 
-@app.route("/percfectstudios")
+@bp.route("/percfectstudios")
 def percfectstudios():
     """Studio Homebase — same as / (new diner hub)."""
     return Response(_layout_page_html("home"), mimetype="text/html")
 
 
-@app.route("/studios")
-@app.route("/studios/")
-@app.route("/home")
-@app.route("/homebase")
+@bp.route("/studios")
+@bp.route("/studios/")
+@bp.route("/home")
+@bp.route("/homebase")
 def studios_hub_alias():
     """Aliases for homepage (new diner hub)."""
     return Response(_layout_page_html("home"), mimetype="text/html")
 
 
-@app.route("/percfectstudios/hub-legacy")
+@bp.route("/percfectstudios/hub-legacy")
 def percfectstudios_hub_legacy():
     return render_template("percfect_studio_hub.html", user=_studio_user_credits())
 
 
-@app.route("/studios/percfectphotos")
-@app.route("/studios/photos")  # natural alias — was 404; product path is /percfectstudios/photos
-@app.route("/percfectphotos")
-@app.route("/percfectstudios/photos")
-@app.route("/studio/photos")
+@bp.route("/studios/percfectphotos")
+@bp.route("/studios/photos")  # natural alias — was 404; product path is /percfectstudios/photos
+@bp.route("/percfectphotos")
+@bp.route("/percfectstudios/photos")
+@bp.route("/studio/photos")
 def percfect_photos():
     """PERCFECT PHOTOS — full studio (refs, library pick, batch of 10, real credits)."""
     return render_template(
@@ -75,7 +82,7 @@ def percfect_photos():
     )
 
 
-@app.route("/percfectstudios/photos-mock")
+@bp.route("/percfectstudios/photos-mock")
 def percfect_photos_mock():
     """Broken mock shell kept only for design reference — not the product path."""
     return render_template(
@@ -96,11 +103,11 @@ def _render_videos_product():
     )
 
 
-@app.route("/studios/percfectvideos")
-@app.route("/studios/videos")
-@app.route("/percfectvideos")
-@app.route("/percfectstudios/videos")
-@app.route("/studio/videos")
+@bp.route("/studios/percfectvideos")
+@bp.route("/studios/videos")
+@bp.route("/percfectvideos")
+@bp.route("/percfectstudios/videos")
+@bp.route("/studio/videos")
 def percfect_videos():
     """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.
 
@@ -113,13 +120,13 @@ def percfect_videos():
         studio_mode="videos",
     )
 
-@app.route("/percfectstudios/videos-legacy")
+@bp.route("/percfectstudios/videos-legacy")
 def percfect_videos_legacy():
     """Bookmark alias — same product board."""
     return _render_videos_product()
 
 
-@app.route("/percfectstudios/videos-mock")
+@bp.route("/percfectstudios/videos-mock")
 def percfect_videos_mock():
     """Leave videos_live alone — separate mock page, not product."""
     return render_template(
@@ -129,13 +136,13 @@ def percfect_videos_mock():
 
 
 
-@app.route("/studios/characters")
+@bp.route("/studios/characters")
 def studios_characters_alias():
     return redirect("/studios/percfectcharacter")
 
 
-@app.route("/studios/the-arena")
-@app.route("/studios/arena")
+@bp.route("/studios/the-arena")
+@bp.route("/studios/arena")
 def studios_arena_alias():
     return redirect("/studios/percfectcharacter/arena")
 
@@ -163,9 +170,9 @@ def _the_dome_embed_url() -> str:
     return raw.split("#", 1)[0]
 
 
-@app.route("/studios/the-dome")
-@app.route("/studios/dome")
-@app.route("/the-dome")
+@bp.route("/studios/the-dome")
+@bp.route("/studios/dome")
+@bp.route("/the-dome")
 @login_required
 def the_dome_page():
     """THE DOME — living 3D stage + silent director booth. Login required (3D private)."""
@@ -176,12 +183,12 @@ def the_dome_page():
     )
 
 
-@app.route("/studios/motion")
+@bp.route("/studios/motion")
 def studios_motion_alias():
     return redirect("/studios/percfectmotion")
 
 
-@app.route("/percfectstudios/recent")
+@bp.route("/percfectstudios/recent")
 def recent_generations():
     try:
         res = supabase.table("generations")\
@@ -195,7 +202,7 @@ def recent_generations():
         return jsonify([])
 
 
-@app.route("/api/my-library")
+@bp.route("/api/my-library")
 def my_library():
     """Logged-in user's own media only: characters, photos, videos, motion backgrounds.
 
@@ -219,7 +226,7 @@ def my_library():
                 if res.data:
                     uid = res.data[0]["id"]
             except Exception:
-                app.logger.exception("my-library API key lookup failed")
+                current_app.logger.exception("my-library API key lookup failed")
     if not uid:
         return jsonify({"error": "Not authenticated"}), 401
     characters = []
@@ -273,7 +280,7 @@ def my_library():
                     "active_version_id": ser.get("active_version_id") or "v1",
                 })
             except Exception as e:
-                app.logger.warning("my-library serialize character %s failed: %s", c.get("id"), e)
+                current_app.logger.warning("my-library serialize character %s failed: %s", c.get("id"), e)
                 primary = c.get("primary_image_url") or ""
                 if not primary:
                     shots, _v, _a = _split_images_field(c.get("images"))
@@ -295,14 +302,14 @@ def my_library():
                     "active_version_id": "v1",
                 })
     except Exception:
-        app.logger.exception("my-library characters query failed for user %s", uid)
+        current_app.logger.exception("my-library characters query failed for user %s", uid)
 
     # ── Generations → photos / videos / backgrounds ──
     try:
         # Finish any videos that timed out here but completed on xAI's side
         _reclaim_pending_videos(uid)
     except Exception:
-        app.logger.exception("my-library pending-video reclaim failed for user %s", uid)
+        current_app.logger.exception("my-library pending-video reclaim failed for user %s", uid)
     try:
         # source_page / chain_id may be missing until migrations run — fall back.
         try:
@@ -371,9 +378,9 @@ def my_library():
                     else:
                         photos.append({**item, "kind": "photo"})
             except Exception as e:
-                app.logger.warning("my-library generation row %s failed: %s", g.get("id"), e)
+                current_app.logger.warning("my-library generation row %s failed: %s", g.get("id"), e)
     except Exception:
-        app.logger.exception("my-library generations query failed for user %s", uid)
+        current_app.logger.exception("my-library generations query failed for user %s", uid)
 
     cards = []
     try:
@@ -401,7 +408,7 @@ def my_library():
                 "level": _card_level_from_xp(c.get("card_xp") or 0),
             })
     except Exception:
-        app.logger.exception("my-library cards query failed for user %s", uid)
+        current_app.logger.exception("my-library cards query failed for user %s", uid)
 
     # Full lists — client paginates (library page + sidebar). Counts match lengths.
     return jsonify({
@@ -467,15 +474,15 @@ def _photo_seed_prompt_for_aspect(aspect: str) -> str:
     return "Create a striking, highly detailed 8k image"
 
 
-@app.route("/studios/library")
-@app.route("/library")
+@bp.route("/studios/library")
+@bp.route("/library")
 @login_required
 def library_page():
     """Full-page library — photos, characters, cards, videos. Quick Look + download."""
     return render_template("library_page.html")
 
 
-@app.route("/api/my-library/download", methods=["POST"])
+@bp.route("/api/my-library/download", methods=["POST"])
 @login_required
 def library_download_selected():
     """Zip selected library URLs (user's own media)."""
@@ -515,7 +522,7 @@ def library_download_selected():
                 zf.writestr(f"percfect-{i + 1:02d}.{ext}", r.content)
                 n += 1
             except Exception:
-                app.logger.warning("library zip skip %s", u[:80])
+                current_app.logger.warning("library zip skip %s", u[:80])
     if n < 1:
         return jsonify({"error": "Could not download those files."}), 400
     buf.seek(0)
@@ -527,7 +534,7 @@ def library_download_selected():
     )
 
 
-@app.route("/percfectstudios/library", methods=["GET"])
+@bp.route("/percfectstudios/library", methods=["GET"])
 @login_required
 def studio_library():
     """Photos/Videos page gallery — list of generation rows for the logged-in user.
@@ -539,7 +546,7 @@ def studio_library():
     try:
         _reclaim_pending_videos(current_user.id)
     except Exception:
-        app.logger.exception("studio_library pending-video reclaim failed")
+        current_app.logger.exception("studio_library pending-video reclaim failed")
     try:
         try:
             res = (
@@ -561,7 +568,7 @@ def studio_library():
                 .execute()
             )
     except Exception as e:
-        app.logger.exception("studio_library query failed")
+        current_app.logger.exception("studio_library query failed")
         return jsonify({"error": str(e)[:200]}), 500
 
     out = []
@@ -600,8 +607,8 @@ def studio_library():
     return jsonify(out)
 
 
-@app.route("/percfectstudios/save-image", methods=["POST"])
-@app.route("/studios/save-image", methods=["POST"])
+@bp.route("/percfectstudios/save-image", methods=["POST"])
+@bp.route("/studios/save-image", methods=["POST"])
 @login_required
 def studio_save_image():
     """Persist an uploaded still (e.g. Photos crop) into the user library."""
@@ -623,7 +630,7 @@ def studio_save_image():
     try:
         url = _persist_image_bytes(raw, ext=ext, content_type=ctype)
     except Exception as e:
-        app.logger.exception("save-image persist failed")
+        current_app.logger.exception("save-image persist failed")
         return jsonify({"error": str(e)[:200]}), 500
     prompt = (request.form.get("prompt") or "Cropped image").strip()[:500]
     try:
@@ -636,12 +643,12 @@ def studio_save_image():
         }).execute()
         gen_id = (row.data or [{}])[0].get("id") if isinstance(row.data, list) else None
     except Exception as e:
-        app.logger.exception("save-image insert failed")
+        current_app.logger.exception("save-image insert failed")
         return jsonify({"ok": True, "url": url, "warn": str(e)[:120]})
     return jsonify({"ok": True, "url": url, "id": gen_id})
 
 
-@app.route("/percfectstudios/delete-generation", methods=["POST"])
+@bp.route("/percfectstudios/delete-generation", methods=["POST"])
 @login_required
 def studio_delete_generation():
     """Delete one of the user's saved generations from the studio library grid."""
@@ -658,12 +665,12 @@ def studio_delete_generation():
             "user_id", current_user.id
         ).execute()
     except Exception as e:
-        app.logger.exception("delete-generation failed")
+        current_app.logger.exception("delete-generation failed")
         return jsonify({"error": str(e)[:200]}), 500
     return jsonify({"ok": True})
 
 
-@app.route("/percfectstudios/generate-image", methods=["POST"])
+@bp.route("/percfectstudios/generate-image", methods=["POST"])
 @login_required
 def generate_image():
     reset_daily_if_needed(current_user.id)
@@ -722,8 +729,8 @@ def generate_image():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
 
 
-@app.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
-@app.route("/studios/generation-job/<job_id>", methods=["GET"])
+@bp.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
+@bp.route("/studios/generation-job/<job_id>", methods=["GET"])
 @login_required
 def studio_generation_job(job_id: str):
     """Browser session poll for async studio jobs (character / image / video / arena).
@@ -749,7 +756,7 @@ def studio_generation_job(job_id: str):
     return jsonify(data)
 
 
-@app.route("/percfectstudios/task-handlers", methods=["GET"])
+@bp.route("/percfectstudios/task-handlers", methods=["GET"])
 def studio_task_handlers_list():
     """Registered backend generation task kinds (for ops/debug).
 
@@ -790,7 +797,7 @@ def studio_task_handlers_list():
     })
 
 
-@app.route("/percfectstudios/generate-batch", methods=["POST"])
+@bp.route("/percfectstudios/generate-batch", methods=["POST"])
 @login_required
 def generate_batch():
     """Queue a batch of separate images (5 or 10). Poll generation-job for results."""
@@ -849,7 +856,7 @@ def generate_batch():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "batch", payload)))
 
 
-@app.route("/percfectstudios/generate-video", methods=["POST"])
+@bp.route("/percfectstudios/generate-video", methods=["POST"])
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
@@ -937,7 +944,7 @@ def generate_video():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
 
-@app.route("/percfectstudios/trim-video", methods=["POST"])
+@bp.route("/percfectstudios/trim-video", methods=["POST"])
 @login_required
 def trim_video():
     """Free ffmpeg cut of the yellow keep-range. Replaces browser MediaRecorder trim."""
@@ -959,7 +966,7 @@ def trim_video():
             r.raise_for_status()
             content = r.content
         except Exception:
-            app.logger.exception("trim download failed")
+            current_app.logger.exception("trim download failed")
             return jsonify({"error": "Could not load that video to trim."}), 400
     else:
         return jsonify({"error": "Drop or generate a source video first."}), 400
@@ -969,7 +976,7 @@ def trim_video():
         cut = _ffmpeg_trim_mp4(content, start, end)
         url = _persist_video_bytes(cut, content_type="video/mp4")
     except Exception as e:
-        app.logger.exception("ffmpeg trim failed")
+        current_app.logger.exception("ffmpeg trim failed")
         return jsonify({"error": str(e) or "Trim failed."}), 500
     # Save trimmed clip into library under the same chain (trim cut logic unchanged).
     from video_chains import resolve_video_chain_id, insert_video_generation
@@ -991,7 +998,7 @@ def trim_video():
             supabase, current_user.id, prompt, url, chain_id=chain_id,
         )
     except Exception:
-        app.logger.exception("trim library save failed")
+        current_app.logger.exception("trim library save failed")
     return jsonify({
         "ok": True,
         "url": url,
@@ -1013,7 +1020,7 @@ def _read_posted_video_bytes():
     return b""
 
 
-@app.route("/percfectstudios/merge-videos", methods=["POST"])
+@bp.route("/percfectstudios/merge-videos", methods=["POST"])
 @login_required
 def merge_videos():
     """Stitch clips in order into one MP4 (free ffmpeg)."""
@@ -1036,12 +1043,12 @@ def merge_videos():
         out = _ffmpeg_concat_mp4(parts)
         url = _persist_video_bytes(out, content_type="video/mp4")
     except Exception as e:
-        app.logger.exception("merge videos failed")
+        current_app.logger.exception("merge videos failed")
         return jsonify({"error": str(e) or "Merge failed."}), 500
     return jsonify({"ok": True, "url": url})
 
 
-@app.route("/percfectstudios/video-frame", methods=["POST"])
+@bp.route("/percfectstudios/video-frame", methods=["POST"])
 @login_required
 def video_frame():
     """Screenshot one frame (free ffmpeg)."""
@@ -1057,12 +1064,12 @@ def video_frame():
         jpg = _ffmpeg_still_jpg(content, at_sec)
         url = _persist_image_bytes(jpg, ext="jpg", content_type="image/jpeg")
     except Exception as e:
-        app.logger.exception("video frame grab failed")
+        current_app.logger.exception("video frame grab failed")
         return jsonify({"error": str(e) or "Could not grab that frame."}), 500
     return jsonify({"ok": True, "url": url})
 
 
-@app.route("/percfectstudios/extend-video", methods=["POST"])
+@bp.route("/percfectstudios/extend-video", methods=["POST"])
 @login_required
 def extend_video():
     """Add a fixed 6-second continuation to an existing video via xAI's native
@@ -1082,7 +1089,7 @@ def extend_video():
             raw = _ensure_mp4_bytes(raw, filename=fn)
             video_url = _persist_video_bytes(raw, content_type="video/mp4")
         except Exception:
-            app.logger.exception("extend BYO upload failed")
+            current_app.logger.exception("extend BYO upload failed")
             return jsonify({"error": "Could not upload your video — try a shorter MP4 or paste a URL."}), 500
 
     prompt = (request.form.get("prompt") or "").strip() \
