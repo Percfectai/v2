@@ -1,5 +1,12 @@
 """Promo and offers — discounts, campaigns, referral codes."""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("promo_offers", __name__)
 
 def init_app(app):
@@ -115,7 +122,7 @@ def _ensure_canonical_promo(code: str) -> Optional[dict]:
         try:
             supabase.table("promo_codes").upsert({**row, "uses_count": 0}, on_conflict="code").execute()
         except Exception as e2:
-            app.logger.warning("promo seed upsert failed %s: %s / %s", code, e, e2)
+            current_app.logger.warning("promo seed upsert failed %s: %s / %s", code, e, e2)
             return None
     try:
         res = (
@@ -129,7 +136,7 @@ def _ensure_canonical_promo(code: str) -> Optional[dict]:
         rows = (res.data if res else None) or []
         return rows[0] if rows else None
     except Exception as e:
-        app.logger.warning("promo seed re-read failed %s: %s", code, e)
+        current_app.logger.warning("promo seed re-read failed %s: %s", code, e)
         return None
 
 
@@ -165,7 +172,7 @@ def _redeem_db_promo(user_id, code: str):
             rows = [rows] if rows else []
         promo = rows[0] if rows else None
     except Exception as e:
-        app.logger.warning("promo lookup failed for %s: %s", normalized, e)
+        current_app.logger.warning("promo lookup failed for %s: %s", normalized, e)
         return None, "Could not look up promo codes right now. Try again or email support@percfectai.com."
 
     if not promo and normalized in _CANONICAL_PROMO_CODES:
@@ -202,7 +209,7 @@ def _redeem_db_promo(user_id, code: str):
         if prior_rows and len(prior_rows) >= (promo.get("max_uses_per_user") or 1):
             return None, f"You already redeemed “{normalized}”."
     except Exception as e:
-        app.logger.warning("promo prior check failed: %s", e)
+        current_app.logger.warning("promo prior check failed: %s", e)
 
     # Canonical product codes always grant the ladder amounts (fixes stale DB rows).
     canon = _CANONICAL_PROMO_CODES.get(normalized)
@@ -219,7 +226,7 @@ def _redeem_db_promo(user_id, code: str):
                 "max_uses_per_user": int(canon.get("max_uses_per_user") or 1),
             }).eq("id", promo["id"]).execute()
         except Exception as e:
-            app.logger.warning("promo amount sync failed %s: %s", normalized, e)
+            current_app.logger.warning("promo amount sync failed %s: %s", normalized, e)
     else:
         img = int(promo.get("image_credits") or 0)
         vid = int(promo.get("video_credits") or 0)
@@ -229,7 +236,7 @@ def _redeem_db_promo(user_id, code: str):
     try:
         _grant_credits(user_id, img + vid)
     except Exception as e:
-        app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
+        current_app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
         return None, "Could not add credits. Try again or email support@percfectai.com."
 
     try:
@@ -241,7 +248,7 @@ def _redeem_db_promo(user_id, code: str):
             "uses_count": (promo.get("uses_count") or 0) + 1,
         }).eq("id", promo["id"]).execute()
     except Exception as e:
-        app.logger.warning("promo redemption row failed (credits may already be granted): %s", e)
+        current_app.logger.warning("promo redemption row failed (credits may already be granted): %s", e)
 
     total = img + vid
     msg = f"Code {normalized} redeemed! Added {total} credits to your wallet."
@@ -254,7 +261,7 @@ def _redeem_promo(user_id, code: str):
     try:
         result, db_err = _redeem_db_promo(user_id, code)
     except Exception as e:
-        app.logger.exception("promo redeem crash: %s", e)
+        current_app.logger.exception("promo redeem crash: %s", e)
         return None, "Something went wrong redeeming that code. Try again or email support@percfectai.com."
     if result:
         return result, None
@@ -299,8 +306,8 @@ def _promo_return_url(*, ok: bool = False, message: str = "") -> str:
     return url_for("buy_credits")
 
 
-@app.route("/redeem-promo", methods=["POST"])
-@app.route("/studios/redeem-promo", methods=["POST"])
+@bp.route("/redeem-promo", methods=["POST"])
+@bp.route("/studios/redeem-promo", methods=["POST"])
 @login_required
 def redeem_promo():
     code = request.form.get("code", "").strip()
@@ -310,7 +317,7 @@ def redeem_promo():
     try:
         result, err = _redeem_promo(current_user.id, code)
     except Exception as e:
-        app.logger.exception("redeem-promo route crash: %s", e)
+        current_app.logger.exception("redeem-promo route crash: %s", e)
         result, err = None, "Something went wrong. Try again or email support@percfectai.com."
 
     wants_json = request.is_json or "application/json" in request.headers.get("Accept", "")
