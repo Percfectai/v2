@@ -42,6 +42,9 @@
     vidSeed: function (s) { return s.vid < 2; },
     vidSound: function (s) { return s.vid < 2 && s.vs > 20; },
     vidLook: function (s) { return s.vid < 2 && s.vs > 15 && s.vs <= 20; },
+    vidClosing: function (s) { return s.vid < 2 && !(s.vs > 15 && s.vs <= 20); },
+    vidAudio: function (s) { return s.vid >= 2; },
+    extClosing: function (s) { return !(s.es > 15 && s.es <= 20); },
     extSeed: function () { return true; },
     extSound: function (s) { return s.es > 20; },
     extLook: function (s) { return s.es > 15 && s.es <= 20; }
@@ -58,6 +61,104 @@
       if (w) { w.textContent = off ? (el.getAttribute('data-why') || '') : ''; w.style.display = off ? '' : 'none'; }
     });
   }
+
+  // ── End frame (closing picture) and sound clips ─────────────
+  // Pictures come from the library or this computer; sound clips from this computer.
+  // Files are saved privately and Spicy gets a link that stops working after a few hours.
+  var FRESH_MS = 5 * 3600 * 1000;
+  var closing = { vid: null, ext: null }, clips = [], pendingFrame = null;
+  function say(msg) {
+    var el = $('spicyToast');
+    if (!el) { el = document.createElement('div'); el.id = 'spicyToast'; document.body.appendChild(el); }
+    el.textContent = msg; el.className = 'bad'; el.style.display = 'block';
+    clearTimeout(say._t); say._t = setTimeout(function () { el.style.display = 'none'; }, 4200);
+  }
+  function absUrl(u) { try { return new URL(u, location.href).href; } catch (e) { return ''; } }
+  function sendFile(file, kind) {
+    var fd = new FormData(); fd.append('kind', kind); fd.append('file', file);
+    return fetch('/api/spicy/upload-ref', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (d) { if (!d.ok) throw new Error(d.error || 'Couldn\'t save that. Please try again.'); return d.url; });
+  }
+  function paintFrame(sect) {
+    var box = document.querySelector('.pf-frame[data-frame="' + sect + '"]');
+    if (!box) return;
+    var c = closing[sect];
+    box.querySelector('.pf-frame-box').style.backgroundImage = c ? 'url("' + c.url.replace(/"/g, '%22') + '")' : '';
+    box.querySelector('.pf-frame-x').hidden = !c;
+  }
+  function setFrame(sect, url) {
+    url = absUrl(url);
+    if (url.indexOf('https://') !== 0) { say('That picture can\'t be used as an end frame.'); return; }
+    closing[sect] = { url: url, t: Date.now() }; paintFrame(sect);
+  }
+  function paintClips() {
+    var list = document.querySelector('.pf-audio-list'); if (!list) return;
+    list.innerHTML = '';
+    clips.forEach(function (c, i) {
+      var chip = document.createElement('span'); chip.className = 'pf-clip';
+      chip.textContent = (c.name || 'clip').slice(0, 14) + ' · ' + c.secs + 's ';
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove clip');
+      x.onclick = function () { clips.splice(i, 1); paintClips(); };
+      chip.appendChild(x); list.appendChild(chip);
+    });
+    var add = document.querySelector('.pf-audio-add'); if (add) add.hidden = clips.length >= 3;
+  }
+  function clipLength(file) {
+    return new Promise(function (resolve, reject) {
+      var a = new Audio(), u = URL.createObjectURL(file);
+      a.preload = 'metadata';
+      a.onloadedmetadata = function () { URL.revokeObjectURL(u); resolve(a.duration); };
+      a.onerror = function () { URL.revokeObjectURL(u); reject(new Error('That clip couldn\'t be read. Use an MP3 or WAV file.')); };
+      a.src = u;
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('.pf-frame-lib, .pf-frame-up, .pf-frame-x, .pf-audio-add');
+    if (!el || el.closest('.pf-need.pf-off')) return;
+    var frame = el.closest('.pf-frame'), sect = frame && frame.getAttribute('data-frame');
+    if (el.classList.contains('pf-frame-x')) { closing[sect] = null; paintFrame(sect); return; }
+    if (el.classList.contains('pf-frame-up')) { frame.querySelector('input[type=file]').click(); return; }
+    if (el.classList.contains('pf-audio-add')) { el.parentNode.querySelector('input[type=file]').click(); return; }
+    if (el.classList.contains('pf-frame-lib')) {
+      pendingFrame = sect;
+      if (!window.__pfWrapped && typeof window.applyLibraryVideoImage === 'function') {
+        window.__pfWrapped = true;
+        var orig = window.applyLibraryVideoImage;
+        window.applyLibraryVideoImage = function (p, slot) {
+          if (pendingFrame) {
+            var s2 = pendingFrame; pendingFrame = null;
+            var u = p && (p.url || p.thumb || p.primary_image_url);
+            if (u) setFrame(s2, u); else say('No picture on that library item.');
+            return Promise.resolve(0);
+          }
+          return orig.apply(this, arguments);
+        };
+      }
+      try { openStudioVideoImagePicker(); } catch (err) { pendingFrame = null; say('Your library isn\'t loaded. Refresh the page.'); }
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var inp = e.target; if (!inp || inp.type !== 'file') return;
+    var file = inp.files && inp.files[0];
+    var frame = inp.closest && inp.closest('.pf-frame'), audio = inp.closest && inp.closest('.pf-audio');
+    if (!file || (!frame && !audio)) return;
+    inp.value = '';
+    if (frame) {
+      var sect = frame.getAttribute('data-frame');
+      sendFile(file, 'image').then(function (u) { setFrame(sect, u); }).catch(function (err) { say(err.message); });
+      return;
+    }
+    if (clips.length >= 3) { say('Up to 3 sound clips.'); return; }
+    clipLength(file).then(function (d) {
+      var secs = Math.ceil(d), total = clips.reduce(function (n, c) { return n + c.secs; }, 0);
+      if (d < 2 || d > 15) throw new Error('Each clip must be 2 to 15 seconds long.');
+      if (total + secs > 15) throw new Error('Sound clips can add up to 15 seconds in all.');
+      return sendFile(file, 'audio').then(function (u) { clips.push({ url: u, name: file.name.replace(/\.[^.]+$/, ''), secs: secs, t: Date.now() }); paintClips(); });
+    }).catch(function (err) { say(err.message); });
+  });
+  function fresh(o) { return o && Date.now() - o.t < FRESH_MS; }
+
   // The values the Spicy buttons send along with a creation (only settings that apply).
   window.pfSpicyOpts = function (section) {
     var root = { img: $('img-panel'), vid: $('vid-panel'), ext: $('vid-extend') }[section];
@@ -70,6 +171,11 @@
       else if (el.tagName === 'INPUT') { if (el.value !== '' && parseInt(el.value, 10) > 0) out[k] = parseInt(el.value, 10); }
       else { var a = el.querySelector('.style-chip.active'); if (a) out[k] = a.getAttribute('data-val'); }
     });
+    var need = function (n) { var el = root.querySelector('.pf-need[data-need="' + n + '"]'); return el && !el.classList.contains('pf-off'); };
+    if ((section === 'vid' || section === 'ext') && need(section + 'Closing') && fresh(closing[section])) out.last_image_url = closing[section].url;
+    if (section === 'vid' && need('vidAudio')) {
+      var live = clips.filter(fresh); if (live.length) out.reference_audio_urls = live.map(function (c) { return c.url; });
+    }
     return out;
   };
   document.addEventListener('click', function (e) {

@@ -89,3 +89,15 @@ body.theme-videos:not(.spicy-mode) .pf-mode-seg .pf-thumb{background:linear-grad
 .pf-toggle input{accent-color:#ff2d95;width:1rem;height:1rem}
 .pf-fine{font-size:.74rem;line-height:1.4;color:#c9a3b8;margin:.5rem 0 0}
 .pf-extra{padding:0 .6rem}
+
+/* end frame and sound clips */
+.pf-frame{display:inline-flex;align-items:center;gap:.35rem}
+.pf-frame-box{width:2.4rem;height:2.4rem;border-radius:8px;border:1.5px dashed rgba(255,106,184,.6);background:rgba(20,4,14,.8) center/cover no-repeat}
+.pf-frame-lib,.pf-frame-up,.pf-frame-x,.pf-audio-add{height:2rem;min-width:2rem;padding:0 .6rem;border-radius:999px;border:1.5px solid rgba(255,106,184,.5);background:rgba(20,4,14,.8);color:#ffd0e6;font:700 .85rem inherit;font-family:inherit;cursor:pointer}
+.pf-frame-lib:hover,.pf-frame-up:hover,.pf-audio-add:hover{border-color:#ff2d95;color:#fff}
+.pf-audio{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.pf-audio-list{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+.pf-clip{display:inline-flex;align-items:center;gap:.2rem;padding:.2rem .3rem .2rem .7rem;border-radius:999px;background:linear-gradient(135deg,#ff2d95,#e11d48);color:#fff;font-size:.78rem;font-weight:700}
+.pf-clip button{border:0;background:rgba(0,0,0,.25);color:#fff;width:1.3rem;height:1.3rem;border-radius:50%;cursor:pointer;line-height:1}
+.pf-fine-wide{flex-basis:100%;display:block;text-align:left;margin:.1rem 0 0}
+.pf-frame-x[hidden],.pf-audio-add[hidden]{display:none !important}

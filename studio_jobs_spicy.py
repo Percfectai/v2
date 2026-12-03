@@ -162,11 +162,19 @@ def _falsy(v) -> bool:
     return v is False or str(v).strip().lower() in ("0", "false", "no", "off")
 
 
+def _https_url(v) -> str:
+    v = str(v or "").strip()
+    return v if v.startswith("https://") and len(v) < 4000 else ""
+
+
 def _video_extras(model: str, payload: dict, inp: dict) -> None:
-    """Settings that only some video models take: seed, look (preset) and sound."""
+    """Settings that only some video models take: seed, look (preset), sound and a closing frame."""
     seed = _seed(payload)
     if seed:
         inp["seed"] = seed
+    closing = _https_url(payload.get("last_image_url"))
+    if closing and model not in LTX_VIDEO_MODELS:  # the 16 to 20 second model has no closing frame
+        inp["last_image_url"] = closing
     if model in LTX_VIDEO_MODELS and str(payload.get("look") or "").lower() in ("tuned", "original"):
         inp["preset"] = str(payload["look"]).lower()
     if model in SEEDANCE_VIDEO_MODELS:
@@ -451,6 +459,12 @@ def run_spicy_video(user_id, payload: dict) -> dict:
         aspect = (payload.get("aspect_ratio") or "").strip()
         if aspect in ASPECT_RATIOS:
             inp["aspect_ratio"] = aspect
+        audio = payload.get("reference_audio_urls") or []
+        if isinstance(audio, str):
+            audio = [audio]
+        audio = [u for u in (_https_url(a) for a in audio) if u][:3]
+        if audio:
+            inp["reference_audio_urls"] = audio
     if q["kind"] == "i2v":
         _video_extras(q["model"], payload, inp)
     result, held = _create(

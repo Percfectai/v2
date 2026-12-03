@@ -191,6 +191,11 @@
               <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
             <div class="pf-need" data-need="vidLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
               <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
+            <div class="pf-need" data-need="vidClosing" data-why="Closing frame works with one photo, except for 16 to 20 second videos."><span class="pf-mini">End frame</span>
+              <span class="pf-frame" data-frame="vid"><span class="pf-frame-box" title="The picture the video ends on"></span><button type="button" class="pf-frame-lib" title="From your library" aria-label="End frame from your library">P</button><button type="button" class="pf-frame-up" title="From your computer" aria-label="End frame from your computer">+</button><button type="button" class="pf-frame-x" title="Remove" aria-label="Remove end frame" hidden>&times;</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></span></div>
+            <div class="pf-need" data-need="vidAudio" data-why="Sound clips work with 2 or more photos."><span class="pf-mini">Sound clips</span>
+              <span class="pf-audio"><span class="pf-audio-list"></span><button type="button" class="pf-audio-add">+ Add</button><input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" hidden></span>
+              <small class="pf-fine pf-fine-wide">Up to 3 clips (MP3 or WAV), 2 to 15 seconds each and 15 seconds in all. Say in your prompt what each clip is for.</small></div>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
           <button class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="vid-btn" onclick="generateVideo()">
@@ -384,6 +389,8 @@
               <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
             <div class="pf-need" data-need="extLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
               <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
+            <div class="pf-need" data-need="extClosing" data-why="Closing frame works with one photo, except for 16 to 20 second videos."><span class="pf-mini">End frame</span>
+              <span class="pf-frame" data-frame="ext"><span class="pf-frame-box" title="The picture the video ends on"></span><button type="button" class="pf-frame-lib" title="From your library" aria-label="End frame from your library">P</button><button type="button" class="pf-frame-up" title="From your computer" aria-label="End frame from your computer">+</button><button type="button" class="pf-frame-x" title="Remove" aria-label="Remove end frame" hidden>&times;</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></span></div>
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>

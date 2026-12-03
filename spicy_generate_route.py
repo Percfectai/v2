@@ -97,6 +97,75 @@ def spicy_consent():
     return {"ok": True, "accepted": True}
 
 
+_UPLOAD_LOG: dict = {}
+
+
+def _sniff_ref(data: bytes, kind: str):
+    """(extension, content type) when the bytes really are an allowed image or audio file."""
+    if kind == "audio":
+        if data[:3] == b"ID3" or (len(data) > 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+            return "mp3", "audio/mpeg"
+        if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+            return "wav", "audio/wav"
+        return None
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif", "image/gif"
+    return None
+
+
+@spicy_gen.route("/api/spicy/upload-ref", methods=["POST"])
+@login_required
+def spicy_upload_ref():
+    """Save a closing-frame picture or a reference sound clip, and hand back a private link
+    that works for a few hours. Files go in a private folder, never a public one."""
+    import os
+    import time
+    import uuid
+
+    kind = (request.form.get("kind") or "").strip().lower()
+    f = request.files.get("file")
+    if kind not in ("image", "audio") or f is None:
+        return {"ok": False, "error": "Choose a file first."}, 400
+    user_id = getattr(current_user, "id", None)
+    now = time.time()
+    recent = [x for x in _UPLOAD_LOG.get(user_id, []) if now - x < 3600]
+    if len(recent) >= 30:
+        return {"ok": False, "error": "That's a lot of uploads. Try again in a little while."}, 429
+    limit = (8 if kind == "audio" else 12) * 1024 * 1024
+    data = f.read(limit + 1)
+    if len(data) > limit:
+        return {"ok": False, "error": "That file is too big."}, 413
+    sniffed = _sniff_ref(data, kind)
+    if not sniffed:
+        return {"ok": False, "error": "Use a JPG, PNG, WEBP or GIF picture." if kind == "image" else "Use an MP3 or WAV file."}, 400
+    ext, ctype = sniffed
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    path = f"_refs/{int(user_id)}/{uuid.uuid4().hex}.{ext}"
+    try:
+        bucket = sb.storage.from_("private-library-media")
+        bucket.upload(path, data, file_options={"content-type": ctype, "upsert": "true"})
+        signed = bucket.create_signed_url(path, 6 * 3600)
+        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+    except Exception as e:
+        log.warning("ref upload failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    if url and not url.startswith("http"):
+        base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    if not url:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    _UPLOAD_LOG[user_id] = recent + [now]
+    return {"ok": True, "url": url, "kind": kind}
+
+
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])
 @login_required
 def generate_spicy():
@@ -131,6 +200,8 @@ def generate_spicy():
         "image_size": d.get("image_size") or "",
         "look": d.get("look") or "",
         "sound": d.get("sound"),
+        "last_image_url": d.get("last_image_url") or "",
+        "reference_audio_urls": d.get("reference_audio_urls") or [],
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
