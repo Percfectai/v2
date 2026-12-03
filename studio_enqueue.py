@@ -266,3 +266,17 @@ def _wire_character_shop() -> None:
 
 _wire_percfect_characters()
 _wire_character_shop()
+
+
+def _wire_arena() -> None:
+    try:
+        import app as app_mod
+        import arena
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            arena.init_app(flask_app)
+    except Exception:
+        pass
+
+
+_wire_arena()
