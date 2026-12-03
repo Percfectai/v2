@@ -50,6 +50,22 @@ def init_app(flask_app) -> None:
         flask_app.register_blueprint(cb)
 
 
+# The signing key from Spicy Console -> Webhooks. Accepts the documented name first,
+# then the other names it has been saved under on Render.
+_SECRET_NAMES = (
+    "SPICY_WEBHOOK_SECRET", "SPICY_WEBHOOK_SIGNING_KEY", "SPICY_SIGNING_KEY",
+    "SPICY_SECRET", "secret", "SECRET",
+)
+
+
+def _webhook_secret() -> str:
+    for name in _SECRET_NAMES:
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    return ""
+
+
 def _verify_signature(raw_body: bytes, headers) -> tuple[bool, dict]:
     """SpicyAPI callBackUrl signature (docs.spicyapi.ai/docs/webhooks).
 
@@ -58,9 +74,9 @@ def _verify_signature(raw_body: bytes, headers) -> tuple[bool, dict]:
     Secret: SPICY_WEBHOOK_SECRET (Spicy Console -> Webhooks -> Webhook signing key).
     Returns (ok, parsed_event).
     """
-    secret = (os.environ.get("SPICY_WEBHOOK_SECRET") or "").strip()
+    secret = _webhook_secret()
     if not secret:
-        log.error("SPICY_WEBHOOK_SECRET not set — rejecting callback")
+        log.error("Spicy webhook signing key not set (SPICY_WEBHOOK_SECRET) — rejecting callback")
         return False, {}
     ts = headers.get("X-Webhook-Timestamp") or ""
     sig = headers.get("X-Webhook-Signature") or ""
