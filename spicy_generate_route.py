@@ -125,20 +125,14 @@ def _sniff_ref(data: bytes, kind: str):
     return None
 
 
-@spicy_gen.route("/api/spicy/upload-ref", methods=["POST"])
-@login_required
-def spicy_upload_ref():
-    """Save a closing-frame picture or a reference sound clip, and hand back a private link
-    that works for a few hours. Files go in a private folder, never a public one."""
+def _save_ref(user_id, kind, f):
+    """Check and save one reference file privately. Returns (json, status)."""
     import os
     import time
     import uuid
 
-    kind = (request.form.get("kind") or "").strip().lower()
-    f = request.files.get("file")
     if kind not in ("image", "audio", "video") or f is None:
         return {"ok": False, "error": "Choose a file first."}, 400
-    user_id = getattr(current_user, "id", None)
     now = time.time()
     recent = [x for x in _UPLOAD_LOG.get(user_id, []) if now - x < 3600]
     if len(recent) >= 30:
@@ -169,7 +163,144 @@ def spicy_upload_ref():
     if not url:
         return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
     _UPLOAD_LOG[user_id] = recent + [now]
-    return {"ok": True, "url": url, "kind": kind}
+    return {"ok": True, "url": url, "kind": kind}, 200
+
+
+@spicy_gen.route("/api/spicy/upload-ref", methods=["POST"])
+@login_required
+def spicy_upload_ref():
+    """Save a closing-frame picture or a reference sound clip, and hand back a private link
+    that works for a few hours. Files go in a private folder, never a public one."""
+    kind = (request.form.get("kind") or "").strip().lower()
+    return _save_ref(getattr(current_user, "id", None), kind, request.files.get("file"))
+
+
+def _vault_auth():
+    """Secret check only. Returns an error tuple, or None when the request is allowed."""
+    import hmac
+    import os
+
+    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
+    if not secret:
+        return {"ok": False, "error": "Not available yet."}, 503
+    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
+        return {"ok": False, "error": "Not allowed."}, 403
+    return None
+
+
+def _vault_person(user_id):
+    """(person row, balance) for a user id, or (None, None)."""
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return None, None
+    try:
+        person = (sb.table("users").select("picture_credits,video_credits")
+                  .eq("id", user_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        log.exception("vault person lookup failed")
+        return None, None
+    if not person:
+        return None, None
+    try:
+        import app as a
+
+        return person, int(a.credit_balance(person))
+    except Exception:
+        return person, None
+
+
+@spicy_gen.route("/api/spicy/vault-balance", methods=["POST"])
+def spicy_vault_balance():
+    """The person's current credits, for the vault's header. JSON: {user_id}"""
+    err = _vault_auth()
+    if err:
+        return err
+    try:
+        user_id = int((request.get_json(silent=True) or {}).get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, balance = _vault_person(user_id)
+    if person is None or balance is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    return {"ok": True, "balance": balance}
+
+
+@spicy_gen.route("/api/spicy/vault-upload", methods=["POST"])
+def spicy_vault_upload():
+    """A reference file from the vault, saved privately. Form: user_id, kind, file."""
+    err = _vault_auth()
+    if err:
+        return err
+    try:
+        user_id = int(request.form.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, _ = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    return _save_ref(user_id, (request.form.get("kind") or "").strip().lower(), request.files.get("file"))
+
+
+@spicy_gen.route("/api/spicy/vault-generate", methods=["POST"])
+def spicy_vault_generate():
+    """A Photos or Videos creation started from the vault's own pages. Takes the same options as
+    the PercfectAI Spicy buttons. Credits are checked and held here; "quote_only" only prices it.
+
+    JSON: {user_id, kind: image_spicy|video_spicy, quote_only?, prompt, image_urls?, aspect_ratio,
+           style, seed, expand_prompt, image_size, duration_seconds, resolution, look, sound,
+           last_image_url, reference_audio_urls}"""
+    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError, image_quote, video_quote
+
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    kind = str(d.get("kind") or "")
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    if kind not in ("image_spicy", "video_spicy"):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, balance = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    if not _has_consent(user_id):
+        return {"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.", "consent_required": True}, 403
+
+    refs = [u for u in (d.get("image_urls") or []) if isinstance(u, str) and u.startswith("https://")][:5]
+    if kind == "image_spicy":
+        q = image_quote(len(refs))
+        q.setdefault("duration", 0)
+    else:
+        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"))
+    if d.get("quote_only"):
+        return {"ok": True, "credits": q["credits"], "balance": balance,
+                "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}
+    if balance is not None and balance < q["credits"]:
+        return {"ok": False, "credits": q["credits"], "balance": balance,
+                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Add credits on PercfectAI to continue."}, 402
+
+    payload = {
+        "user_id": user_id, "is_admin": False,
+        "prompt": str(d.get("prompt") or "")[:4000],
+        "image_url": refs[0] if refs else None, "image_urls": refs,
+        "duration_seconds": d.get("duration_seconds") or 6,
+        "resolution": d.get("resolution") or "", "aspect_ratio": d.get("aspect_ratio") or "",
+        "style": d.get("style") or "", "seed": d.get("seed"),
+        "expand_prompt": d.get("expand_prompt"), "image_size": d.get("image_size") or "",
+        "look": d.get("look") or "", "sound": d.get("sound"),
+        "last_image_url": d.get("last_image_url") or "",
+        "reference_audio_urls": d.get("reference_audio_urls") or [],
+    }
+    try:
+        result = SPICY_HANDLERS[kind](user_id, payload)
+        return {"ok": True, **result}, 200
+    except SpicyUserError as e:
+        return {"ok": False, "error": str(e)}, (402 if "credits" in str(e) else 400)
+    except Exception:
+        log.exception("vault generate failed kind=%s user=%s", kind, user_id)
+        return {"ok": False, "error": "Couldn't start. You were not charged. Please try again."}, 500
 
 
 def _vault_gate(want_type):
