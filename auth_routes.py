@@ -1,4 +1,4 @@
-"""Blueprint: auth_routes"""
+"""Auth routes — login, register, password reset, email verification."""
 from flask import Blueprint
 bp = Blueprint("auth_routes", __name__)
 
