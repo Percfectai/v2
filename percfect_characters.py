@@ -1,5 +1,12 @@
 """Blueprint: percfect_characters"""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("percfect_characters", __name__)
 
 def init_app(app):
@@ -236,11 +243,11 @@ def _update_character_row(char_id, user_id, with_cols: dict, fallback: dict):
     try:
         _do_update(with_cols)
     except Exception as e:
-        app.logger.warning("character update with versions columns failed: %s", e)
+        current_app.logger.warning("character update with versions columns failed: %s", e)
         try:
             _do_update(fallback)
         except Exception as e2:
-            app.logger.exception("character update fallback failed: %s", e2)
+            current_app.logger.exception("character update fallback failed: %s", e2)
             return None
     try:
         row = (
@@ -316,13 +323,13 @@ def _serialize_character(c: dict) -> dict:
     }
 
 
-@app.route("/studios/percfectcharacter")
+@bp.route("/studios/percfectcharacter")
 def percfect_character():
     """Character builder — full studio (base + library 📚 bottom-right). Mock shell at /characters-mock."""
     return percfect_character_legacy()
 
 
-@app.route("/studios/percfectcharacter-mock")
+@bp.route("/studios/percfectcharacter-mock")
 def percfect_character_mock():
     return render_template(
         "characters_live.html",
@@ -330,7 +337,7 @@ def percfect_character_mock():
     )
 
 
-@app.route("/studios/percfectcharacter-legacy")
+@bp.route("/studios/percfectcharacter-legacy")
 def percfect_character_legacy():
     user_data = None
     initial_characters = []
@@ -354,9 +361,9 @@ def percfect_character_legacy():
                 try:
                     initial_characters.append(_serialize_character(c))
                 except Exception as e:
-                    app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
+                    current_app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
         except Exception:
-            app.logger.exception("character page initial roster load failed")
+            current_app.logger.exception("character page initial roster load failed")
             initial_characters = []
     return render_template(
         "percfect_character.html",
@@ -369,7 +376,7 @@ def percfect_character_legacy():
     )
 
 
-@app.route("/studios/percfectcharacter/generate-one", methods=["POST"])
+@bp.route("/studios/percfectcharacter/generate-one", methods=["POST"])
 @login_required
 def character_generate_one():
     """Step 1: generate a SINGLE shot for the user to approve.
@@ -449,7 +456,7 @@ def character_generate_one():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_one", payload)))
 
 
-@app.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
+@bp.route("/studios/percfectcharacter/precision-seed", methods=["POST"])
 @login_required
 def character_precision_seed():
     """Percfect Precision step 1: search \"portrait of {name}\" → first usable seed URL.
@@ -472,7 +479,7 @@ def character_precision_seed():
     )
 
 
-@app.route("/studios/percfectcharacter/pack", methods=["POST"])
+@bp.route("/studios/percfectcharacter/pack", methods=["POST"])
 @login_required
 def character_pack():
     """After preview approve: 360 video FIRST (6s 480p), then 4 stills from that video.
@@ -516,7 +523,7 @@ def character_pack():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_pack", payload)))
 
 
-@app.route("/studios/percfectcharacter/finalize", methods=["POST"])
+@bp.route("/studios/percfectcharacter/finalize", methods=["POST"])
 @login_required
 def character_finalize():
     """Legacy: image-edit L/R/back. Prefer /pack (360 first → snapshot 4 from video)."""
@@ -555,7 +562,7 @@ def character_finalize():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_pack", payload)))
 
 
-@app.route("/studios/percfectcharacter/refine", methods=["POST"])
+@bp.route("/studios/percfectcharacter/refine", methods=["POST"])
 @login_required
 def character_refine():
     """Fix one of the 4 profile shots from a text note (e.g. 'ponytail not hair down').
@@ -596,7 +603,7 @@ def character_refine():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_refine", payload)))
 
 
-@app.route("/studios/percfectcharacter/restyle", methods=["POST"])
+@bp.route("/studios/percfectcharacter/restyle", methods=["POST"])
 @login_required
 def character_restyle():
     """Version 2+ on the same player card (outfit / look · 10 credits).
@@ -672,7 +679,7 @@ def character_restyle():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_restyle", payload)))
 
 
-@app.route("/studios/percfectcharacter/split-version", methods=["POST"])
+@bp.route("/studios/percfectcharacter/split-version", methods=["POST"])
 @login_required
 def character_split_version():
     """Promote active (or chosen) Version look → NEW separate player card + 360 spin.
@@ -712,7 +719,7 @@ def character_split_version():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "character_split_version", payload)))
 
 
-@app.route("/studios/percfectcharacter/generate-spin", methods=["POST"])
+@bp.route("/studios/percfectcharacter/generate-spin", methods=["POST"])
 @login_required
 def character_generate_spin():
     reset_daily_if_needed(current_user.id)
@@ -762,7 +769,7 @@ def character_generate_spin():
         if fixed and fixed != char.get("primary_image_url"):
             supabase.table("characters").update({"primary_image_url": fixed}).eq("id", cid).execute()
     except Exception as e:
-        app.logger.warning("spin primary rehost skip: %s", e)
+        current_app.logger.warning("spin primary rehost skip: %s", e)
 
     payload = {
         "char_id": cid,
@@ -775,7 +782,7 @@ def character_generate_spin():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "spin", payload)))
 
 
-@app.route("/studios/percfectcharacter/edit", methods=["POST"])
+@bp.route("/studios/percfectcharacter/edit", methods=["POST"])
 @login_required
 def character_edit():
     """Rename / gender / prompt — free. Version 2 appearance goes through /restyle."""
@@ -798,7 +805,7 @@ def character_edit():
         )
         char = (cres.data or [None])[0]
     except Exception as e:
-        app.logger.exception("character edit load failed")
+        current_app.logger.exception("character edit load failed")
         return jsonify({"error": f"Could not load character: {e}"}), 500
     if not char:
         return jsonify({"error": "Character not found."}), 404
@@ -854,14 +861,14 @@ def character_edit():
             "user_id", current_user.id
         ).execute()
     except Exception as e:
-        app.logger.warning("character edit failed, retry without updated_at: %s", e)
+        current_app.logger.warning("character edit failed, retry without updated_at: %s", e)
         bare2 = {k: v for k, v in bare.items() if k != "updated_at"}
         try:
             supabase.table("characters").update(bare2).eq("id", char_id).eq(
                 "user_id", current_user.id
             ).execute()
         except Exception as e2:
-            app.logger.exception("character name/edit update failed")
+            current_app.logger.exception("character name/edit update failed")
             err = str(e2)
             if "select" in err.lower():
                 err = "Could not save name (database update). Try again or hard-refresh."
@@ -906,7 +913,7 @@ def character_edit():
     return jsonify({"ok": True, "character": character})
 
 
-@app.route("/studios/percfectcharacter/characters")
+@bp.route("/studios/percfectcharacter/characters")
 @login_required
 def character_list():
     """Same roster as library — never 500 the whole list if one row is messy."""
@@ -919,14 +926,14 @@ def character_list():
             .execute()
         )
     except Exception as e:
-        app.logger.exception("character_list select failed")
+        current_app.logger.exception("character_list select failed")
         return jsonify({"characters": [], "error": str(e)[:200]}), 500
     chars = []
     for c in (res.data or []):
         try:
             chars.append(_serialize_character(c))
         except Exception as e:
-            app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
+            current_app.logger.warning("serialize character %s failed: %s", c.get("id"), e)
             # Minimal safe row so Arena/Motion still see the character
             chars.append({
                 "id": c.get("id"),
@@ -948,7 +955,7 @@ def character_list():
     return jsonify({"characters": chars, "can_download": _user_has_purchased(current_user.id)})
 
 
-@app.route("/studios/percfectcharacter/delete", methods=["POST"])
+@bp.route("/studios/percfectcharacter/delete", methods=["POST"])
 @login_required
 def character_delete():
     body = request.get_json(silent=True) or {}
@@ -964,12 +971,12 @@ def character_delete():
     try:
         supabase.table("characters").delete().eq("id", char_id).eq("user_id", current_user.id).execute()
     except Exception as e:
-        app.logger.exception("character_delete failed")
+        current_app.logger.exception("character_delete failed")
         return jsonify({"error": str(e)[:200]}), 500
     return jsonify({"ok": True})
 
 
-@app.route("/studios/percfectcharacter/set-version", methods=["POST"])
+@bp.route("/studios/percfectcharacter/set-version", methods=["POST"])
 @login_required
 def character_set_version():
     """Switch active outfit version on a character (v1 original / v2+ looks)."""
@@ -1011,7 +1018,7 @@ def character_set_version():
     return jsonify({"ok": True, "character": _serialize_character(saved), "version_id": look.get("id")})
 
 
-@app.route("/studios/percfectcharacter/download/<int:char_id>")
+@bp.route("/studios/percfectcharacter/download/<int:char_id>")
 @login_required
 def character_download(char_id):
     import zipfile, re
