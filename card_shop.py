@@ -1,4 +1,4 @@
-"""Blueprint: card_shop"""
+"""Card shop — premium art, free starters, paid unlocks, trading cards."""
 from flask import Blueprint
 bp = Blueprint("card_shop", __name__)
 
