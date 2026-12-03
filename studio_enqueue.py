@@ -152,3 +152,17 @@ def _wire_supabase() -> None:
 
 
 _wire_supabase()
+
+
+def _wire_rivals() -> None:
+    try:
+        import app as app_mod
+        import rivals_blueprint
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            rivals_blueprint.init_app(flask_app)
+    except Exception:
+        pass
+
+
+_wire_rivals()
