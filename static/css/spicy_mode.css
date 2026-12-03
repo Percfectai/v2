@@ -1,7 +1,7 @@
 /* Normal | Spicy switch on Photos and Videos. Spicy turns the page hot pink. */
 .pf-mode{display:flex;justify-content:center;margin:.9rem 0 .2rem}
 .pf-mode-seg{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:rgba(8,12,22,.85);border:1px solid rgba(120,140,170,.35);box-shadow:0 0 0 1px rgba(0,0,0,.4) inset}
-.pf-mode-seg button{position:relative;z-index:1;border:0;background:transparent;color:#9fb0c4;font:700 .9rem/1 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;padding:.7rem 1.7rem;border-radius:999px;cursor:pointer;transition:color .2s}
+.pf-mode-seg button{position:relative;z-index:1;border:0;background:transparent;color:#9fb0c4;font:700 .9rem/1 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;padding:.7rem 0;width:8.5rem;border-radius:999px;cursor:pointer;transition:color .2s}
 .pf-mode-seg button[aria-pressed="true"]{color:#fff}
 .pf-mode-seg .pf-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(135deg,#39c0e6,#2b7fd4);transition:transform .25s cubic-bezier(.4,.2,.2,1),background .25s,box-shadow .25s}
 body.spicy-mode .pf-mode-seg .pf-thumb{transform:translateX(100%);background:linear-gradient(135deg,#ff2d95,#e11d48);box-shadow:0 0 22px rgba(255,45,149,.65)}
