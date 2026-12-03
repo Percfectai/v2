@@ -11544,7 +11544,7 @@ def character_generate_one():
     )
     description = request.form.get("description", "").strip()
     gender = request.form.get("gender", "").strip()
-    provider = (request.form.get("provider") or "gemini").strip().lower()
+    provider = "xai"  # Characters always use the one built-in engine; no choice is offered
 
     # Characters product: max 1 reference photo
     ref_images = [] if super_accuracy else _get_form_reference_images(1)
