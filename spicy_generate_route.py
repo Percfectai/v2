@@ -214,9 +214,7 @@ def _vault_person(user_id):
     if not person:
         return None, None
     try:
-        import app as a
-
-        return person, int(a.credit_balance(person))
+        return person, int(credit_balance(person))
     except Exception:
         return person, None
 
@@ -352,9 +350,7 @@ def _vault_gate(want_type):
         return None, ({"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.",
                        "consent_required": True}, 403)
     try:
-        import app as a
-
-        balance = int(a.credit_balance(person))
+        balance = int(credit_balance(person))
     except Exception:
         balance = None
     return {"d": d, "user_id": user_id, "item": item, "balance": balance, "sb": sb}, None
