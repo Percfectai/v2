@@ -24,6 +24,7 @@ import os
 import time
 
 from flask import Blueprint, current_app, request
+from credit_wallet import add_credits_update
 
 log = logging.getLogger("spicy_callback")
 
@@ -40,8 +41,9 @@ def _refund(user_id, amount: int) -> None:
     if not amount:
         return
     try:
-        import app as a
-        a._grant_credits(user_id, int(amount))
+        sb = getattr(current_app, "supabase", None)
+        if sb is not None:
+            add_credits_update(sb, user_id, int(amount))
     except Exception as e:
         log.exception("spicy refund failed user=%s amount=%s: %s", user_id, amount, e)
 
