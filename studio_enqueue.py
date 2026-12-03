@@ -166,3 +166,77 @@ def _wire_rivals() -> None:
 
 
 _wire_rivals()
+
+
+def _wire_auth_routes() -> None:
+    try:
+        import app as app_mod
+        import auth_routes
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            auth_routes.init_app(flask_app)
+    except Exception:
+        pass
+
+
+def _wire_card_shop() -> None:
+    try:
+        import app as app_mod
+        import card_shop
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            card_shop.init_app(flask_app)
+    except Exception:
+        pass
+
+
+def _wire_account_settings() -> None:
+    try:
+        import app as app_mod
+        import account_settings
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            account_settings.init_app(flask_app)
+    except Exception:
+        pass
+
+
+def _wire_studios_hub() -> None:
+    try:
+        import app as app_mod
+        import studios_hub
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            studios_hub.init_app(flask_app)
+    except Exception:
+        pass
+
+
+def _wire_promo_offers() -> None:
+    try:
+        import app as app_mod
+        import promo_offers
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            promo_offers.init_app(flask_app)
+    except Exception:
+        pass
+
+
+def _wire_stripe_credits() -> None:
+    try:
+        import app as app_mod
+        import stripe_credits
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            stripe_credits.init_app(flask_app)
+    except Exception:
+        pass
+
+
+_wire_auth_routes()
+_wire_card_shop()
+_wire_account_settings()
+_wire_studios_hub()
+_wire_promo_offers()
+_wire_stripe_credits()
