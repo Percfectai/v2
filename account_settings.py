@@ -1,4 +1,4 @@
-"""Blueprint: account_settings"""
+"""Account settings — profile, password, social links, preferences."""
 from flask import Blueprint
 bp = Blueprint("account_settings", __name__)
 
