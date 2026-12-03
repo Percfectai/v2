@@ -161,7 +161,7 @@
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
           <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
-            <span id="vid-btn-text">Generate<span id="vid-cost" hidden>18</span></span>
+            <span id="vid-btn-text">Generate<span id="vid-cost-label"></span><span id="vid-cost" hidden>18</span></span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
           <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
@@ -264,7 +264,7 @@
             <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="4" maxlength="2000" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
           </div>
           <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-btn" onclick="extendVideo()">
-            ⤢ Extend<span id="extend-cost" hidden>36</span>
+            ⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>36</span>
           </button>
           <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
@@ -4042,7 +4042,7 @@ async function extendVideo() {
           : await res.json();
       } catch (e) {
         showExtendError(e.message || 'Extend failed.');
-        if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; }
+        if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; if (window.PercfectPrices) PercfectPrices.refresh(); }
         if (wrap) wrap.style.display = 'none';
         return;
       }
@@ -4061,7 +4061,7 @@ async function extendVideo() {
         if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged != null ? data.charged : extendCreditCost(_extendSec)));
         loadGallery();
       }
-      if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; }
+      if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; if (window.PercfectPrices) PercfectPrices.refresh(); }
       setTimeout(() => { if (wrap) wrap.style.display = 'none'; }, 400);
     } catch (e) {
       showExtendError((e && e.message) || 'Extend failed.');

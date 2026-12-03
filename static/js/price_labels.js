@@ -65,40 +65,24 @@
     note.style.display = text ? 'block' : 'none';
   }
 
-  // Fine print under a button: empty until there is something to price.
-  function finePrint(afterId, noteId, text) {
-    var btn = document.getElementById(afterId);
-    if (!btn) return;
-    var el = document.getElementById(noteId);
-    if (!el) {
-      el = document.createElement('p');
-      el.id = noteId;
-      el.className = 'credit-note';
-      el.style.cssText = 'text-align:center;margin:.25rem 0 .4rem;font-size:.74rem;opacity:.8;';
-      btn.parentNode.insertBefore(el, btn.nextSibling);
-    }
-    el.textContent = text || '';
-    el.style.display = text ? 'block' : 'none';
-  }
-  function cost(n) { return 'Costs ' + fmt(n) + ' with these settings.'; }
-
   function apply(p) {
     var res = p.resolution || '480p';
     var dur = num(window._duration, 6);
     try { dur = num(_duration, dur); } catch (e) {}
     var ext = 6;
     try { ext = num(_extendSec, 6); } catch (e) {}
-    // Prices live in fine print under each button, not on it, and only once there is a prompt.
+    // The price sits next to the button's words, and only once there is a prompt to price
+    // (Extend's prompt is optional, so it always shows).
     var ip = hasPrompt('img-prompt'), vp = hasPrompt('vid-prompt');
-    setText('img-cost-label', '');
+    function tag(n) { return ' (' + fmt(n) + ')'; }
+    setText('img-cost-label', ip ? tag(p.image) : '');
+    setText('vid-cost-label', vp ? tag(p.video) : '');
     setText('vid-cost', String(p.video));
     setText('extend-cost', String(p.extend));
-    finePrint('img-btn', 'img-fine', ip ? cost(p.image) : '');
-    finePrint('img-mature-btn', 'img-spicy-fine', ip ? cost(p.image_spicy) : '');
-    finePrint('vid-btn', 'vid-fine', vp ? cost(p.video) : '');
-    finePrint('vid-mature-btn', 'vid-spicy-fine', vp ? cost(p.video_spicy) : '');
-    finePrint('extend-btn', 'ext-fine', cost(p.extend));
-    finePrint('extend-mature-btn', 'ext-spicy-fine', cost(p.extend_spicy));
+    setText('extend-cost-label', tag(p.extend));
+    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy, ip);
+    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy, vp);
+    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy, true);
     var vmsg = '';
     if (dur > REG_MAX_SECS) vmsg = 'Regular Generate goes up to ' + REG_MAX_SECS + ' seconds. Use Spicy Generate for longer videos.';
     else if (res === '1080p') vmsg = 'Regular Generate goes up to 720p. Use Spicy Generate for 1080p.';
