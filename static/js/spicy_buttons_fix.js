@@ -224,14 +224,14 @@
       box.innerHTML =
         '<div class="spt" role="dialog" aria-modal="true" aria-labelledby="spTermsT">' +
         '<div class="spt-top"><div class="spt-badge"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8.3-8 9-4.8-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div><div><h3 id="spTermsT">Before you continue</h3><p class="spt-sub">One quick agreement, shown once.</p></div></div>' +
-        '<p><b>In plain terms:</b> PercfectAI does not generate or host this content. It is made by an outside service and saved to your private library on a separate site, under your same login. What you create, and what you do with it, is on you.</p>' +
+        '<p><b>In plain terms:</b> PercfectAI does not generate or host this content. An outside service makes it, and it never lives on this site.</p>' +
         '<div class="spt-checks">' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I am 18 or older.</span></label>' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I agree not to make any harmful or illegal content.</span></label>' +
-        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand PercfectAI LLC is not responsible for what I create or how I use it. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand that what I generate is my personal property. It is kept in my private vault on a separate domain, and I sign in there with my same login and password, found <a href="' + VAULT_URL + '" target="_blank" rel="noopener">here</a>.</span></label>' +
         '</div><div class="spt-err" id="spTermsErr" role="alert"></div>' +
         '<div class="spt-actions"><button type="button" class="spt-btn" id="spTermsNo">Cancel</button><button type="button" class="spt-btn spt-yes" id="spTermsYes" disabled>I agree and continue</button></div>' +
-        '<p class="spt-fine">Accounts that break these rules can be closed.</p></div>';
+        '<p class="spt-fine">Generate at your own risk. PercfectAI LLC is not responsible for what you create or how you use it. By continuing you agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p></div>';
       document.body.appendChild(box);
       var boxes = box.querySelectorAll('.spc'), yes = box.querySelector('#spTermsYes'), err = box.querySelector('#spTermsErr');
       function sync() {
