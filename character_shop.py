@@ -1,5 +1,12 @@
 """Blueprint: character_shop"""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("character_shop", __name__)
 
 def init_app(app):
@@ -9,7 +16,7 @@ def init_app(app):
 # ── Premade character shop (buy finished characters with credits) ──
 
 def _shop_catalog():
-    catalog = char_shop.load_catalog(supabase, app.logger, fallback_path=_SHOP_FALLBACK)
+    catalog = char_shop.load_catalog(supabase, current_app.logger, fallback_path=_SHOP_FALLBACK)
 
     # Backfill PERCFECT watermarks for older listings that only stored clean masters
     try:
@@ -23,18 +30,18 @@ def _shop_catalog():
                 char_shop.apply_shop_watermarks(item, supabase)
                 changed = True
             except Exception as e:
-                app.logger.warning("shop watermark backfill failed for %s: %s", item.get("id"), e)
+                current_app.logger.warning("shop watermark backfill failed for %s: %s", item.get("id"), e)
         if changed:
             char_shop.save_catalog(
-                supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+                supabase, catalog, current_app.logger, fallback_path=_SHOP_FALLBACK
             )
     except Exception:
-        app.logger.exception("shop watermark backfill error")
+        current_app.logger.exception("shop watermark backfill error")
     return catalog
 
 
-@app.route("/studios/character-shop")
-@app.route("/studios/premade-characters")
+@bp.route("/studios/character-shop")
+@bp.route("/studios/premade-characters")
 def character_shop_page():
     """Browse and buy premade characters (up to ~25 listings)."""
     user_data = None
@@ -60,8 +67,8 @@ def character_shop_page():
     )
 
 
-@app.route("/api/character-shop")
-@app.route("/studios/character-shop/list")
+@bp.route("/api/character-shop")
+@bp.route("/studios/character-shop/list")
 def character_shop_api():
     catalog = _shop_catalog()
     listings = [char_shop.public_listing_view(x) for x in char_shop.active_listings(catalog)]
@@ -73,8 +80,8 @@ def character_shop_api():
     })
 
 
-@app.route("/api/character-shop/buy", methods=["POST"])
-@app.route("/studios/character-shop/buy", methods=["POST"])
+@bp.route("/api/character-shop/buy", methods=["POST"])
+@bp.route("/studios/character-shop/buy", methods=["POST"])
 @login_required
 def character_shop_buy():
     """Spend credits → clone premade snapshot onto buyer's roster."""
@@ -122,7 +129,7 @@ def character_shop_buy():
         if not saved:
             raise Exception("Insert returned empty.")
     except Exception as e:
-        app.logger.exception("shop buy insert failed")
+        current_app.logger.exception("shop buy insert failed")
         if not current_user.is_admin:
             try:
                 _grant_credits(current_user.id, price)
@@ -145,8 +152,8 @@ def character_shop_buy():
     })
 
 
-@app.route("/api/character-shop/admin/publish", methods=["POST"])
-@app.route("/studios/character-shop/admin/publish", methods=["POST"])
+@bp.route("/api/character-shop/admin/publish", methods=["POST"])
+@bp.route("/studios/character-shop/admin/publish", methods=["POST"])
 @login_required
 def character_shop_publish():
     """Admin: list one of your characters for sale in the premade shop."""
@@ -206,7 +213,7 @@ def character_shop_publish():
     try:
         catalog = char_shop.publish_listing(catalog, listing)
         char_shop.save_catalog(
-            supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+            supabase, catalog, current_app.logger, fallback_path=_SHOP_FALLBACK
         )
     except Exception as e:
         return jsonify({"error": str(e)}), 400
@@ -223,8 +230,8 @@ def character_shop_publish():
     })
 
 
-@app.route("/api/character-shop/admin/unlist", methods=["POST"])
-@app.route("/studios/character-shop/admin/unlist", methods=["POST"])
+@bp.route("/api/character-shop/admin/unlist", methods=["POST"])
+@bp.route("/studios/character-shop/admin/unlist", methods=["POST"])
 @login_required
 def character_shop_unlist():
     if not current_user.is_admin:
@@ -242,7 +249,7 @@ def character_shop_unlist():
         else:
             catalog = char_shop.unlist_listing(catalog, listing_id)
         char_shop.save_catalog(
-            supabase, catalog, app.logger, fallback_path=_SHOP_FALLBACK
+            supabase, catalog, current_app.logger, fallback_path=_SHOP_FALLBACK
         )
     except Exception as e:
         return jsonify({"error": str(e)}), 400
@@ -283,7 +290,7 @@ def _arena_page_context():
     )
 
 
-@app.route("/studios/percfectcharacter/arena")
+@bp.route("/studios/percfectcharacter/arena")
 def percfect_arena():
     # Full-page stage layout (was 500 on broken percfect_arena.html thrash).
     # Template: proto_arena_stage.html — one big Colosseum stage.
@@ -457,7 +464,7 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
             body = _rehost_motion_result(body, job_id=job_id)
             body["assets_durable"] = True
         except Exception as e:
-            app.logger.exception("motion asset rehost failed")
+            current_app.logger.exception("motion asset rehost failed")
             body["assets_durable"] = False
             body["rehost_warning"] = str(e)[:200]
         # PoYo video BG removal ($0.0035/s) primary; MediaPipe plates as fallback.
@@ -474,7 +481,7 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
                 rehost_video=lambda url, kind="video": _rehost_motion_asset(url, kind=kind),
             )
         except Exception as e:
-            app.logger.warning("poyo bg enrich skipped: %s", e)
+            current_app.logger.warning("poyo bg enrich skipped: %s", e)
             body.setdefault("bg_removal_engine", "mediapipe")
         job["status"] = "success"
         job["result"] = body
@@ -497,7 +504,7 @@ def _run_motion_analyze_job(job_id: str, video_bytes: bytes, filename: str,
         _motion_job_save(job_id, job)
 
 
-@app.route("/api/motion-health")
+@bp.route("/api/motion-health")
 def motion_health():
     """Fast health for Motion page — never block the browser for 90s.
 
@@ -543,7 +550,7 @@ def motion_health():
         }), 200
 
 
-@app.route("/api/analyze-motion", methods=["POST"])
+@bp.route("/api/analyze-motion", methods=["POST"])
 def analyze_motion_proxy():
     """Motion 4.5 async track: return job_id immediately; client polls status.
 
@@ -618,7 +625,7 @@ def _default_stage_json():
     }
 
 
-@app.route("/api/calibrate-stage", methods=["POST", "GET"])
+@bp.route("/api/calibrate-stage", methods=["POST", "GET"])
 def calibrate_stage():
     """Return stage.json for Three.js world-space grid. Optional job_id loads analyzer stage."""
     job_id = (request.args.get("job_id") or "").strip()
@@ -643,7 +650,7 @@ def calibrate_stage():
     return jsonify(_default_stage_json())
 
 
-@app.route("/api/motion-data/<job_id>")
+@bp.route("/api/motion-data/<job_id>")
 def motion_data_proxy(job_id):
     """Same-origin motion JSON for stage skeleton (avoids CORS + ephemeral analyzer URLs)."""
     _motion_jobs_cleanup()
@@ -682,7 +689,7 @@ def motion_data_proxy(job_id):
         return jsonify({"error": f"Could not load motion JSON: {e}"}), 502
 
 
-@app.route("/api/analyze-motion/status/<job_id>")
+@bp.route("/api/analyze-motion/status/<job_id>")
 def analyze_motion_status(job_id):
     """Poll async track job (Motion 4.5). Always HTTP 200 with status field."""
     _motion_jobs_cleanup()
@@ -721,7 +728,7 @@ def analyze_motion_status(job_id):
     return jsonify(result), 200
 
 
-@app.route("/studios/percfectmotion")
+@bp.route("/studios/percfectmotion")
 def percfect_motion():
     """Percfect Motion 4.5 — extract · stage map · skeletal layover (no scene presets)."""
     user_data = None
@@ -740,7 +747,7 @@ def percfect_motion():
     )
 
 
-@app.route("/studios/percfectmotion/generate", methods=["POST"])
+@bp.route("/studios/percfectmotion/generate", methods=["POST"])
 @login_required
 def motion_generate():
     """Motion studio generate: 1–2 roster characters + preset (or capture-informed) motion.
@@ -897,7 +904,7 @@ def motion_generate():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "arena", payload)))
 
 
-@app.route("/studios/percfectmotion/my-motions")
+@bp.route("/studios/percfectmotion/my-motions")
 @login_required
 def motion_my_motions():
     """Recent video generations for the Motion gallery."""
@@ -966,7 +973,7 @@ def _rehost_motion_asset(path_or_url: str, *, kind: str = "bin",
         )
         return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
     except Exception as e:
-        app.logger.warning("motion rehost failed %s: %s", src[:120], e)
+        current_app.logger.warning("motion rehost failed %s: %s", src[:120], e)
         return src
 
 
@@ -1007,7 +1014,7 @@ def _rehost_motion_result(body: dict, *, job_id: str = "") -> dict:
     return out
 
 
-@app.route("/studios/percfectmotion/retarget", methods=["POST"])
+@bp.route("/studios/percfectmotion/retarget", methods=["POST"])
 @login_required
 def motion_retarget():
     """Plug roster character(s) into an analyzed performance — they mimic the upload.
@@ -1121,7 +1128,7 @@ def motion_retarget():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_retarget", payload)))
 
 
-@app.route("/studios/percfectmotion/build-character-preview", methods=["POST"])
+@bp.route("/studios/percfectmotion/build-character-preview", methods=["POST"])
 @login_required
 def motion_build_character_preview():
     """Step 1: first front photo only · 1 credit. User reviews before the 50-credit pack."""
@@ -1157,7 +1164,7 @@ def motion_build_character_preview():
     ))
 
 
-@app.route("/studios/percfectmotion/build-character", methods=["POST"])
+@bp.route("/studios/percfectmotion/build-character", methods=["POST"])
 @login_required
 def motion_build_character():
     """Step 2: approved front → sides + back + 360 · CHARACTER_PACK_CREDIT_COST credits.
@@ -1205,7 +1212,7 @@ def motion_build_character():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "motion_build_character", payload)))
 
 
-@app.route("/studios/percfectmotion/save-background", methods=["POST"])
+@bp.route("/studios/percfectmotion/save-background", methods=["POST"])
 @login_required
 def motion_save_background():
     """Background plate → Studio photo fill-in-the-blanks → library Backgrounds + Arena.
@@ -1466,7 +1473,7 @@ def _streets_playwright_capture(data: dict, *, preview: bool = False):
                     400,
                 )
         except Exception as exc:
-            app.logger.exception("Street View capture failed: %s", exc)
+            current_app.logger.exception("Street View capture failed: %s", exc)
             if browser:
                 try:
                     browser.close()
@@ -1493,7 +1500,7 @@ def _streets_capture_via_worker(data: dict, *, preview: bool = False):
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=150)
         raw = (proc.stdout or "").strip()
         if not raw:
-            app.logger.error("Street worker empty output stderr=%s", proc.stderr[:500])
+            current_app.logger.error("Street worker empty output stderr=%s", proc.stderr[:500])
             return None, ("Could not capture Street View — try again.", 500)
         result = json.loads(raw)
         if result.get("error"):
@@ -1505,7 +1512,7 @@ def _streets_capture_via_worker(data: dict, *, preview: bool = False):
     except subprocess.TimeoutExpired:
         return None, ("Street View capture timed out — try again.", 504)
     except Exception as exc:
-        app.logger.exception("Street worker failed: %s", exc)
+        current_app.logger.exception("Street worker failed: %s", exc)
         return None, ("Could not capture Street View — try again.", 500)
     finally:
         try:
@@ -1514,21 +1521,21 @@ def _streets_capture_via_worker(data: dict, *, preview: bool = False):
             pass
 
 
-@app.route("/studios/percfect-globe-snap")
-@app.route("/studios/percfect-globe-snap/<path:_unused>")
+@bp.route("/studios/percfect-globe-snap")
+@bp.route("/studios/percfect-globe-snap/<path:_unused>")
 def percfect_globe_snap_hidden(_unused=None):
     """Globe Snap hidden — kept in repo only; not linked anywhere."""
     abort(404)
 
 
-@app.route("/studios/take-it-to-the-streets")
-@app.route("/studios/take-it-to-the-streets/<path:_unused>")
+@bp.route("/studios/take-it-to-the-streets")
+@bp.route("/studios/take-it-to-the-streets/<path:_unused>")
 def take_it_to_the_streets_redirect(_unused=None):
     """Retired — Globe Select lives on The Arena."""
     return redirect(url_for("percfect_arena"))
 
 
-@app.route("/studios/percfectcharacter/arena/street-picker")
+@bp.route("/studios/percfectcharacter/arena/street-picker")
 def arena_street_picker():
     """Google Maps JS iframe picker; snap uses GOOGLE_MAPS_SNAP_KEY (Static API)."""
     return render_template(
@@ -1539,7 +1546,7 @@ def arena_street_picker():
     )
 
 
-@app.route("/studios/percfectcharacter/arena/street-search")
+@bp.route("/studios/percfectcharacter/arena/street-search")
 def arena_street_search():
     q = (request.args.get("q") or "").strip()
     if len(q) < 2:
@@ -1556,7 +1563,7 @@ def arena_street_search():
         return jsonify({"error": "Place search unavailable — try again."}), 502
 
 
-@app.route("/studios/percfectcharacter/arena/street-preview")
+@bp.route("/studios/percfectcharacter/arena/street-preview")
 def arena_street_preview():
     """Server-rendered Street View preview (Google blocks iframe embed)."""
     data = {
@@ -1573,7 +1580,7 @@ def arena_street_preview():
     return Response(image_bytes, mimetype="image/jpeg")
 
 
-@app.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
+@bp.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
 def arena_street_capture():
     data = request.get_json(silent=True) or {}
     image_bytes, err = _streets_capture(data, preview=False)
@@ -1586,7 +1593,7 @@ def arena_street_capture():
     })
 
 
-@app.route("/studios/percfectcharacter/arena/generate", methods=["POST"])
+@bp.route("/studios/percfectcharacter/arena/generate", methods=["POST"])
 @login_required
 def arena_generate():
     reset_daily_if_needed(current_user.id)
@@ -1686,7 +1693,7 @@ def arena_generate():
 
 
 
-@app.route("/percfectstudios/princess-batch", methods=["POST"])
+@bp.route("/percfectstudios/princess-batch", methods=["POST"])
 @login_required
 def princess_batch():
     """Legacy alias — same as perchance-generate (Playwright removed)."""
