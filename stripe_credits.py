@@ -1,5 +1,12 @@
 """Blueprint: stripe_credits"""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("stripe_credits", __name__)
 
 def init_app(app):
@@ -7,7 +14,7 @@ def init_app(app):
         app.register_blueprint(bp)
 
 # ── Stripe: Buy Credits ───────────────────────────────────
-@app.route("/pricing")
+@bp.route("/pricing")
 def pricing_redirect():
     """Legacy/bot URL — real packs live on buy-credits (login) or homepage #pricing."""
     return redirect(url_for("buy_credits"))
@@ -84,7 +91,7 @@ def _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, 
     return kwargs
 
 
-@app.route("/buy-credits")
+@bp.route("/buy-credits")
 @login_required
 def buy_credits():
     # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
@@ -109,7 +116,7 @@ def buy_credits():
     )
 
 
-@app.route("/create-checkout-session", methods=["POST"])
+@bp.route("/create-checkout-session", methods=["POST"])
 @login_required
 def create_checkout_session():
     package_key, pkg, extra_meta, err = _resolve_checkout_package(request.form, current_user.id)
@@ -139,13 +146,13 @@ def create_checkout_session():
     try:
         session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
     except Exception as e:
-        app.logger.exception("create-checkout-session failed: %s", e)
+        current_app.logger.exception("create-checkout-session failed: %s", e)
         flash("Checkout couldn't start. Please try again in a minute.", "danger")
         return redirect(url_for("buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
-@app.route("/create-subscription-checkout", methods=["POST"])
+@bp.route("/create-subscription-checkout", methods=["POST"])
 @login_required
 def create_subscription_checkout():
     plan_key = request.form.get("plan")
@@ -190,13 +197,13 @@ def create_subscription_checkout():
     try:
         session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
     except Exception as e:
-        app.logger.exception("create-subscription-checkout failed: %s", e)
+        current_app.logger.exception("create-subscription-checkout failed: %s", e)
         flash(f"Subscription checkout failed: {e}", "danger")
         return redirect(url_for("buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
-@app.route("/create-embedded-checkout-session", methods=["POST"])
+@bp.route("/create-embedded-checkout-session", methods=["POST"])
 @login_required
 def create_embedded_checkout_session():
     """Stripe Embedded Checkout — pay in-page without losing builder state."""
@@ -233,11 +240,11 @@ def create_embedded_checkout_session():
         session_stripe = stripe.checkout.Session.create(**checkout_kwargs)
         return jsonify({"client_secret": session_stripe.client_secret})
     except Exception as e:
-        app.logger.exception("embedded checkout failed: %s", e)
+        current_app.logger.exception("embedded checkout failed: %s", e)
         return jsonify({"error": "Checkout couldn't start. Please try again in a minute."}), 500
 
 
-@app.route("/api/user-credits")
+@bp.route("/api/user-credits")
 @login_required
 def api_user_credits():
     reset_daily_if_needed(current_user.id)
@@ -335,7 +342,7 @@ def _grant_purchase(session_id, user_id, package_key, meta=None, *, amount_total
         return False
     meta = meta or {}
     if amount_total_cents is not None and int(amount_total_cents) <= 0:
-        app.logger.warning(
+        current_app.logger.warning(
             "stripe grant blocked: $0 session %s package=%s user=%s",
             session_id, package_key, user_id,
         )
@@ -352,7 +359,7 @@ def _grant_subscription(payment_id, user_id, plan_key, meta=None, *, amount_tota
     if not plan:
         return False
     if amount_total_cents is not None and int(amount_total_cents) <= 0:
-        app.logger.warning(
+        current_app.logger.warning(
             "stripe sub grant blocked: $0 %s plan=%s user=%s",
             payment_id, plan_key, user_id,
         )
@@ -365,7 +372,7 @@ def _grant_subscription(payment_id, user_id, plan_key, meta=None, *, amount_tota
     )
 
 
-@app.route("/payment-success")
+@bp.route("/payment-success")
 @login_required
 def payment_success():
     session_id = request.args.get("session_id")
@@ -409,13 +416,13 @@ def payment_success():
     return redirect(url_for("account_settings") + "#billing")
 
 
-@app.route("/webhook", methods=["POST"])
+@bp.route("/webhook", methods=["POST"])
 def stripe_webhook():
     payload = request.get_data()
     sig_header = request.headers.get("Stripe-Signature", "")
 
     if not (STRIPE_WEBHOOK_SECRET or "").strip():
-        app.logger.error("STRIPE_WEBHOOK_SECRET missing — refusing webhook")
+        current_app.logger.error("STRIPE_WEBHOOK_SECRET missing — refusing webhook")
         return "", 500
 
     try:
@@ -477,7 +484,7 @@ def stripe_webhook():
                     amount_total_cents=amount_paid,
                 )
             elif user_id and plan and amount_paid <= 0:
-                app.logger.warning(
+                current_app.logger.warning(
                     "stripe renewal blocked: $0 invoice %s plan=%s user=%s",
                     inv.get("id"), plan_key, user_id,
                 )
