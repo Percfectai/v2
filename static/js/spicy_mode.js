@@ -29,11 +29,22 @@
       b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode));
     });
     if (!spicy) ['vid-duration-chips', 'vid-res-chips', 'extend-chips', 'ext-res-chips'].forEach(fixGroup);
+    // Photo slots: Normal allows 3, Spicy 4. The extra slot is crossed out, and emptied if switching back.
+    window.photoLimit = spicy ? 4 : 3;
+    try { if (!spicy && photoRefs[3]) photoRefs[3] = null; } catch (e) {}
+    try { photoPaintSlots(); } catch (e) {}
+    var onVideos = !!$('vid-panel');
     var note = $('pfModeNote');
     if (note) {
-      note.textContent = spicy
-        ? 'Spicy: videos up to 30 seconds, up to 1080p. Your creations go to your private vault.'
-        : 'Normal: videos up to 15 seconds, up to 720p.';
+      if (onVideos) {
+        note.textContent = spicy
+          ? 'Spicy: videos up to 30 seconds, up to 1080p. Your creations go to your private vault.'
+          : 'Normal: videos up to 15 seconds, up to 720p.';
+      } else {
+        note.textContent = spicy
+          ? 'Spicy: up to 4 reference photos. Your creations go to your private vault.'
+          : 'Normal: up to 3 reference photos.';
+      }
     }
     if (window.PercfectPrices && window.PercfectPrices.refresh) window.PercfectPrices.refresh();
   }

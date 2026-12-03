@@ -13,9 +13,10 @@ body:not(.spicy-mode) .pf-spicy-only{display:none !important}
 body.spicy-mode .pf-normal-only{display:none !important}
 .pf-spicy-help p{font-size:.82rem;line-height:1.45;color:#ffb8d9;margin:.2rem 0 .5rem}
 
-/* ── Spicy look: hot pink, dark and dangerous ── */
-body.spicy-mode[class]{
-  --accent:#ff2d95;--accent-2:#ff6ab8;--accent-3:#ffd0e6;--pv-cyan:#ff2d95;--pv-sky:#ff4fa5;--pv-vio:#e11d48;--pv-purp:#d946ef;
+/* ── Spicy look: hot pink, dark and dangerous ──
+   The page themes use !important, so these repeat the body class to win on specificity. */
+body.spicy-mode.spicy-mode[class]{
+  --accent:#ff2d95;--accent-2:#ff6ab8;--pv-cyan:#ff2d95;--pv-sky:#ff4fa5;--pv-vio:#e11d48;--pv-purp:#d946ef;
   background-color:#0a0208 !important;
   background-image:
     radial-gradient(900px 520px at 80% -5%,rgba(255,45,149,.32),transparent 60%),
@@ -23,24 +24,49 @@ body.spicy-mode[class]{
     radial-gradient(700px 400px at 50% 110%,rgba(217,70,239,.2),transparent 50%) !important;
   background-attachment:fixed !important;
 }
-body.spicy-mode[class] .studio-hero h1.hero-grad,
-body.spicy-mode[class] h1.hero-grad{
+body.spicy-mode.spicy-mode[class] h1.hero-grad{
   background:linear-gradient(100deg,#fff 0%,#ff9fcb 25%,#ff2d95 55%,#e11d48 100%) !important;
   -webkit-background-clip:text !important;background-clip:text !important;-webkit-text-fill-color:transparent !important;
   filter:drop-shadow(0 0 32px rgba(255,45,149,.55)) !important;
 }
-body.spicy-mode[class] .photos-board .photos-col-prompt,
-body.spicy-mode[class] .photos-board .photos-col-refs,
-body.spicy-mode[class] .photos-board .photos-col-adv,
-body.spicy-mode[class] .photos-board .photos-col-mid{
+body.spicy-mode.spicy-mode[class] .photos-col{
   border:2px solid rgba(255,45,149,.7) !important;
   background:rgba(14,3,10,.92) !important;
   box-shadow:0 0 40px rgba(255,45,149,.28),0 0 0 1px rgba(255,45,149,.15) inset !important;
 }
-body.spicy-mode[class] .photos-split-chips .style-chip.active{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:#ff2d95 !important;color:#fff !important}
-body.spicy-mode[class] .photos-split-chips .style-chip:not(.active):not(.pf-off):hover{border-color:#ff2d95;color:#ffd0e6}
-body.spicy-mode[class] .generate-btn{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border:0 !important;color:#fff !important;box-shadow:0 0 28px rgba(255,45,149,.45) !important}
-body.spicy-mode[class] #img-mature-btn,
-body.spicy-mode[class] #vid-mature-btn,
-body.spicy-mode[class] #extend-mature-btn{margin-top:0 !important;font-size:1rem !important}
-body.spicy-mode[class] textarea.form-control:focus{border-color:#ff2d95 !important;box-shadow:0 0 0 3px rgba(255,45,149,.25) !important}
+body.spicy-mode.spicy-mode[class] .photos-adv-label{color:#ff9fcb !important}
+body.spicy-mode.spicy-mode[class] .style-chip{border-color:rgba(255,106,184,.4) !important;background:rgba(20,4,14,.8) !important;color:#ffd0e6 !important}
+body.spicy-mode.spicy-mode[class] .style-chip:hover{border-color:#ff2d95 !important;box-shadow:0 0 16px rgba(255,45,149,.35) !important;color:#fff !important}
+body.spicy-mode.spicy-mode[class] .style-chip.active,
+body.spicy-mode.spicy-mode[class] .style-chip.selected{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:transparent !important;color:#fff !important;box-shadow:0 0 20px rgba(255,45,149,.55) !important}
+body.spicy-mode.spicy-mode[class] .ref-cell,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell{border-color:rgba(255,45,149,.3) !important;background:transparent !important}
+body.spicy-mode.spicy-mode[class] .ref-cell:hover,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell:hover{background:rgba(255,45,149,.12) !important;border-color:#ff2d95 !important}
+body.spicy-mode.spicy-mode[class] .ref-cell.filled,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell.filled{border-color:#ff2d95 !important;box-shadow:0 0 18px rgba(255,45,149,.45) !important}
+body.spicy-mode.spicy-mode[class] .generate-btn{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border:0 !important;color:#fff !important;box-shadow:0 0 28px rgba(255,45,149,.45) !important}
+body.spicy-mode.spicy-mode[class] textarea.form-control{border-color:rgba(255,45,149,.55) !important;box-shadow:0 0 22px rgba(255,45,149,.18) !important}
+body.spicy-mode.spicy-mode[class] textarea.form-control:focus{border-color:#ff2d95 !important;box-shadow:0 0 0 3px rgba(255,45,149,.28) !important}
+body.spicy-mode.spicy-mode[class] .btn-outline-accent{border-color:rgba(255,45,149,.6) !important;color:#ffd0e6 !important}
+body.spicy-mode.spicy-mode[class] .btn-accent{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:transparent !important}
+
+/* reference slots a mode can't use are crossed out */
+.ref-cell.pf-slot-off,.vid-ref-cell.pf-slot-off{position:relative;opacity:.35;pointer-events:none;cursor:not-allowed}
+.ref-cell.pf-slot-off::after,.vid-ref-cell.pf-slot-off::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(to top right,transparent calc(50% - 1.5px),rgba(255,255,255,.55) 50%,transparent calc(50% + 1.5px)),
+  linear-gradient(to bottom right,transparent calc(50% - 1.5px),rgba(255,255,255,.55) 50%,transparent calc(50% + 1.5px))}
+.pf-slot-note{font-size:.74rem;text-align:center;color:#8aa0b2;margin:.4rem 0 0}
+body.spicy-mode .pf-slot-note{color:#ff9fcb}
+body.spicy-mode.spicy-mode[class] .ref-box,
+body.spicy-mode.spicy-mode[class] .ref-box-stack,
+body.spicy-mode.spicy-mode[class] .vid-ref-grid{
+  border-color:rgba(255,45,149,.75) !important;
+  background:
+    linear-gradient(rgba(255,45,149,.09) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,45,149,.09) 1px,transparent 1px),#12040d !important;
+  background-size:14px 14px,14px 14px,auto !important;
+  box-shadow:0 0 28px rgba(255,45,149,.4),inset 0 0 30px rgba(225,29,72,.2) !important}
+/* the old "+1 CR" hint on photo slots no longer matches the real prices */
+.ref-cell-cr{display:none !important}
+body.theme-videos:not(.spicy-mode) .pf-mode-seg .pf-thumb{background:linear-gradient(135deg,#f43f5e,#fb7185)}

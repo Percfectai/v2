@@ -62,6 +62,7 @@
             <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(0);}"></div>
             <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(1);}"></div>
             <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
+            <div class="ref-cell" data-slot="3" id="img-ref-3" tabindex="0" role="button" aria-label="Photo 4" onclick="photoPickSlot(3)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(3);}"></div>
           </div>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
         </div>
@@ -105,7 +106,7 @@
           </div>
           <div class="pf-spicy-only pf-spicy-help">
             <div class="photos-adv-label">How it works</div>
-            <p>0 photos: a brand-new picture.<br>1 photo: your picture, edited.<br>2 or 3: blended together.</p>
+            <p>0 photos: a brand-new picture.<br>1 photo: your picture, edited.<br>2 to 4: blended together.</p>
             <p>Photos come from your library or a link. The best match is picked for you.</p>
           </div>
           <button type="button" id="batch-btn" style="display:none" aria-hidden="true">
@@ -1737,15 +1738,17 @@ function vidIngestDropEvent(e, preferredSlot) {
 })();
 
 /* ── Percfect Pictures: 3 refs — click filled pic to drop 2 emojis into prompt ── */
-const PHOTO_MAX_REFS = 3;
+const PHOTO_MAX_REFS = 4;      // slots drawn on the page
+window.photoLimit = 3;          // slots the current mode allows (Normal 3, Spicy 4); the rest are crossed out
 // Two emojis per slot (camera + keycap number) — inserted at cursor when user clicks that pic
 const PHOTO_REF_EMOJIS = [
   ['📸', '1️⃣'],
   ['📸', '2️⃣'],
   ['📸', '3️⃣'],
+  ['📸', '4️⃣'],
 ];
-const PHOTO_MARKERS = ['📸1️⃣', '📸2️⃣', '📸3️⃣'];
-const photoRefs = [null, null, null]; // {kind:'file'|'url', file?, url?, preview}
+const PHOTO_MARKERS = ['📸1️⃣', '📸2️⃣', '📸3️⃣', '📸4️⃣'];
+const photoRefs = [null, null, null, null]; // {kind:'file'|'url', file?, url?, preview}
 let photoPendingSlot = 0;
 
 function photoRefCount() { return photoRefs.filter(Boolean).length; }
@@ -1754,7 +1757,7 @@ function photoCost() {
   return n <= 0 ? 1 : 1 + n;
 }
 function photoFirstEmpty() {
-  for (let i = 0; i < PHOTO_MAX_REFS; i++) if (!photoRefs[i]) return i;
+  for (let i = 0; i < window.photoLimit; i++) if (!photoRefs[i]) return i;
   return -1;
 }
 function photoUpdateCostUI() {
@@ -1796,6 +1799,7 @@ function photoPaintSlots() {
     if (!cell) continue;
     const r = photoRefs[i];
     const mark = PHOTO_MARKERS[i];
+    cell.classList.toggle('pf-slot-off', i >= window.photoLimit);
     if (!r) {
       cell.classList.remove('filled');
       cell.title = 'Add photo ' + (i + 1);
@@ -1824,7 +1828,7 @@ function photoPlaceRef(ref, preferred) {
     const fe = photoFirstEmpty();
     if (fe >= 0 && fe < slot) slot = fe;
   }
-  if (slot < 0) { showError('img', 'Max 3 reference photos.'); return -1; }
+  if (slot < 0) { showError('img', 'Max ' + window.photoLimit + ' reference photos.'); return -1; }
   photoRefs[slot] = ref;
   photoPaintSlots();
   return slot;
@@ -1852,7 +1856,7 @@ function photoHandleFile(input) {
   r.readAsDataURL(f);
 }
 function consumePhotoPendingSlot() {
-  const s = (typeof photoPendingSlot === 'number' && photoPendingSlot >= 0 && photoPendingSlot < PHOTO_MAX_REFS)
+  const s = (typeof photoPendingSlot === 'number' && photoPendingSlot >= 0 && photoPendingSlot < window.photoLimit)
     ? photoPendingSlot
     : null;
   photoPendingSlot = null;
