@@ -241,9 +241,58 @@ def _check_capacity(user_id) -> None:
         raise SpicyUserError(f"You have {MAX_CONCURRENT} creations in progress. Wait for one to finish, then start another.")
 
 
+def settle_user_tasks(user_id) -> None:
+    """Give back held credits for this person's creations that failed or got stuck.
+
+    When SPICY_CALLBACK_BASE is set, results go straight to the vault backend, which only
+    marks a creation ready or failed. The wallet stays on this site, so the refund happens
+    here, the next time that person starts or checks a creation. Each refund is claimed
+    with a conditional update so it can only be paid once."""
+    import datetime
+
+    import app as a
+
+    sb = a.supabase
+    try:
+        stale = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=3)).isoformat()
+        sb.table("spicy_tasks").update({
+            "status": "failed", "error_message": "timed out waiting for a result",
+        }).eq("user_id", user_id).eq("status", "pending").lt("created_at", stale).execute()
+        rows = (sb.table("spicy_tasks").select("task_id,charged").eq("user_id", user_id)
+                .eq("status", "failed").gt("charged", 0).execute().data or [])
+    except Exception:
+        log.exception("spicy settle lookup failed user=%s", user_id)
+        return
+    for r in rows:
+        amt = int(r.get("charged") or 0)
+        if amt <= 0:
+            continue
+        try:
+            claimed = (sb.table("spicy_tasks").update({"charged": 0})
+                       .eq("task_id", r["task_id"]).eq("charged", amt).execute().data or [])
+            if claimed:
+                _release(user_id, amt)
+        except Exception:
+            log.exception("spicy settle failed task=%s", r.get("task_id"))
+
+
+def _callback_for_new_task():
+    """(callback address, token) when results should go straight to the vault backend."""
+    import os
+    import secrets
+
+    base = (os.environ.get("SPICY_CALLBACK_BASE") or "").strip()
+    if not base:
+        return None, None
+    token = secrets.token_urlsafe(32)
+    sep = "&" if "?" in base else "?"
+    return f"{base}{sep}t={token}", token
+
+
 def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, cost: int, extra_meta: dict):
     is_admin = bool(payload.get("is_admin"))
     if not is_admin:
+        settle_user_tasks(user_id)
         _check_capacity(user_id)
     key_label, key = spicy_keys.use_key_labeled()
     held = _hold(user_id, cost, is_admin)
@@ -257,6 +306,7 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
         "is_admin": is_admin,
     }
     meta.update(extra_meta or {})
+    cb_url, cb_token = _callback_for_new_task()
     try:
         result = spicy_media.create_task_with_callback(
             model=model,
@@ -266,6 +316,7 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
             cost=held,
             api_key=key,
             metadata=meta,
+            callback_url=cb_url,
         )
     except Exception:
         _release(user_id, held)
@@ -284,6 +335,7 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
             "status": "pending",
             "charged": held,
             "key_label": key_label,  # SpicyAPI only lets the creating key look the task up again
+            "cb_token": cb_token,
         }]).execute()
     except Exception:
         log.exception("spicy pending row insert failed task=%s", result.get("task_id"))

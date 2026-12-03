@@ -21,13 +21,14 @@ def create_task_with_callback(
     cost: int,
     api_key: str,
     metadata: dict | None = None,
+    callback_url: str | None = None,
 ) -> dict:
     """Create a SpicyAPI task with callBackUrl. Returns {task_id}."""
     if not api_key:
         raise RuntimeError("No SpicyAPI key available")
 
     public_base = (os.environ.get("PUBLIC_BASE_URL") or "https://percfectai.com").rstrip("/")
-    callback_url = f"{public_base}/api/spicy/callback"
+    callback_url = callback_url or f"{public_base}/api/spicy/callback"
 
     payload = {
         "model": model,

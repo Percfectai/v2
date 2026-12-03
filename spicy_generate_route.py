@@ -180,6 +180,11 @@ def spicy_task_status(task_id):
     sb = getattr(current_app, "supabase", None)
     if sb:
         try:
+            from studio_jobs_spicy import settle_user_tasks
+            settle_user_tasks(user_id)
+        except Exception as e:
+            log.debug("settle failed: %s", e)
+        try:
             row = (
                 sb.table("spicy_tasks")
                 .select("status,error_message,key_label")
@@ -257,5 +262,6 @@ def admin_spicy_keys():
         "keys_loaded": len(keys),
         "keys": keys,
         "webhook_secret_set": secret_set,
+        "direct_callback": bool((os.environ.get("SPICY_CALLBACK_BASE") or "").strip()),
         "handlers": sorted(k for k in studio_task_handlers.TASK_HANDLERS if k.endswith("_spicy")),
     }
