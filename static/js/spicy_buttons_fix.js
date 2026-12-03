@@ -182,12 +182,60 @@
     });
   }
 
+
+  // ── Spicy terms: shown before a person's first Spicy creation ──
+  var consentOk = false;
+  function askConsent() {
+    return new Promise(function (resolve) {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:16px;';
+      box.innerHTML =
+        '<div role="dialog" aria-modal="true" aria-labelledby="spTermsT" style="max-width:520px;width:100%;max-height:90vh;overflow:auto;background:#0b1620;color:#eef4f9;border:1px solid #263d52;border-radius:14px;padding:20px;font-family:inherit;">' +
+        '<h3 id="spTermsT" style="margin:0 0 6px;font-size:1.25rem;">Before you make Spicy creations</h3>' +
+        '<p style="margin:0 0 12px;font-size:.88rem;color:#8aa0b2;">Please read and check each box. You only need to do this once.</p>' +
+        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I am 18 or older.</span></label>' +
+        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I will only create content of adults. I will not create content of anyone under 18, or of a real person without their permission (no deepfakes or impersonation). I will not create anything illegal, or anything meant to harm, harass, threaten or deceive anyone. I have the right to use any reference images I add.</span></label>' +
+        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I understand that nothing I create is generated or hosted on PercfectAI.com. Spicy creations are made by outside services and kept in my private library on a separate site. PercfectAI LLC is not responsible for what I create or how I use it. That is entirely on me, and I agree to the <a href="/terms" target="_blank" rel="noopener" style="color:#39c0e6;">Terms</a> and <a href="/privacy" target="_blank" rel="noopener" style="color:#39c0e6;">Privacy Policy</a>. Accounts that break these rules can be closed and illegal content can be reported.</span></label>' +
+        '<div id="spTermsErr" style="color:#ff8c8c;font-size:.82rem;min-height:1.1em;"></div>' +
+        '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">' +
+        '<button type="button" id="spTermsNo" style="padding:9px 16px;border-radius:9px;border:1px solid #263d52;background:transparent;color:#eef4f9;cursor:pointer;">Cancel</button>' +
+        '<button type="button" id="spTermsYes" disabled style="padding:9px 16px;border-radius:9px;border:0;background:linear-gradient(135deg,#e44,#b22);color:#fff;font-weight:700;cursor:pointer;opacity:.5;">I agree</button></div></div>';
+      document.body.appendChild(box);
+      var boxes = box.querySelectorAll('.spc'), yes = box.querySelector('#spTermsYes'), err = box.querySelector('#spTermsErr');
+      function sync() {
+        var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
+        yes.disabled = !all; yes.style.opacity = all ? '1' : '.5';
+      }
+      Array.prototype.forEach.call(boxes, function (b) { b.onchange = sync; });
+      function close(v) { box.remove(); resolve(v); }
+      box.querySelector('#spTermsNo').onclick = function () { close(false); };
+      yes.onclick = function () {
+        yes.disabled = true;
+        fetch('/api/spicy/consent', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d && d.accepted) { consentOk = true; close(true); } else { err.textContent = (d && d.error) || "Couldn't save that. Please try again."; yes.disabled = false; } })
+          .catch(function () { err.textContent = "Couldn't save that. Please try again."; yes.disabled = false; });
+      };
+    });
+  }
+  function ensureConsent() {
+    if (consentOk) return Promise.resolve(true);
+    return fetch('/api/spicy/consent', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.status === 401 ? { accepted: true } : r.json(); })
+      .then(function (d) { if (d && d.accepted) { consentOk = true; return true; } return askConsent(); })
+      .catch(function () { return askConsent(); });
+  }
+
   function launch(btn, kind, label, extras) {
+    ensureConsent().then(function (ok) { if (ok) send(btn, kind, label, extras); });
+  }
+  function send(btn, kind, label, extras) {
     ui();
     var running = jobs.filter(function (j) { return j.state === 'running'; }).length;
     if (running >= MAX_RUNNING) { toast('You have ' + MAX_RUNNING + ' creations in progress. Wait for one to finish.', true); return; }
     var text = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     postSpicy(kind, extras).then(function (res) {
+      if (res.status === 403 && res.data && res.data.consent_required) { consentOk = false; toast('Please accept the Spicy terms, then press the button again.', true); return; }
       if (!res.ok || !res.data.task_id) {
         toast(res.status === 401 ? 'Log in to make Spicy creations.' : friendlyError(res.data && res.data.error), true);
         return;

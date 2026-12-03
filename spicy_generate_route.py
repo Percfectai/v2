@@ -29,6 +29,44 @@ def _req_data() -> dict:
     return data
 
 
+CONSENT_VERSION = "2026-12-03"
+
+
+def _has_consent(user_id) -> bool:
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return False
+    try:
+        r = (sb.table("spicy_consents").select("user_id").eq("user_id", user_id)
+             .eq("version", CONSENT_VERSION).limit(1).execute())
+        return bool(r.data)
+    except Exception as e:
+        log.warning("consent lookup failed: %s", e)
+        return False
+
+
+@spicy_gen.route("/api/spicy/consent", methods=["GET", "POST"])
+@login_required
+def spicy_consent():
+    """GET: has this person accepted the current Spicy terms? POST: record that they did."""
+    user_id = getattr(current_user, "id", None)
+    if request.method == "GET":
+        return {"ok": True, "accepted": _has_consent(user_id), "version": CONSENT_VERSION}
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    try:
+        sb.table("spicy_consents").upsert({
+            "user_id": user_id, "version": CONSENT_VERSION, "ip": ip,
+            "user_agent": (request.headers.get("User-Agent") or "")[:300],
+        }, on_conflict="user_id,version").execute()
+    except Exception as e:
+        log.warning("consent save failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    return {"ok": True, "accepted": True}
+
+
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])
 @login_required
 def generate_spicy():
@@ -44,6 +82,9 @@ def generate_spicy():
     user_id = getattr(user, "id", None)
     if not user_id:
         return {"ok": False, "error": "Log in required"}, 401
+
+    if not getattr(user, "is_admin", False) and not _has_consent(user_id):
+        return {"ok": False, "error": "Please accept the Spicy terms first.", "consent_required": True}, 403
 
     payload = {
         "user_id": user_id,

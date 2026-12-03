@@ -65,18 +65,40 @@
     note.style.display = text ? 'block' : 'none';
   }
 
+  // Fine print under a button: empty until there is something to price.
+  function finePrint(afterId, noteId, text) {
+    var btn = document.getElementById(afterId);
+    if (!btn) return;
+    var el = document.getElementById(noteId);
+    if (!el) {
+      el = document.createElement('p');
+      el.id = noteId;
+      el.className = 'credit-note';
+      el.style.cssText = 'text-align:center;margin:.25rem 0 .4rem;font-size:.74rem;opacity:.8;';
+      btn.parentNode.insertBefore(el, btn.nextSibling);
+    }
+    el.textContent = text || '';
+    el.style.display = text ? 'block' : 'none';
+  }
+  function cost(n) { return 'Costs ' + fmt(n) + ' with these settings.'; }
+
   function apply(p) {
     var res = p.resolution || '480p';
     var dur = num(window._duration, 6);
     try { dur = num(_duration, dur); } catch (e) {}
     var ext = 6;
     try { ext = num(_extendSec, 6); } catch (e) {}
-    setText('img-cost-label', '(' + fmt(p.image) + ')');
-    setText('vid-cost', fmt(p.video));
-    setText('extend-cost', fmt(p.extend));
-    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy, hasPrompt('img-prompt'));
-    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy, hasPrompt('vid-prompt'));
-    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy, true);
+    // Prices live in fine print under each button, not on it, and only once there is a prompt.
+    var ip = hasPrompt('img-prompt'), vp = hasPrompt('vid-prompt');
+    setText('img-cost-label', '');
+    setText('vid-cost', String(p.video));
+    setText('extend-cost', String(p.extend));
+    finePrint('img-btn', 'img-fine', ip ? cost(p.image) : '');
+    finePrint('img-mature-btn', 'img-spicy-fine', ip ? cost(p.image_spicy) : '');
+    finePrint('vid-btn', 'vid-fine', vp ? cost(p.video) : '');
+    finePrint('vid-mature-btn', 'vid-spicy-fine', vp ? cost(p.video_spicy) : '');
+    finePrint('extend-btn', 'ext-fine', cost(p.extend));
+    finePrint('extend-mature-btn', 'ext-spicy-fine', cost(p.extend_spicy));
     var vmsg = '';
     if (dur > REG_MAX_SECS) vmsg = 'Regular Generate goes up to ' + REG_MAX_SECS + ' seconds. Use Spicy Generate for longer videos.';
     else if (res === '1080p') vmsg = 'Regular Generate goes up to 720p. Use Spicy Generate for 1080p.';
@@ -87,9 +109,9 @@
     spicyNote('extend-mature-btn', 'ext-spicy-note', p.extend_spicy_notes);
     spicyNote('img-mature-btn', 'img-spicy-note', p.image_spicy_notes);
     var note = document.getElementById('duration-note');
-    if (note) note.textContent = dur + 's · ' + res + ' · ' + fmt(p.video) + ' (spicy ' + fmt(p.video_spicy) + ')';
+    if (note) note.textContent = dur + 's · ' + res;
     var en = document.getElementById('extend-rate-note');
-    if (en && en.parentNode) en.parentNode.textContent = '+' + ext + 's · ' + res + ' · ' + fmt(p.extend) + ' (spicy ' + fmt(p.extend_spicy) + ')';
+    if (en && en.parentNode) en.parentNode.textContent = '+' + ext + 's · ' + res;
   }
 
   function refresh() {
@@ -132,7 +154,7 @@
     var el = document.getElementById(id);
     if (el) new MutationObserver(refresh).observe(el, { childList: true, subtree: true, attributes: true });
   }
-  document.addEventListener('DOMContentLoaded', function () {
+  function init() {
     watch('img-ref-slots'); watch('vid-ref-slots');
     ['img-prompt', 'vid-prompt', 'extend-prompt'].forEach(function (id) {
       var el = document.getElementById(id);
@@ -143,6 +165,7 @@
       if (el) el.addEventListener('click', function () { setTimeout(refresh, 0); });
     });
     refresh();
-  });
-  if (document.readyState !== 'loading') refresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
