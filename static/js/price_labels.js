@@ -18,9 +18,15 @@
   function num(v, d) { var n = parseInt(v, 10); return isNaN(n) ? d : n; }
   function fmt(n) { return Number(n).toLocaleString() + ' credit' + (Number(n) === 1 ? '' : 's'); }
   function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
-  function setBtn(id, base, credits) {
+  // Spicy buttons show a price only once there is a prompt to price (extend's prompt is optional).
+  function hasPrompt(id) {
     var el = document.getElementById(id);
-    if (el && !el.disabled) el.textContent = base + ' (' + fmt(credits) + ')';
+    return !!(el && String(el.value || '').trim());
+  }
+  function setBtn(id, base, credits, show) {
+    var el = document.getElementById(id);
+    if (!el || el.disabled) return;
+    el.textContent = show ? base + ' (' + fmt(credits) + ')' : base;
   }
 
   // Regular Generate limits. Messages never name a provider.
@@ -68,9 +74,9 @@
     setText('img-cost-label', '(' + fmt(p.image) + ')');
     setText('vid-cost', fmt(p.video));
     setText('extend-cost', fmt(p.extend));
-    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy);
-    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy);
-    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy);
+    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy, hasPrompt('img-prompt'));
+    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy, hasPrompt('vid-prompt'));
+    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy, true);
     var vmsg = '';
     if (dur > REG_MAX_SECS) vmsg = 'Regular Generate goes up to ' + REG_MAX_SECS + ' seconds. Use Spicy Generate for longer videos.';
     else if (res === '1080p') vmsg = 'Regular Generate goes up to 720p. Use Spicy Generate for 1080p.';
@@ -94,8 +100,8 @@
       var dur = 6, ext = 6;
       try { dur = num(_duration, 6); } catch (e) {}
       try { ext = num(_extendSec, 6); } catch (e) {}
-      var q = 'img_refs=' + ph.all + '&img_url_refs=' + ph.urls +
-        '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.urls +
+      var q = 'img_refs=' + ph.all + '&img_url_refs=' + ph.all +
+        '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.all +
         '&duration=' + dur + '&ext_duration=' + ext +
         '&resolution=' + encodeURIComponent(window._vidRes || '480p');
       fetch('/api/price?' + q, { credentials: 'same-origin' })
@@ -128,6 +134,10 @@
   }
   document.addEventListener('DOMContentLoaded', function () {
     watch('img-ref-slots'); watch('vid-ref-slots');
+    ['img-prompt', 'vid-prompt', 'extend-prompt'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('input', refresh); el.addEventListener('change', refresh); }
+    });
     ['vid-duration-chips', 'extend-chips'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.addEventListener('click', function () { setTimeout(refresh, 0); });
