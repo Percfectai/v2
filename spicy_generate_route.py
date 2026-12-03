@@ -135,12 +135,13 @@ def spicy_task_status(task_id):
     if not user_id:
         return {"ok": False, "error": "Log in required"}, 401
 
+    label = None
     sb = getattr(current_app, "supabase", None)
     if sb:
         try:
             row = (
                 sb.table("spicy_tasks")
-                .select("status,error_message")
+                .select("status,error_message,key_label")
                 .eq("task_id", task_id)
                 .eq("user_id", user_id)
                 .limit(1)
@@ -148,6 +149,7 @@ def spicy_task_status(task_id):
             )
             if row.data:
                 r = row.data[0]
+                label = r.get("key_label")
                 vault_status = r.get("status", "")
                 if vault_status == "ready":
                     return {"ok": True, "status": "done", "message": "Ready in your vault"}
@@ -156,13 +158,13 @@ def spicy_task_status(task_id):
         except Exception as e:
             log.debug("vault check failed: %s", e)
 
-    # Vault has no record yet — try SpicyAPI directly
-    import os
+    # No result yet. Ask SpicyAPI with the SAME key that created the task
+    # (other keys get "not found"); fall back to any key only for older tasks.
     import spicy_keys
 
     key = None
     try:
-        key = spicy_keys.use_key()
+        key = spicy_keys.key_for_label(label) or spicy_keys.use_key()
     except Exception:
         pass
     if key:
@@ -193,3 +195,26 @@ def spicy_task_status(task_id):
 
     # No info yet — still pending
     return {"ok": True, "status": "pending", "message": "Waiting in queue…"}
+
+
+@spicy_gen.route("/admin/spicy-keys", methods=["GET"])
+@login_required
+def admin_spicy_keys():
+    """Admin check: which Spicy keys this server loaded (labels and last 4 characters only)."""
+    if not getattr(current_user, "is_admin", False):
+        return {"error": "Not found."}, 404
+    import os
+
+    import spicy_callback
+    import spicy_keys
+    import studio_task_handlers
+
+    secret_fn = getattr(spicy_callback, "_webhook_secret", None)
+    secret_set = bool(secret_fn()) if secret_fn else bool((os.environ.get("SPICY_WEBHOOK_SECRET") or "").strip())
+    keys = spicy_keys.describe()
+    return {
+        "keys_loaded": len(keys),
+        "keys": keys,
+        "webhook_secret_set": secret_set,
+        "handlers": sorted(k for k in studio_task_handlers.TASK_HANDLERS if k.endswith("_spicy")),
+    }
