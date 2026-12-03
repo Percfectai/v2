@@ -215,11 +215,11 @@ def spicy_callback():
     # The vault row, in the layout the vault site reads. Nothing here names a model:
     # the vault site returns this row to the user's browser.
     try:
-        title = (row.get("prompt") or "").strip()[:80] or ("Video" if kind == "video" else "Image")
+        title = "PercfectAI video" if kind == "video" else "PercfectAI image"
         sb.table(VAULT_TABLE).insert([{
             "user_id": user_id,
             "title": title,
-            "prompt": row.get("prompt") or None,
+            "prompt": None,
             "media_type": "video" if kind == "video" else "image",
             "storage_path": storage_path,
             "collection": "PercfectAI",

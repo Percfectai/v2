@@ -155,7 +155,7 @@ def extend_model_for(secs: int) -> str:
 
 def image_quote(n_refs: int) -> dict:
     model = image_model_for(n_refs)
-    return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model])}
+    return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model]), "usd": IMAGE_RATES[model]}
 
 
 def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) -> dict:
@@ -186,6 +186,7 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) 
         "site_resolution": site_res,
         "duration": secs,
         "credits": usd_to_credits(spec["usd"][tier] * secs),
+        "usd": round(spec["usd"][tier] * secs, 6),
         "notes": notes,
     }
 
@@ -289,7 +290,7 @@ def _callback_for_new_task():
     return f"{base}{sep}t={token}", token
 
 
-def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, cost: int, extra_meta: dict):
+def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, cost: int, extra_meta: dict, usd: float = 0.0):
     is_admin = bool(payload.get("is_admin"))
     if not is_admin:
         settle_user_tasks(user_id)
@@ -300,7 +301,6 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
         "user_id": user_id,
         "kind": kind,
         "model": model,
-        "prompt": input_payload.get("prompt") or "",
         "cost": held,
         "held": True,
         "is_admin": is_admin,
@@ -331,8 +331,8 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
             "user_id": user_id,
             "kind": kind,
             "model_id": model,
-            "prompt": meta["prompt"],
             "status": "pending",
+            "usd_cost": usd,  # what this creation costs us; the prompt is never stored
             "charged": held,
             "key_label": key_label,  # SpicyAPI only lets the creating key look the task up again
             "cb_token": cb_token,
@@ -362,7 +362,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     if model == IMAGE_MULTI_REF_MODEL and aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
         inp["aspect_ratio"] = aspect
     cost = usd_to_credits(IMAGE_RATES[model])
-    result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)})
+    result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)}, IMAGE_RATES[model])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held}
 
 
@@ -392,7 +392,7 @@ def run_spicy_video(user_id, payload: dict) -> dict:
             inp["aspect_ratio"] = aspect
     result, held = _create(
         user_id, payload, "video", q["model"], inp, q["credits"],
-        {"duration": q["duration"], "refs": len(refs)},
+        {"duration": q["duration"], "refs": len(refs)}, q["usd"],
     )
     return {"task_id": result["task_id"], "status": "rendering", "credits": held, "duration": q["duration"]}
 
@@ -406,7 +406,7 @@ def run_spicy_extend(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
     if prompt:
         inp["prompt"] = prompt
-    result, held = _create(user_id, payload, "video", q["model"], inp, q["credits"], {"duration": q["duration"]})
+    result, held = _create(user_id, payload, "video", q["model"], inp, q["credits"], {"duration": q["duration"]}, q["usd"])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held, "duration": q["duration"]}
 
 
