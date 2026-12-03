@@ -9,6 +9,7 @@ import logging
 
 from flask import Blueprint, current_app, request
 from flask_login import current_user, login_required
+from credit_wallet import credit_balance
 
 log = logging.getLogger("spicy_generate_route")
 spicy_gen = Blueprint("spicy_generate", __name__)
