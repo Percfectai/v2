@@ -1,0 +1,119 @@
+/* Normal | Spicy switch on Photos and Videos. Spicy turns the page hot pink. */
+.pf-mode{display:flex;justify-content:center;margin:.9rem 0 .2rem}
+.pf-mode-seg{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:rgba(8,12,22,.85);border:1px solid rgba(120,140,170,.35);box-shadow:0 0 0 1px rgba(0,0,0,.4) inset}
+.pf-mode-seg button{position:relative;z-index:1;border:0;background:transparent;color:#9fb0c4;font:700 .9rem/1 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;padding:.7rem 0;width:8.5rem;border-radius:999px;cursor:pointer;transition:color .2s}
+.pf-mode-seg button[aria-pressed="true"]{color:#fff}
+.pf-mode-seg .pf-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(135deg,#39c0e6,#2b7fd4);transition:transform .25s cubic-bezier(.4,.2,.2,1),background .25s,box-shadow .25s}
+body.spicy-mode .pf-mode-seg .pf-thumb{transform:translateX(100%);background:linear-gradient(135deg,#ff2d95,#e11d48);box-shadow:0 0 22px rgba(255,45,149,.65)}
+.pf-mode-note{text-align:center;margin:.35rem auto 0;max-width:560px;font-size:.8rem;color:#8aa0b2;min-height:1.1em}
+body.spicy-mode .pf-mode-note{color:#ff9fcb}
+
+/* each mode shows its own buttons and settings */
+body:not(.spicy-mode) .pf-spicy-only{display:none !important}
+body.spicy-mode .pf-normal-only{display:none !important}
+.pf-spicy-help p{font-size:.82rem;line-height:1.45;color:#ffb8d9;margin:.2rem 0 .5rem}
+
+/* ── Spicy look: hot pink, dark and dangerous ──
+   The page themes use !important, so these repeat the body class to win on specificity. */
+body.spicy-mode.spicy-mode[class]{
+  --accent:#ff2d95;--accent-2:#ff6ab8;--pv-cyan:#ff2d95;--pv-sky:#ff4fa5;--pv-vio:#e11d48;--pv-purp:#d946ef;
+  background-color:#0a0208 !important;
+  background-image:
+    radial-gradient(900px 520px at 80% -5%,rgba(255,45,149,.32),transparent 60%),
+    radial-gradient(800px 480px at -5% 30%,rgba(225,29,72,.22),transparent 55%),
+    radial-gradient(700px 400px at 50% 110%,rgba(217,70,239,.2),transparent 50%) !important;
+  background-attachment:fixed !important;
+}
+body.spicy-mode.spicy-mode[class] h1.hero-grad{
+  background:linear-gradient(100deg,#fff 0%,#ff9fcb 25%,#ff2d95 55%,#e11d48 100%) !important;
+  -webkit-background-clip:text !important;background-clip:text !important;-webkit-text-fill-color:transparent !important;
+  filter:drop-shadow(0 0 32px rgba(255,45,149,.55)) !important;
+}
+body.spicy-mode.spicy-mode[class] .photos-col{
+  border:2px solid rgba(255,45,149,.7) !important;
+  background:rgba(14,3,10,.92) !important;
+  box-shadow:0 0 40px rgba(255,45,149,.28),0 0 0 1px rgba(255,45,149,.15) inset !important;
+}
+body.spicy-mode.spicy-mode[class] .photos-adv-label{color:#ff9fcb !important}
+body.spicy-mode.spicy-mode[class] .style-chip{border-color:rgba(255,106,184,.4) !important;background:rgba(20,4,14,.8) !important;color:#ffd0e6 !important}
+body.spicy-mode.spicy-mode[class] .style-chip:hover{border-color:#ff2d95 !important;box-shadow:0 0 16px rgba(255,45,149,.35) !important;color:#fff !important}
+body.spicy-mode.spicy-mode[class] .style-chip.active,
+body.spicy-mode.spicy-mode[class] .style-chip.selected{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:transparent !important;color:#fff !important;box-shadow:0 0 20px rgba(255,45,149,.55) !important}
+body.spicy-mode.spicy-mode[class] .ref-cell,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell{border-color:rgba(255,45,149,.3) !important;background:transparent !important}
+body.spicy-mode.spicy-mode[class] .ref-cell:hover,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell:hover{background:rgba(255,45,149,.12) !important;border-color:#ff2d95 !important}
+body.spicy-mode.spicy-mode[class] .ref-cell.filled,
+body.spicy-mode.spicy-mode[class] .vid-ref-cell.filled{border-color:#ff2d95 !important;box-shadow:0 0 18px rgba(255,45,149,.45) !important}
+body.spicy-mode.spicy-mode[class] .generate-btn{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border:0 !important;color:#fff !important;box-shadow:0 0 28px rgba(255,45,149,.45) !important}
+body.spicy-mode.spicy-mode[class] textarea.form-control{border-color:rgba(255,45,149,.55) !important;box-shadow:0 0 22px rgba(255,45,149,.18) !important}
+body.spicy-mode.spicy-mode[class] textarea.form-control:focus{border-color:#ff2d95 !important;box-shadow:0 0 0 3px rgba(255,45,149,.28) !important}
+body.spicy-mode.spicy-mode[class] .btn-outline-accent{border-color:rgba(255,45,149,.6) !important;color:#ffd0e6 !important}
+body.spicy-mode.spicy-mode[class] .btn-accent{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:transparent !important}
+
+/* reference slots a mode can't use are crossed out */
+.ref-cell.pf-slot-off,.vid-ref-cell.pf-slot-off{position:relative;opacity:.35;pointer-events:none;cursor:not-allowed}
+.ref-cell.pf-slot-off::after,.vid-ref-cell.pf-slot-off::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(to top right,transparent calc(50% - 1.5px),rgba(255,255,255,.55) 50%,transparent calc(50% + 1.5px)),
+  linear-gradient(to bottom right,transparent calc(50% - 1.5px),rgba(255,255,255,.55) 50%,transparent calc(50% + 1.5px))}
+.pf-slot-note{font-size:.74rem;text-align:center;color:#8aa0b2;margin:.4rem 0 0}
+body.spicy-mode .pf-slot-note{color:#ff9fcb}
+body.spicy-mode.spicy-mode[class] .ref-box,
+body.spicy-mode.spicy-mode[class] .ref-box-stack,
+body.spicy-mode.spicy-mode[class] .vid-ref-grid{
+  border-color:rgba(255,45,149,.75) !important;
+  background:
+    linear-gradient(rgba(255,45,149,.09) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,45,149,.09) 1px,transparent 1px),#12040d !important;
+  background-size:14px 14px,14px 14px,auto !important;
+  box-shadow:0 0 28px rgba(255,45,149,.4),inset 0 0 30px rgba(225,29,72,.2) !important}
+/* the old "+1 CR" hint on photo slots no longer matches the real prices */
+.ref-cell-cr{display:none !important}
+body.theme-videos:not(.spicy-mode) .pf-mode-seg .pf-thumb{background:linear-gradient(135deg,#f43f5e,#fb7185)}
+
+/* settings that don't apply to the current choice are crossed out, with the reason underneath */
+.pf-need{transition:opacity .15s}
+.pf-need.pf-off{opacity:.38;cursor:not-allowed}
+.pf-need.pf-off .style-chip,.pf-need.pf-off .pf-seed,.pf-need.pf-off .pf-dice,.pf-need.pf-off .pf-toggle{pointer-events:none;text-decoration:line-through}
+.pf-need.pf-off .pf-seed{text-decoration:none}
+.pf-why{display:block;margin:.15rem 0 .55rem;font-size:.72rem;line-height:1.3;color:#ff9fcb;text-align:center}
+.pf-mini{display:inline-block;min-width:3.2rem;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#ff9fcb;margin-right:.4rem}
+.pf-extra{display:flex;flex-direction:column;gap:.35rem;margin:.4rem 0}
+.pf-extra .pf-need{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem}
+.pf-opt{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+.pf-seed-row{display:inline-flex;gap:.35rem;align-items:center}
+.pf-seed{width:9.5rem;height:2rem;border-radius:999px;border:1.5px solid rgba(255,106,184,.45);background:rgba(20,4,14,.8);color:#ffd0e6;padding:0 .8rem;font:inherit;font-size:.85rem}
+.pf-seed:focus{outline:none;border-color:#ff2d95;box-shadow:0 0 0 3px rgba(255,45,149,.25)}
+.pf-dice{height:2rem;width:2rem;border-radius:50%;border:1.5px solid rgba(255,106,184,.45);background:rgba(20,4,14,.8);cursor:pointer;font-size:1rem;line-height:1}
+.pf-toggle{display:flex;align-items:center;gap:.5rem;font-size:.88rem;color:#ffd0e6;cursor:pointer;margin:.2rem 0}
+.pf-toggle input{accent-color:#ff2d95;width:1rem;height:1rem}
+.pf-fine{font-size:.74rem;line-height:1.4;color:#c9a3b8;margin:.5rem 0 0}
+.pf-extra{padding:0 .6rem}
+
+/* end frame and sound clips */
+.pf-frame{display:inline-flex;align-items:center;gap:.35rem}
+.pf-frame-box{width:2.4rem;height:2.4rem;border-radius:8px;border:1.5px dashed rgba(255,106,184,.6);background:rgba(20,4,14,.8) center/cover no-repeat}
+.pf-frame-lib,.pf-frame-up,.pf-frame-x,.pf-audio-add{height:2rem;min-width:2rem;padding:0 .6rem;border-radius:999px;border:1.5px solid rgba(255,106,184,.5);background:rgba(20,4,14,.8);color:#ffd0e6;font:700 .85rem inherit;font-family:inherit;cursor:pointer}
+.pf-frame-lib:hover,.pf-frame-up:hover,.pf-audio-add:hover{border-color:#ff2d95;color:#fff}
+.pf-audio{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.pf-audio-list{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+.pf-clip{display:inline-flex;align-items:center;gap:.2rem;padding:.2rem .3rem .2rem .7rem;border-radius:999px;background:linear-gradient(135deg,#ff2d95,#e11d48);color:#fff;font-size:.78rem;font-weight:700}
+.pf-clip button{border:0;background:rgba(0,0,0,.25);color:#fff;width:1.3rem;height:1.3rem;border-radius:50%;cursor:pointer;line-height:1}
+.pf-fine-wide{flex-basis:100%;display:block;text-align:left;margin:.1rem 0 0}
+.pf-frame-x[hidden],.pf-audio-add[hidden]{display:none !important}
+
+/* a short pink pulse on the settings that just changed because the photo count changed */
+@keyframes pfFlash{0%{box-shadow:0 0 0 0 rgba(255,45,149,.9),0 0 40px rgba(255,45,149,.28)}100%{box-shadow:0 0 0 14px rgba(255,45,149,0),0 0 40px rgba(255,45,149,.28)}}
+body.spicy-mode .pf-flash{animation:pfFlash .8s ease-out}
+.pf-ref-note{font-size:.76rem;line-height:1.35;text-align:center;color:#ff9fcb;margin:.4rem .5rem 0}
+
+/* Videos in Spicy: prompt, references in the middle, settings on the right (Normal is unchanged) */
+body.spicy-mode.theme-videos .videos-board-gen{grid-template-areas:"prompt refs adv"}
+body.spicy-mode.theme-videos .videos-board-gen .photos-col-mid{display:none !important}
+body.spicy-mode.theme-videos .videos-board-gen .photos-col-adv{grid-area:adv}
+@media (max-width:800px){
+  body.spicy-mode.theme-videos .videos-board-gen{grid-template-areas:"prompt" "refs" "adv"}
+}
+.pf-vault{font-size:.78rem;line-height:1.45;color:#ffd0e6;background:rgba(255,45,149,.1);border:1px solid rgba(255,45,149,.35);border-radius:12px;padding:.6rem .75rem;margin:0 0 .6rem;text-align:left}
+.pf-vault b{color:#fff}
+.pf-vault a{color:#ff9fcb;text-decoration:underline}

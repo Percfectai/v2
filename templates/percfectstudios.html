@@ -32,11 +32,11 @@
           <textarea class="form-control photos-prompt" id="img-prompt" rows="4"
             placeholder="Describe / paste…"
             aria-label="Prompt"></textarea>
-          <button class="generate-btn photos-gen-btn" id="img-btn" onclick="generateImage()">
-            <span id="img-btn-text">Generate <span id="img-cost-label">(1)</span></span>
+          <button class="generate-btn photos-gen-btn pf-normal-only" id="img-btn" onclick="generateImage()">
+            <span id="img-btn-text">Generate <span id="img-cost-label"></span></span>
             <span id="img-btn-spinner" style="display:none">Generating…</span>
           </button>
-          <button class="generate-btn photos-gen-btn" id="img-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button class="generate-btn photos-gen-btn pf-spicy-only" id="img-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-img-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -58,16 +58,20 @@
 
         {# Middle: refs stacked vertically 1 / 2 / 3 #}
         <div class="photos-col photos-col-refs" id="photo-refs-block">
+          <div class="pf-vault pf-spicy-only" id="pf-vault-img"></div>
           <div class="ref-box ref-box-stack" id="img-ref-slots" data-lib-drop="image" aria-label="References">
             <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(0);}"></div>
             <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(1);}"></div>
             <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
+            <div class="ref-cell" data-slot="3" id="img-ref-3" tabindex="0" role="button" aria-label="Photo 4" onclick="photoPickSlot(3)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(3);}"></div>
           </div>
+          <p class="pf-ref-note pf-spicy-only" id="pf-ref-note-img"></p>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
         </div>
 
         <div class="photos-col photos-col-adv" id="photo-advanced">
-          <div class="photos-adv-label">PERCFECT styleS</div>
+          <div>
+<div class="photos-adv-label">PERCFECT styleS</div>
           <div class="style-chips" id="img-style-chips">
             <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">GTA 5</span>
@@ -78,8 +82,9 @@
             <span class="style-chip" onclick="toggleStyle(this,'img')">Realistic</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
           </div>
+          </div>
           <div class="photos-adv-label">aspect ratio</div>
-          <div class="style-chips" id="img-size-chips" role="group" aria-label="aspect ratio">
+          <div class="style-chips pf-need" data-need="imgShape" data-why="With one photo, the picture keeps your photo's shape." id="img-size-chips" role="group" aria-label="aspect ratio">
             {# Default Auto — click any fixed ratio, then Auto again to go back #}
             <span class="style-chip active" data-aspect="auto" id="img-size-auto" onclick="togglePhotoSize(this)" title="Default. With a reference photo, output matches the photo shape (no stretch). Fixed sizes only force the frame on text-only gens.">Auto</span>
             <span class="style-chip" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
@@ -88,7 +93,8 @@
             <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
             <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">4:3</span>
           </div>
-          <div class="photos-adv-label">Split screen</div>
+          <div class="pf-normal-only">
+<div class="photos-adv-label">Split screen</div>
           <div class="style-chips photos-split-chips" id="img-split-chips" role="group" aria-label="Split screen">
             <button type="button" class="style-chip" data-split="4" onclick="togglePhotoSplit(this)" title="four-way split screen">four-way</button>
             <button type="button" class="style-chip" data-split="6" onclick="togglePhotoSplit(this)" title="six-way split screen">six-way</button>
@@ -98,6 +104,24 @@
           <div class="photos-batch-row">
             <button type="button" class="photos-batch-sm" data-batch="5" onclick="runPhotoBatch(5)">×5</button>
             <button type="button" class="photos-batch-sm" data-batch="10" onclick="runPhotoBatch(10)">×10</button>
+          </div>
+          </div>
+          <div class="pf-spicy-only">
+            <div class="pf-need" data-need="imgSize" data-why="Size applies when you use 2 or more photos.">
+              <div class="photos-adv-label">Size</div>
+              <div class="style-chips pf-opt" data-opt="image_size">
+                <span class="style-chip active" data-val="2k">Standard</span>
+                <span class="style-chip" data-val="4k">Large 4K</span>
+              </div>
+            </div>
+            <div class="pf-need" data-need="imgSeed" data-why="Seed isn't used with 2 or more photos.">
+              <div class="photos-adv-label">Seed</div>
+              <div class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></div>
+            </div>
+            <div class="pf-need" data-need="imgExpand" data-why="Only for pictures made from words alone.">
+              <label class="pf-toggle"><input type="checkbox" data-opt="expand_prompt"><span>Expand my prompt</span></label>
+            </div>
+            <p class="pf-fine">Add photos from your library or a link. The best match is picked for you.</p>
           </div>
           <button type="button" id="batch-btn" style="display:none" aria-hidden="true">
             <span id="batch-btn-text">Batch</span>
@@ -146,25 +170,41 @@
             <span class="style-chip active" onclick="setDuration(this,6)">6s</span>
             <span class="style-chip" onclick="setDuration(this,10)">10s</span>
             <span class="style-chip" onclick="setDuration(this,15)">15s</span>
-            <span class="style-chip" onclick="setDuration(this,20)">20s</span>
-            <span class="style-chip" onclick="setDuration(this,30)">30s</span>
+            <span class="style-chip pf-spicy-only" onclick="setDuration(this,20)">20s</span>
+            <span class="style-chip pf-spicy-only" onclick="setDuration(this,30)">30s</span>
           </div>
-          <div class="style-chips photos-split-chips duration-chips aspect-chips" id="vid-aspect-chips" role="group" aria-label="Shape">
+          <div class="style-chips photos-split-chips duration-chips aspect-chips pf-need" data-need="vidShape" data-why="With one photo, the video keeps your photo's shape." id="vid-aspect-chips" role="group" aria-label="Shape">
             <span class="style-chip active" data-aspect="16:9" onclick="setVidAspect(this,'16:9')">16:9</span>
             <span class="style-chip" data-aspect="9:16" onclick="setVidAspect(this,'9:16')">9:16</span>
             <span class="style-chip" data-aspect="1:1" onclick="setVidAspect(this,'1:1')">1:1</span>
+            <span class="style-chip pf-spicy-only" data-aspect="4:3" onclick="setVidAspect(this,'4:3')">4:3</span>
+            <span class="style-chip pf-spicy-only" data-aspect="3:4" onclick="setVidAspect(this,'3:4')">3:4</span>
+            <span class="style-chip pf-spicy-only" data-aspect="21:9" onclick="setVidAspect(this,'21:9')">21:9</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips res-chips" id="vid-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
-            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+            <span class="style-chip pf-spicy-only pf-need" data-need="vid1080" data-nowhy="1" data-res="1080p" title="With 2 or more photos, 1080p is for videos over 15 seconds." onclick="setVidRes(this,'1080p')">1080p</span>
+          </div>
+          <div class="pf-spicy-only pf-extra" data-sect="vid">
+            <div class="pf-need" data-need="vidSeed" data-why="Seed isn't used with 2 or more photos."><span class="pf-mini">Seed</span>
+              <span class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></span></div>
+            <div class="pf-need" data-need="vidSound" data-why="Sound choice applies to videos longer than 20 seconds."><span class="pf-mini">Sound</span>
+              <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
+            <div class="pf-need" data-need="vidLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
+              <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
+            <div class="pf-need" data-need="vidClosing" data-why="Closing frame works with one photo, except for 16 to 20 second videos."><span class="pf-mini">End frame</span>
+              <span class="pf-frame" data-frame="vid"><span class="pf-frame-box" title="The picture the video ends on"></span><button type="button" class="pf-frame-lib" title="From your library" aria-label="End frame from your library">P</button><button type="button" class="pf-frame-up" title="From your computer" aria-label="End frame from your computer">+</button><button type="button" class="pf-frame-x" title="Remove" aria-label="Remove end frame" hidden>&times;</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></span></div>
+            <div class="pf-need" data-need="vidAudio" data-why="Sound clips work with 2 or more photos."><span class="pf-mini">Sound clips</span>
+              <span class="pf-audio"><span class="pf-audio-list"></span><button type="button" class="pf-audio-add">+ Add</button><input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" hidden></span>
+              <small class="pf-fine pf-fine-wide">Up to 3 clips (MP3 or WAV), 2 to 15 seconds each and 15 seconds in all. Say in your prompt what each clip is for.</small></div>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
-          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
-            <span id="vid-btn-text">Generate (<span id="vid-cost">18</span>)</span>
+          <button class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="vid-btn" onclick="generateVideo()">
+            <span id="vid-btn-text">Generate<span id="vid-cost-label"></span><span id="vid-cost" hidden>18</span></span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
-          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button class="generate-btn photos-gen-btn generate-btn-video pf-spicy-only" id="vid-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-vid-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -189,7 +229,7 @@
             </div>
             <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="vid-progress-sub">Working…</div>
           </div>
-          <label class="vid-save-toggle" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
+          <label class="vid-save-toggle pf-normal-only" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
             <input type="checkbox" id="vid-save-library" checked style="margin-top:0.2rem;accent-color:var(--accent);" />
             <span><strong style="color:var(--text);">Save to library</strong> · off = download only</span>
           </label>
@@ -224,6 +264,7 @@
         </div>
 
         <div class="photos-col photos-col-refs" id="vid-refs-col">
+          <div class="pf-vault pf-spicy-only" id="pf-vault-vid"></div>
           <div class="vid-refs-head">
             <span class="photos-adv-label" style="margin:0;">References</span>
             <div class="vid-refs-actions" title="P = your Percfect library · + = photo from your computer">
@@ -241,6 +282,7 @@
             <div class="vid-ref-cell" data-slot="2" id="vid-ref-2" tabindex="0" role="button" aria-label="Ref 3" onclick="vidPickSlot(2)"></div>
             <div class="vid-ref-cell" data-slot="3" id="vid-ref-3" tabindex="0" role="button" aria-label="Ref 4" onclick="vidPickSlot(3)"></div>
           </div>
+          <p class="pf-ref-note pf-spicy-only" id="pf-ref-note-vid"></p>
           <button type="button" class="vid-clear-btn vid-clear-refs" id="vid-clear-refs" onclick="clearVidRefs()" title="Clear all references">Clear refs</button>
           <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">
             <strong>P</strong> = your library on Percfect · <strong>+</strong> = file from your computer<br />
@@ -253,6 +295,9 @@
           <img id="drop-preview" src="" alt="" style="display:none" />
           <span id="drop-label" style="display:none"></span>
         </div>
+
+        {# Spicy only: settings move here so references can sit in the middle, like Photos #}
+        <div class="photos-col photos-col-adv pf-spicy-only" id="vid-adv-col"></div>
       </div>
 
       {# PORTION 2 Extend · same July-15 chrome · 6/8/10 · trim if too long #}
@@ -263,10 +308,10 @@
             <div class="extend-prefix">extend this video</div>
             <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="4" maxlength="2000" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
           </div>
-          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-btn" onclick="extendVideo()">
-            ⤢ Extend (+<span id="extend-cost">36</span>)
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="extend-btn" onclick="extendVideo()">
+            ⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>36</span>
           </button>
-          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video pf-spicy-only" id="extend-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-ext-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -295,6 +340,7 @@
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
           <input type="hidden" id="extend-video-url" value="" />
+          <div class="pf-vault pf-spicy-only" id="pf-vault-ext"></div>
           {# QT-style: yellow range = keep · two handles · scrub · Trim saves NEW source · then Extend #}
           <div id="extend-trim-wrap" class="extend-trim-wrap">
             <p class="credit-note" style="margin:0 0 .4rem;text-align:left;">
@@ -335,14 +381,24 @@
             <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
             <span class="style-chip" onclick="setExtend(this,8)">+8s</span>
             <span class="style-chip" onclick="setExtend(this,10)">+10s</span>
-            <span class="style-chip" onclick="setExtend(this,15)">+15s</span>
-            <span class="style-chip" onclick="setExtend(this,20)">+20s</span>
-            <span class="style-chip" onclick="setExtend(this,30)">+30s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,15)">+15s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,20)">+20s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,30)">+30s</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips res-chips" id="ext-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
-            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+            <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+          </div>
+<div class="pf-spicy-only pf-extra" data-sect="ext">
+            <div class="pf-need" data-need="extSeed" data-why="Seed isn't used with 2 or more photos."><span class="pf-mini">Seed</span>
+              <span class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></span></div>
+            <div class="pf-need" data-need="extSound" data-why="Sound choice applies to videos longer than 20 seconds."><span class="pf-mini">Sound</span>
+              <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
+            <div class="pf-need" data-need="extLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
+              <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
+            <div class="pf-need" data-need="extClosing" data-why="Closing frame works with one photo, except for 16 to 20 second videos."><span class="pf-mini">End frame</span>
+              <span class="pf-frame" data-frame="ext"><span class="pf-frame-box" title="The picture the video ends on"></span><button type="button" class="pf-frame-lib" title="From your library" aria-label="End frame from your library">P</button><button type="button" class="pf-frame-up" title="From your computer" aria-label="End frame from your computer">+</button><button type="button" class="pf-frame-x" title="Remove" aria-label="Remove end frame" hidden>&times;</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></span></div>
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>
@@ -1406,6 +1462,8 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 <script src="/static/js/extend_byo.js"></script>
 <script src="{{ url_for('static', filename='js/price_labels.js') }}"></script>
 <script src="{{ url_for('static', filename='js/spicy_buttons_fix.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/spicy_mode.css') }}?v=1">
+<script src="{{ url_for('static', filename='js/spicy_mode.js') }}?v=1"></script>
 
 
 <script>const STUDIO_MODE = {{ mode|tojson }};</script>
@@ -1726,15 +1784,17 @@ function vidIngestDropEvent(e, preferredSlot) {
 })();
 
 /* ── Percfect Pictures: 3 refs — click filled pic to drop 2 emojis into prompt ── */
-const PHOTO_MAX_REFS = 3;
+const PHOTO_MAX_REFS = 4;      // slots drawn on the page
+window.photoLimit = 3;          // slots the current mode allows (Normal 3, Spicy 4); the rest are crossed out
 // Two emojis per slot (camera + keycap number) — inserted at cursor when user clicks that pic
 const PHOTO_REF_EMOJIS = [
   ['📸', '1️⃣'],
   ['📸', '2️⃣'],
   ['📸', '3️⃣'],
+  ['📸', '4️⃣'],
 ];
-const PHOTO_MARKERS = ['📸1️⃣', '📸2️⃣', '📸3️⃣'];
-const photoRefs = [null, null, null]; // {kind:'file'|'url', file?, url?, preview}
+const PHOTO_MARKERS = ['📸1️⃣', '📸2️⃣', '📸3️⃣', '📸4️⃣'];
+const photoRefs = [null, null, null, null]; // {kind:'file'|'url', file?, url?, preview}
 let photoPendingSlot = 0;
 
 function photoRefCount() { return photoRefs.filter(Boolean).length; }
@@ -1743,7 +1803,7 @@ function photoCost() {
   return n <= 0 ? 1 : 1 + n;
 }
 function photoFirstEmpty() {
-  for (let i = 0; i < PHOTO_MAX_REFS; i++) if (!photoRefs[i]) return i;
+  for (let i = 0; i < window.photoLimit; i++) if (!photoRefs[i]) return i;
   return -1;
 }
 function photoUpdateCostUI() {
@@ -1785,6 +1845,7 @@ function photoPaintSlots() {
     if (!cell) continue;
     const r = photoRefs[i];
     const mark = PHOTO_MARKERS[i];
+    cell.classList.toggle('pf-slot-off', i >= window.photoLimit);
     if (!r) {
       cell.classList.remove('filled');
       cell.title = 'Add photo ' + (i + 1);
@@ -1813,7 +1874,7 @@ function photoPlaceRef(ref, preferred) {
     const fe = photoFirstEmpty();
     if (fe >= 0 && fe < slot) slot = fe;
   }
-  if (slot < 0) { showError('img', 'Max 3 reference photos.'); return -1; }
+  if (slot < 0) { showError('img', 'Max ' + window.photoLimit + ' reference photos.'); return -1; }
   photoRefs[slot] = ref;
   photoPaintSlots();
   return slot;
@@ -1841,7 +1902,7 @@ function photoHandleFile(input) {
   r.readAsDataURL(f);
 }
 function consumePhotoPendingSlot() {
-  const s = (typeof photoPendingSlot === 'number' && photoPendingSlot >= 0 && photoPendingSlot < PHOTO_MAX_REFS)
+  const s = (typeof photoPendingSlot === 'number' && photoPendingSlot >= 0 && photoPendingSlot < window.photoLimit)
     ? photoPendingSlot
     : null;
   photoPendingSlot = null;
@@ -4042,7 +4103,7 @@ async function extendVideo() {
           : await res.json();
       } catch (e) {
         showExtendError(e.message || 'Extend failed.');
-        if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend (+<span id="extend-cost">' + extendCreditCost(_extendSec) + '</span>)'; }
+        if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; if (window.PercfectPrices) PercfectPrices.refresh(); }
         if (wrap) wrap.style.display = 'none';
         return;
       }
@@ -4061,7 +4122,7 @@ async function extendVideo() {
         if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged != null ? data.charged : extendCreditCost(_extendSec)));
         loadGallery();
       }
-      if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend (+<span id="extend-cost">' + extendCreditCost(_extendSec) + '</span>)'; }
+      if (btn) { btn.disabled = false; btn.innerHTML = '⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>' + extendCreditCost(_extendSec) + '</span>'; if (window.PercfectPrices) PercfectPrices.refresh(); }
       setTimeout(() => { if (wrap) wrap.style.display = 'none'; }, 400);
     } catch (e) {
       showExtendError((e && e.message) || 'Extend failed.');

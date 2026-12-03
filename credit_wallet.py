@@ -33,10 +33,24 @@ CREDIT_USD = 0.01
 GENERATION_MARKUP = 4
 # xAI list prices (docs.grok.com/docs/pricing, 2026-12-02):
 #   grok-imagine-image $0.02/image; grok-imagine-video-1.5-lite $0.02/s (same at 480p and 720p)
+#   grok-imagine-video (the only one that can extend) $0.05/s
+#   grok-imagine-video-1.5 (used for 2+ reference images) $0.08/s
+import math as _math
+
+
+def _xai_credits(usd: float) -> int:
+    """GENERATION_MARKUP x our cost, in credits (1 credit = 1 cent), rounded up."""
+    return int(_math.ceil(round(usd * GENERATION_MARKUP / CREDIT_USD, 6)))
+
+
 XAI_IMAGE_USD = 0.02
-XAI_VIDEO_USD_PER_SEC = 0.02
-STANDARD_IMAGE_CREDITS = 8           # 4 x 2 cents
-STANDARD_VIDEO_CREDITS_PER_SEC = 8   # 4 x 2 cents per second
+XAI_VIDEO_USD_PER_SEC = 0.02          # one reference or none
+XAI_VIDEO_MULTIREF_USD_PER_SEC = 0.08  # two or more references
+XAI_EXTEND_USD_PER_SEC = 0.05
+STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 8
+STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 8
+MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 32
+EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 20
 SPICY_IMAGE_CREDITS = 100
 SPICY_IMAGE_EXTRA_REF_CREDITS = 20
 SPICY_VIDEO_CREDITS_PER_SEC = 150
@@ -75,17 +89,20 @@ def image_cost(count: int = 1) -> int:
 
 
 def video_rate_for_refs(num_reference_images: int = 0) -> int:
+    """Credits per second. 2+ reference images run on the pricier multi-reference model."""
+    if int(num_reference_images or 0) >= 2:
+        return int(MULTIREF_VIDEO_CREDITS_PER_SEC)
     return int(STANDARD_VIDEO_CREDITS_PER_SEC)
 
 
 def video_cost(seconds: int, num_reference_images: int = 0) -> int:
-    """Standard video generate cost. 8 credits per second."""
-    return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
+    """Standard video generate cost: 8 credits/s, or 32/s with two or more references."""
+    return max(1, int(seconds)) * video_rate_for_refs(num_reference_images)
 
 
 def extend_video_cost(seconds: int) -> int:
-    """Standard extend cost. 8 credits per second."""
-    return max(1, int(seconds)) * STANDARD_VIDEO_CREDITS_PER_SEC
+    """Standard extend cost: 20 credits per second (extend runs on the original video model)."""
+    return max(1, int(seconds)) * EXTEND_CREDITS_PER_SEC
 
 
 def spicy_image_cost(num_references: int = 0, max_refs: int = None) -> int:

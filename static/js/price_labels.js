@@ -18,9 +18,15 @@
   function num(v, d) { var n = parseInt(v, 10); return isNaN(n) ? d : n; }
   function fmt(n) { return Number(n).toLocaleString() + ' credit' + (Number(n) === 1 ? '' : 's'); }
   function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
-  function setBtn(id, base, credits) {
+  // Spicy buttons show a price only once there is a prompt to price (extend's prompt is optional).
+  function hasPrompt(id) {
     var el = document.getElementById(id);
-    if (el && !el.disabled) el.textContent = base + ' (' + fmt(credits) + ')';
+    return !!(el && String(el.value || '').trim());
+  }
+  function setBtn(id, base, credits, show) {
+    var el = document.getElementById(id);
+    if (!el || el.disabled) return;
+    el.textContent = show ? base + ' (' + fmt(credits) + ')' : base;
   }
 
   // Regular Generate limits. Messages never name a provider.
@@ -65,12 +71,18 @@
     try { dur = num(_duration, dur); } catch (e) {}
     var ext = 6;
     try { ext = num(_extendSec, 6); } catch (e) {}
-    setText('img-cost-label', '(' + fmt(p.image) + ')');
-    setText('vid-cost', fmt(p.video));
-    setText('extend-cost', fmt(p.extend));
-    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy);
-    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy);
-    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy);
+    // The price sits next to the button's words, and only once there is a prompt to price
+    // (Extend's prompt is optional, so it always shows).
+    var ip = hasPrompt('img-prompt'), vp = hasPrompt('vid-prompt');
+    function tag(n) { return ' (' + fmt(n) + ')'; }
+    setText('img-cost-label', ip ? tag(p.image) : '');
+    setText('vid-cost-label', vp ? tag(p.video) : '');
+    setText('vid-cost', String(p.video));
+    setText('extend-cost', String(p.extend));
+    setText('extend-cost-label', tag(p.extend));
+    setBtn('img-mature-btn', 'Spicy Generate', p.image_spicy, ip);
+    setBtn('vid-mature-btn', 'Spicy Generate', p.video_spicy, vp);
+    setBtn('extend-mature-btn', 'Spicy Extend', p.extend_spicy, true);
     var vmsg = '';
     if (dur > REG_MAX_SECS) vmsg = 'Regular Generate goes up to ' + REG_MAX_SECS + ' seconds. Use Spicy Generate for longer videos.';
     else if (res === '1080p') vmsg = 'Regular Generate goes up to 720p. Use Spicy Generate for 1080p.';
@@ -81,9 +93,9 @@
     spicyNote('extend-mature-btn', 'ext-spicy-note', p.extend_spicy_notes);
     spicyNote('img-mature-btn', 'img-spicy-note', p.image_spicy_notes);
     var note = document.getElementById('duration-note');
-    if (note) note.textContent = dur + 's · ' + res + ' · ' + fmt(p.video) + ' (spicy ' + fmt(p.video_spicy) + ')';
+    if (note) note.textContent = dur + 's · ' + res;
     var en = document.getElementById('extend-rate-note');
-    if (en && en.parentNode) en.parentNode.textContent = '+' + ext + 's · ' + res + ' · ' + fmt(p.extend) + ' (spicy ' + fmt(p.extend_spicy) + ')';
+    if (en && en.parentNode) en.parentNode.textContent = '+' + ext + 's · ' + res;
   }
 
   function refresh() {
@@ -94,8 +106,8 @@
       var dur = 6, ext = 6;
       try { dur = num(_duration, 6); } catch (e) {}
       try { ext = num(_extendSec, 6); } catch (e) {}
-      var q = 'img_refs=' + ph.all + '&img_url_refs=' + ph.urls +
-        '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.urls +
+      var q = 'img_refs=' + ph.all + '&img_url_refs=' + ph.all +
+        '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.all +
         '&duration=' + dur + '&ext_duration=' + ext +
         '&resolution=' + encodeURIComponent(window._vidRes || '480p');
       fetch('/api/price?' + q, { credentials: 'same-origin' })
@@ -115,7 +127,7 @@
   };
   window._vidAspect = window._vidAspect || '16:9';
   window.setVidAspect = function (chip, a) {
-    window._vidAspect = ['16:9', '9:16', '1:1'].indexOf(a) >= 0 ? a : '16:9';
+    window._vidAspect = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'].indexOf(a) >= 0 ? a : '16:9';
     document.querySelectorAll('.aspect-chips .style-chip').forEach(function (c) {
       c.classList.toggle('active', c.getAttribute('data-aspect') === window._vidAspect);
     });
@@ -126,13 +138,18 @@
     var el = document.getElementById(id);
     if (el) new MutationObserver(refresh).observe(el, { childList: true, subtree: true, attributes: true });
   }
-  document.addEventListener('DOMContentLoaded', function () {
+  function init() {
     watch('img-ref-slots'); watch('vid-ref-slots');
+    ['img-prompt', 'vid-prompt', 'extend-prompt'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('input', refresh); el.addEventListener('change', refresh); }
+    });
     ['vid-duration-chips', 'extend-chips'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.addEventListener('click', function () { setTimeout(refresh, 0); });
     });
     refresh();
-  });
-  if (document.readyState !== 'loading') refresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

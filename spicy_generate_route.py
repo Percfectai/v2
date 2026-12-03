@@ -29,6 +29,419 @@ def _req_data() -> dict:
     return data
 
 
+CONSENT_VERSION = "2026-12-03"
+
+
+def _has_consent(user_id) -> bool:
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return False
+    try:
+        r = (sb.table("spicy_consents").select("user_id").eq("user_id", user_id)
+             .eq("version", CONSENT_VERSION).limit(1).execute())
+        return bool(r.data)
+    except Exception as e:
+        log.warning("consent lookup failed: %s", e)
+        return False
+
+
+@spicy_gen.route("/api/spicy/alert", methods=["POST"])
+def spicy_alert():
+    """The vault backend's one-line message: this creation passed or failed.
+
+    Passed: the file is in the vault, the held credits are spent for good.
+    Failed: the held credits go straight back to the person's balance.
+    It carries no file and no prompt. It is accepted only with the creation's own
+    secret token, which only we and the vault backend know."""
+    import hmac
+
+    d = request.get_json(silent=True) or {}
+    task_id = str(d.get("task_id") or "")
+    state = str(d.get("state") or "").lower()
+    token = request.args.get("t") or ""
+    sb = getattr(current_app, "supabase", None)
+    if sb is None or not task_id or state not in ("ready", "failed") or len(token) < 32:
+        return {"ok": False}, 400
+    try:
+        row = (sb.table("spicy_tasks").select("task_id,user_id,status,charged,cb_token")
+               .eq("task_id", task_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        return {"ok": False}, 503
+    if not row or not hmac.compare_digest(str(row.get("cb_token") or ""), token):
+        return {"ok": False}, 403
+    if state == "failed":
+        from studio_jobs_spicy import settle_user_tasks
+        settle_user_tasks(row["user_id"])
+    return {"ok": True}
+
+
+@spicy_gen.route("/api/spicy/consent", methods=["GET", "POST"])
+@login_required
+def spicy_consent():
+    """GET: has this person accepted the current Spicy terms? POST: record that they did."""
+    user_id = getattr(current_user, "id", None)
+    if request.method == "GET":
+        return {"ok": True, "accepted": _has_consent(user_id), "version": CONSENT_VERSION}
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    try:
+        sb.table("spicy_consents").upsert({
+            "user_id": user_id, "version": CONSENT_VERSION, "ip": ip,
+            "user_agent": (request.headers.get("User-Agent") or "")[:300],
+        }, on_conflict="user_id,version").execute()
+    except Exception as e:
+        log.warning("consent save failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    return {"ok": True, "accepted": True}
+
+
+_UPLOAD_LOG: dict = {}
+
+
+def _sniff_ref(data: bytes, kind: str):
+    """(extension, content type) when the bytes really are an allowed image or audio file."""
+    if kind == "video":
+        if data[4:8] == b"ftyp":
+            return ("mov", "video/quicktime") if data[8:10] == b"qt" else ("mp4", "video/mp4")
+        if data[:4] == b"\x1a\x45\xdf\xa3":
+            return "webm", "video/webm"
+        return None
+    if kind == "audio":
+        if data[:3] == b"ID3" or (len(data) > 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+            return "mp3", "audio/mpeg"
+        if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+            return "wav", "audio/wav"
+        return None
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg", "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png", "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif", "image/gif"
+    return None
+
+
+def _save_ref(user_id, kind, f):
+    """Check and save one reference file privately. Returns (json, status)."""
+    import os
+    import time
+    import uuid
+
+    if kind not in ("image", "audio", "video") or f is None:
+        return {"ok": False, "error": "Choose a file first."}, 400
+    now = time.time()
+    recent = [x for x in _UPLOAD_LOG.get(user_id, []) if now - x < 3600]
+    if len(recent) >= 30:
+        return {"ok": False, "error": "That's a lot of uploads. Try again in a little while."}, 429
+    limit = {"audio": 8, "image": 12, "video": 45}[kind] * 1024 * 1024
+    data = f.read(limit + 1)
+    if len(data) > limit:
+        return {"ok": False, "error": "That file is too big."}, 413
+    sniffed = _sniff_ref(data, kind)
+    if not sniffed:
+        return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
+    ext, ctype = sniffed
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    path = f"_refs/{int(user_id)}/{uuid.uuid4().hex}.{ext}"
+    try:
+        bucket = sb.storage.from_("private-library-media")
+        bucket.upload(path, data, file_options={"content-type": ctype, "upsert": "true"})
+        signed = bucket.create_signed_url(path, 6 * 3600)
+        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+    except Exception as e:
+        log.warning("ref upload failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    if url and not url.startswith("http"):
+        base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    if not url:
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    _UPLOAD_LOG[user_id] = recent + [now]
+    return {"ok": True, "url": url, "kind": kind}, 200
+
+
+@spicy_gen.route("/api/spicy/upload-ref", methods=["POST"])
+@login_required
+def spicy_upload_ref():
+    """Save a closing-frame picture or a reference sound clip, and hand back a private link
+    that works for a few hours. Files go in a private folder, never a public one."""
+    kind = (request.form.get("kind") or "").strip().lower()
+    return _save_ref(getattr(current_user, "id", None), kind, request.files.get("file"))
+
+
+def _vault_auth():
+    """Secret check only. Returns an error tuple, or None when the request is allowed."""
+    import hmac
+    import os
+
+    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
+    if not secret:
+        return {"ok": False, "error": "Not available yet."}, 503
+    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
+        return {"ok": False, "error": "Not allowed."}, 403
+    return None
+
+
+def _vault_person(user_id):
+    """(person row, balance) for a user id, or (None, None)."""
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return None, None
+    try:
+        person = (sb.table("users").select("picture_credits,video_credits")
+                  .eq("id", user_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        log.exception("vault person lookup failed")
+        return None, None
+    if not person:
+        return None, None
+    try:
+        import app as a
+
+        return person, int(a.credit_balance(person))
+    except Exception:
+        return person, None
+
+
+@spicy_gen.route("/api/spicy/vault-balance", methods=["POST"])
+def spicy_vault_balance():
+    """The person's current credits, for the vault's header. JSON: {user_id}"""
+    err = _vault_auth()
+    if err:
+        return err
+    try:
+        user_id = int((request.get_json(silent=True) or {}).get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, balance = _vault_person(user_id)
+    if person is None or balance is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    return {"ok": True, "balance": balance}
+
+
+@spicy_gen.route("/api/spicy/vault-upload", methods=["POST"])
+def spicy_vault_upload():
+    """A reference file from the vault, saved privately. Form: user_id, kind, file."""
+    err = _vault_auth()
+    if err:
+        return err
+    try:
+        user_id = int(request.form.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, _ = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    return _save_ref(user_id, (request.form.get("kind") or "").strip().lower(), request.files.get("file"))
+
+
+@spicy_gen.route("/api/spicy/vault-generate", methods=["POST"])
+def spicy_vault_generate():
+    """A Photos or Videos creation started from the vault's own pages. Takes the same options as
+    the PercfectAI Spicy buttons. Credits are checked and held here; "quote_only" only prices it.
+
+    JSON: {user_id, kind: image_spicy|video_spicy, quote_only?, prompt, image_urls?, aspect_ratio,
+           style, seed, expand_prompt, image_size, duration_seconds, resolution, look, sound,
+           last_image_url, reference_audio_urls}"""
+    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError, image_quote, video_quote
+
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    kind = str(d.get("kind") or "")
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    if kind not in ("image_spicy", "video_spicy"):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, balance = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    if not _has_consent(user_id):
+        return {"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.", "consent_required": True}, 403
+
+    refs = [u for u in (d.get("image_urls") or []) if isinstance(u, str) and u.startswith("https://")][:5]
+    if kind == "image_spicy":
+        q = image_quote(len(refs))
+        q.setdefault("duration", 0)
+    else:
+        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"))
+    if d.get("quote_only"):
+        return {"ok": True, "credits": q["credits"], "balance": balance,
+                "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}
+    if balance is not None and balance < q["credits"]:
+        return {"ok": False, "credits": q["credits"], "balance": balance,
+                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Add credits on PercfectAI to continue."}, 402
+
+    payload = {
+        "user_id": user_id, "is_admin": False,
+        "prompt": str(d.get("prompt") or "")[:4000],
+        "image_url": refs[0] if refs else None, "image_urls": refs,
+        "duration_seconds": d.get("duration_seconds") or 6,
+        "resolution": d.get("resolution") or "", "aspect_ratio": d.get("aspect_ratio") or "",
+        "style": d.get("style") or "", "seed": d.get("seed"),
+        "expand_prompt": d.get("expand_prompt"), "image_size": d.get("image_size") or "",
+        "look": d.get("look") or "", "sound": d.get("sound"),
+        "last_image_url": d.get("last_image_url") or "",
+        "reference_audio_urls": d.get("reference_audio_urls") or [],
+    }
+    try:
+        result = SPICY_HANDLERS[kind](user_id, payload)
+        return {"ok": True, **result}, 200
+    except SpicyUserError as e:
+        return {"ok": False, "error": str(e)}, (402 if "credits" in str(e) else 400)
+    except Exception:
+        log.exception("vault generate failed kind=%s user=%s", kind, user_id)
+        return {"ok": False, "error": "Couldn't start. You were not charged. Please try again."}, 500
+
+
+def _vault_gate(want_type):
+    """Shared checks for requests that come from the vault site.
+
+    Returns (ctx, None) when fine, or (None, (json, status)) to send back. ctx holds user_id,
+    the library item, the person's balance, and a 6-hour private link to the item's file.
+    Nothing is held or charged here."""
+    import hmac
+    import os
+    import re
+
+    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
+    if not secret:
+        return None, ({"ok": False, "error": "Not available yet."}, 503)
+    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
+        return None, ({"ok": False, "error": "Not allowed."}, 403)
+    d = request.get_json(silent=True) or {}
+    sb = getattr(current_app, "supabase", None)
+    item_id = str(d.get("item_id") or "").strip().lower()
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return None, ({"ok": False, "error": "Missing details."}, 400)
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", item_id):
+        return None, ({"ok": False, "error": "Missing details."}, 400)
+    if sb is None:
+        return None, ({"ok": False, "error": "Please try again."}, 503)
+    try:
+        item = (sb.table("private_library_items").select("id,user_id,media_type,storage_path")
+                .eq("id", item_id).eq("user_id", user_id).limit(1).execute().data or [None])[0]
+        person = (sb.table("users").select("picture_credits,video_credits")
+                  .eq("id", user_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        log.exception("vault lookup failed")
+        return None, ({"ok": False, "error": "Please try again."}, 503)
+    if not item or item.get("media_type") != want_type or not item.get("storage_path") or not person:
+        what = "video" if want_type == "video" else "photo"
+        return None, ({"ok": False, "error": f"That {what} wasn't found in your library."}, 404)
+    if not _has_consent(user_id):
+        return None, ({"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.",
+                       "consent_required": True}, 403)
+    try:
+        import app as a
+
+        balance = int(a.credit_balance(person))
+    except Exception:
+        balance = None
+    return {"d": d, "user_id": user_id, "item": item, "balance": balance, "sb": sb}, None
+
+
+def _vault_sign(ctx):
+    import os
+
+    try:
+        signed = ctx["sb"].storage.from_("private-library-media").create_signed_url(ctx["item"]["storage_path"], 6 * 3600)
+        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+    except Exception:
+        log.exception("vault sign failed")
+        return ""
+    if url and not url.startswith("http"):
+        base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    return url
+
+
+def _vault_run(ctx, q, handler_key, payload):
+    """Quote, balance check, hold, start. Credits are held only after the balance check passes,
+    and the handler gives them straight back if the provider refuses."""
+    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError
+
+    d, balance, user_id = ctx["d"], ctx["balance"], ctx["user_id"]
+    if d.get("quote_only"):
+        return {"ok": True, "credits": q["credits"], "duration": q["duration"], "balance": balance,
+                "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}, 200
+    if balance is not None and balance < q["credits"]:
+        return {"ok": False, "credits": q["credits"], "balance": balance,
+                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Buy credits on PercfectAI to continue."}, 402
+    url = _vault_sign(ctx)
+    if not url:
+        return {"ok": False, "error": "Please try again."}, 503
+    payload = dict(payload, user_id=user_id, is_admin=False, **{payload.pop("_url_key"): url})
+    try:
+        result = SPICY_HANDLERS[handler_key](user_id, payload)
+        return {"ok": True, **result}, 200
+    except SpicyUserError as e:
+        return {"ok": False, "error": str(e)}, (402 if "credits" in str(e) else 400)
+    except Exception:
+        log.exception("vault %s failed user=%s", handler_key, user_id)
+        return {"ok": False, "error": "Couldn't start. You were not charged. Please try again."}, 500
+
+
+@spicy_gen.route("/api/spicy/vault-extend", methods=["POST"])
+def spicy_vault_extend():
+    """Extend a creation from inside the vault.
+
+    The vault site can't take credits. Its backend sends this one request, signed with the shared
+    secret (env VAULT_SHARED_SECRET, header X-Vault-Secret), naming the person and the library
+    item. PercfectAI does everything that involves money, in this order: check the item is the
+    person's own video, price it, check their balance, hold the credits, then start the creation.
+    If anything fails the credits are not taken (or are given straight back).
+    With "quote_only": true it only returns the price and the person's balance.
+
+    JSON: {user_id, item_id (uuid), duration_seconds, resolution, prompt?, seed?, look?, sound?,
+           quote_only?}"""
+    from studio_jobs_spicy import video_quote
+
+    ctx, err = _vault_gate("video")
+    if err:
+        return err
+    d = ctx["d"]
+    q = video_quote(0, d.get("duration_seconds"), d.get("resolution"), extend=True)
+    return _vault_run(ctx, q, "extend_spicy", {
+        "_url_key": "video_url", "prompt": d.get("prompt") or "",
+        "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
+        "seed": d.get("seed"), "look": d.get("look") or "", "sound": d.get("sound"),
+    })
+
+
+@spicy_gen.route("/api/spicy/vault-make-video", methods=["POST"])
+def spicy_vault_make_video():
+    """Turn a library photo into a video from inside the vault. Same rules as vault-extend:
+    secret, ownership, price, balance, hold, then start; "quote_only" just prices it.
+
+    JSON: {user_id, item_id (uuid), prompt, duration_seconds, resolution, aspect_ratio?, seed?,
+           look?, sound?, quote_only?}"""
+    from studio_jobs_spicy import video_quote
+
+    ctx, err = _vault_gate("image")
+    if err:
+        return err
+    d = ctx["d"]
+    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"))
+    return _vault_run(ctx, q, "video_spicy", {
+        "_url_key": "image_url", "prompt": d.get("prompt") or "",
+        "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
+        "aspect_ratio": d.get("aspect_ratio") or "", "seed": d.get("seed"),
+        "look": d.get("look") or "", "sound": d.get("sound"),
+    })
+
+
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])
 @login_required
 def generate_spicy():
@@ -45,6 +458,9 @@ def generate_spicy():
     if not user_id:
         return {"ok": False, "error": "Log in required"}, 401
 
+    if not getattr(user, "is_admin", False) and not _has_consent(user_id):
+        return {"ok": False, "error": "Please accept the Spicy terms first.", "consent_required": True}, 403
+
     payload = {
         "user_id": user_id,
         "prompt": d.get("prompt") or "",
@@ -54,6 +470,14 @@ def generate_spicy():
         "duration_seconds": d.get("duration_seconds") or 6,
         "resolution": d.get("resolution") or "",
         "aspect_ratio": d.get("aspect_ratio") or "",
+        "style": d.get("style") or "",
+        "seed": d.get("seed"),
+        "expand_prompt": d.get("expand_prompt"),
+        "image_size": d.get("image_size") or "",
+        "look": d.get("look") or "",
+        "sound": d.get("sound"),
+        "last_image_url": d.get("last_image_url") or "",
+        "reference_audio_urls": d.get("reference_audio_urls") or [],
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
@@ -128,19 +552,70 @@ def spicy_quote():
 @spicy_gen.route("/api/spicy/task-status/<task_id>", methods=["GET"])
 @login_required
 def spicy_task_status(task_id):
-    """Poll spicy task status. Checks vault table first (callback may have landed),
-    then falls back to SpicyAPI getTask if available."""
-    user = current_user
-    user_id = getattr(user, "id", None)
+    """Poll spicy task status for the signed-in person."""
+    user_id = getattr(current_user, "id", None)
     if not user_id:
         return {"ok": False, "error": "Log in required"}, 401
+    return _task_status_for(user_id, task_id)
 
+
+@spicy_gen.route("/api/spicy/vault-task-status", methods=["POST"])
+def spicy_vault_task_status():
+    """Same status, for the vault's pages. JSON: {user_id, task_id}"""
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    return _task_status_for(user_id, str(d.get("task_id") or "")[:80])
+
+
+@spicy_gen.route("/api/spicy/vault-consent", methods=["POST"])
+def spicy_vault_consent():
+    """The Spicy terms, for the vault's pages. JSON: {user_id, accept?}. Without accept it only
+    reports whether the terms were accepted; with accept it records that they were."""
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    person, _ = _vault_person(user_id)
+    if person is None:
+        return {"ok": False, "error": "Please try again."}, 503
+    if not d.get("accept"):
+        return {"ok": True, "accepted": _has_consent(user_id), "version": CONSENT_VERSION}
+    sb = getattr(current_app, "supabase", None)
+    try:
+        sb.table("spicy_consents").upsert({
+            "user_id": user_id, "version": CONSENT_VERSION, "ip": "vault",
+            "user_agent": "vault",
+        }, on_conflict="user_id,version").execute()
+    except Exception as e:
+        log.warning("vault consent save failed: %s", e)
+        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    return {"ok": True, "accepted": True}
+
+
+def _task_status_for(user_id, task_id):
+    """Checks the vault table first (the callback may have landed), then asks SpicyAPI."""
+    label = None
     sb = getattr(current_app, "supabase", None)
     if sb:
         try:
+            from studio_jobs_spicy import settle_user_tasks
+            settle_user_tasks(user_id)
+        except Exception as e:
+            log.debug("settle failed: %s", e)
+        try:
             row = (
                 sb.table("spicy_tasks")
-                .select("status,error_message")
+                .select("status,error_message,key_label")
                 .eq("task_id", task_id)
                 .eq("user_id", user_id)
                 .limit(1)
@@ -148,6 +623,7 @@ def spicy_task_status(task_id):
             )
             if row.data:
                 r = row.data[0]
+                label = r.get("key_label")
                 vault_status = r.get("status", "")
                 if vault_status == "ready":
                     return {"ok": True, "status": "done", "message": "Ready in your vault"}
@@ -156,13 +632,13 @@ def spicy_task_status(task_id):
         except Exception as e:
             log.debug("vault check failed: %s", e)
 
-    # Vault has no record yet — try SpicyAPI directly
-    import os
+    # No result yet. Ask SpicyAPI with the SAME key that created the task
+    # (other keys get "not found"); fall back to any key only for older tasks.
     import spicy_keys
 
     key = None
     try:
-        key = spicy_keys.use_key()
+        key = spicy_keys.key_for_label(label) or spicy_keys.use_key()
     except Exception:
         pass
     if key:
@@ -193,3 +669,27 @@ def spicy_task_status(task_id):
 
     # No info yet — still pending
     return {"ok": True, "status": "pending", "message": "Waiting in queue…"}
+
+
+@spicy_gen.route("/admin/spicy-keys", methods=["GET"])
+@login_required
+def admin_spicy_keys():
+    """Admin check: which Spicy keys this server loaded (labels and last 4 characters only)."""
+    if not getattr(current_user, "is_admin", False):
+        return {"error": "Not found."}, 404
+    import os
+
+    import spicy_callback
+    import spicy_keys
+    import studio_task_handlers
+
+    secret_fn = getattr(spicy_callback, "_webhook_secret", None)
+    secret_set = bool(secret_fn()) if secret_fn else bool((os.environ.get("SPICY_WEBHOOK_SECRET") or "").strip())
+    keys = spicy_keys.describe()
+    return {
+        "keys_loaded": len(keys),
+        "keys": keys,
+        "webhook_secret_set": secret_set,
+        "direct_callback": bool((os.environ.get("SPICY_CALLBACK_BASE") or "").strip()),
+        "handlers": sorted(k for k in studio_task_handlers.TASK_HANDLERS if k.endswith("_spicy")),
+    }

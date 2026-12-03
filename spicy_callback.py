@@ -1,17 +1,17 @@
 """
-spicy_callback.py — SpicyAPI webhook receiver, MEGA vault backend.
+spicy_callback.py — SpicyAPI webhook receiver. Spicy results never touch the public site.
 
 SpicyAPI POSTs here when a task finishes. This route:
-  1. Verifies the signature (SPICY_WEBHOOK_SECRET).
-  2. Streams asset bytes from the callback payload URL.
-  3. Uploads bytes to MEGA under folder vault/{user_id}/ using the
-     single master account (MEGA_EMAIL / MEGA_PASSWORD in Render env).
-  4. Inserts the row into private_library_items tied to the user.
-  5. Finalizes or refunds the credit hold in the same transaction.
-  6. Never writes to percfectai.com's generations table or any public bucket.
+  1. Verifies the signature (the Spicy "Webhook signing key").
+  2. Looks the job up in spicy_tasks (the user and the held credits live there).
+  3. Downloads the finished file.
+  4. Saves it in the PRIVATE bucket `private-library-media`, folder = the user's id.
+  5. Adds a row to `private_library_items` for that user.
+  6. On failure, gives the held credits back.
 
-percfectai.com's only job: return the task ID to the browser.
-pornvault.si is the only front door that can read the vault via MEGA.
+The vault site (pornvault.si) logs the same users in against public.users and reads
+`private_library_items` + the bucket, so a creation appears there under the same
+username and password. Never write to the public generations table or a public bucket.
 """
 from __future__ import annotations
 
@@ -29,7 +29,8 @@ log = logging.getLogger("spicy_callback")
 
 cb = Blueprint("spicy_callback", __name__)
 
-VAULT_TABLE = "private_library_items"   # the vault (mirrored to the mature site)
+VAULT_TABLE = "private_library_items"   # the vault; the mature site reads this table
+VAULT_BUCKET = "private-library-media"  # private files, one folder per user id
 TASKS_TABLE = "spicy_tasks"             # pending/ready/failed + held credits
 MATURE_SITE = "https://pornvault.si"
 
@@ -50,6 +51,22 @@ def init_app(flask_app) -> None:
         flask_app.register_blueprint(cb)
 
 
+# The signing key from Spicy Console -> Webhooks. Accepts the documented name first,
+# then the other names it has been saved under on Render.
+_SECRET_NAMES = (
+    "SPICY_WEBHOOK_SECRET", "SPICY_WEBHOOK_SIGNING_KEY", "SPICY_SIGNING_KEY",
+    "SPICY_SECRET", "secret", "SECRET",
+)
+
+
+def _webhook_secret() -> str:
+    for name in _SECRET_NAMES:
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    return ""
+
+
 def _verify_signature(raw_body: bytes, headers) -> tuple[bool, dict]:
     """SpicyAPI callBackUrl signature (docs.spicyapi.ai/docs/webhooks).
 
@@ -58,9 +75,9 @@ def _verify_signature(raw_body: bytes, headers) -> tuple[bool, dict]:
     Secret: SPICY_WEBHOOK_SECRET (Spicy Console -> Webhooks -> Webhook signing key).
     Returns (ok, parsed_event).
     """
-    secret = (os.environ.get("SPICY_WEBHOOK_SECRET") or "").strip()
+    secret = _webhook_secret()
     if not secret:
-        log.error("SPICY_WEBHOOK_SECRET not set — rejecting callback")
+        log.error("Spicy webhook signing key not set (SPICY_WEBHOOK_SECRET) — rejecting callback")
         return False, {}
     ts = headers.get("X-Webhook-Timestamp") or ""
     sig = headers.get("X-Webhook-Signature") or ""
@@ -97,41 +114,28 @@ def _asset_url(payload: dict) -> str | None:
     return None
 
 
-def _mega_upload(user_id, task_id, kind, raw_bytes, content_type):
-    """Upload bytes to MEGA under vault/{user_id}/ using the master account.
+def _vault_client():
+    """Supabase client that may write to the private vault bucket (service role key)."""
+    from supabase import create_client
 
-    mega.py has no in-memory upload, so the bytes go through a temp file.
-    Returns the MEGA file handle.
-    """
-    import asyncio
-    import tempfile
+    url = (os.environ.get("SUPABASE_URL") or "").strip()
+    key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY") or "").strip()
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set")
+    return create_client(url, key)
 
-    # mega.py pins tenacity<6, which uses asyncio.coroutine (removed in Python 3.11).
-    # mega.py never uses the async path, so a no-op shim lets it import.
-    if not hasattr(asyncio, "coroutine"):
-        asyncio.coroutine = lambda f: f
-    import mega
-    email = os.environ.get("MEGA_EMAIL", "").strip()
-    password = os.environ.get("MEGA_PASSWORD", "").strip()
-    if not email or not password:
-        raise RuntimeError("MEGA_EMAIL / MEGA_PASSWORD not set in Render env")
 
-    m = mega.Mega().login(email, password)
-
-    folder_path = f"vault/{user_id}"
-    folder_id = m.find_path_descriptor(folder_path)
-    if not folder_id:
-        created = m.create_folder(folder_path)  # {"vault": id, "<user_id>": id}
-        folder_id = list(created.values())[-1]
-
-    ctype = (content_type or "").lower()
-    ext = "mp4" if kind == "video" else ("jpg" if "jpeg" in ctype or "jpg" in ctype else "png")
-    filename = f"{task_id}.{ext}"
-    with tempfile.NamedTemporaryFile(suffix="." + ext) as tmp:
-        tmp.write(raw_bytes)
-        tmp.flush()
-        uploaded = m.upload(tmp.name, dest=folder_id, dest_filename=filename)
-    return uploaded["f"][0]["h"]
+def _vault_upload(user_id, task_id, kind, raw_bytes, content_type):
+    """Save the file in the private vault bucket, in the user's own folder.
+    The vault site reads exactly this bucket (private-library-media) with signed links."""
+    ctype = (content_type or "").lower().split(";")[0].strip()
+    ext = {"image/jpeg": "jpg", "image/webp": "webp", "image/png": "png", "video/webm": "webm",
+           "video/quicktime": "mov"}.get(ctype) or ("mp4" if kind == "video" else "png")
+    path = f"{int(user_id)}/{task_id}.{ext}"
+    _vault_client().storage.from_(VAULT_BUCKET).upload(
+        path, raw_bytes, file_options={"content-type": ctype or ("video/mp4" if kind == "video" else "image/png"), "upsert": "true"}
+    )
+    return path
 
 
 def _update(sb, task_id, fields: dict) -> None:
@@ -144,8 +148,8 @@ def _update(sb, task_id, fields: dict) -> None:
 
 def _fail(sb, task_id, row: dict, message: str) -> None:
     """Mark failed and give back the credits held when the task was created."""
-    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
     held = int(row.get("charged") or 0)
+    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
     if held:
         _refund(row.get("user_id"), held)
 
@@ -200,31 +204,29 @@ def spicy_callback():
         return {"ok": True, "error": "download failed"}, 200
 
     try:
-        mega_handle = _mega_upload(user_id, task_id, kind, body, ctype)
+        storage_path = _vault_upload(user_id, task_id, kind, body, ctype)
     except Exception as e:
-        log.exception("MEGA upload failed")
-        _fail(sb, task_id, row, f"MEGA upload failed: {e}")
-        return {"ok": True, "error": "MEGA upload failed"}, 200
+        log.exception("vault upload failed")
+        _fail(sb, task_id, row, f"vault upload failed: {e}")
+        return {"ok": True, "error": "vault upload failed"}, 200
 
     # Credits were taken when the task was created; nothing more to charge.
-    _update(sb, task_id, {"status": "ready", "mega_handle": mega_handle, "content_type": ctype})
-    # Vault row in the vault's own layout (read by the mature site).
+    _update(sb, task_id, {"status": "ready", "storage_path": storage_path, "content_type": ctype})
+    # The vault row, in the layout the vault site reads. Nothing here names a model:
+    # the vault site returns this row to the user's browser.
     try:
+        title = "PercfectAI video" if kind == "video" else "PercfectAI image"
         sb.table(VAULT_TABLE).insert([{
             "user_id": user_id,
-            "title": (row.get("prompt") or "Untitled")[:80] or "Untitled",
-            "prompt": row.get("prompt") or "",
+            "title": title,
+            "prompt": None,
             "media_type": "video" if kind == "video" else "image",
-            "storage_path": f"mega:{mega_handle}",
+            "storage_path": storage_path,
+            "collection": "PercfectAI",
+            "tags": ["percfectai"],
             "source_app": "percfectai",
-            "metadata": {
-                "task_id": task_id,
-                "model_id": row.get("model_id"),
-                "mega_handle": mega_handle,
-                "content_type": ctype,
-                "charged": row.get("charged"),
-            },
+            "metadata": {"task_id": task_id},
         }]).execute()
     except Exception:
-        log.exception("vault row insert failed for task %s (file is in MEGA)", task_id)
-    return {"ok": True, "state": "succeeded", "mega_handle": mega_handle}, 200
+        log.exception("vault row insert failed for task %s (file is stored)", task_id)
+    return {"ok": True, "state": "succeeded", "stored": True}, 200
