@@ -1,5 +1,12 @@
 """Account settings — profile, password, social links, preferences."""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("account_settings", __name__)
 
 def init_app(app):
@@ -70,7 +77,7 @@ def _load_settings_user(user_id):
         return res.data or {}
 
 
-@app.context_processor
+@bp.context_processor
 def inject_share_context():
     handle = ""
     wallet = 0
@@ -153,7 +160,7 @@ def _get_billing_info(stripe_customer_id):
     return info
 
 
-@app.route("/settings/billing-portal")
+@bp.route("/settings/billing-portal")
 @login_required
 def settings_billing_portal():
     user_data = _load_settings_user(current_user.id)
@@ -174,7 +181,7 @@ def settings_billing_portal():
         return redirect(url_for("account_settings") + "#billing")
 
 
-@app.route("/settings", methods=["GET", "POST"])
+@bp.route("/settings", methods=["GET", "POST"])
 @login_required
 def account_settings():
     user_data = _load_settings_user(current_user.id)
