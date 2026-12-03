@@ -175,17 +175,45 @@ def spicy_upload_ref():
     return _save_ref(getattr(current_user, "id", None), kind, request.files.get("file"))
 
 
-def _vault_auth():
-    """Secret check only. Returns an error tuple, or None when the request is allowed."""
+def _vault_tokens():
+    """The tokens the vault's backend may present. Nothing to set up: both sides already hold the
+    same Supabase service key, so each derives the same token from it (the key itself is never
+    sent). VAULT_SHARED_SECRET still works if it is set."""
+    import hashlib
     import hmac
     import os
 
-    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
-    if not secret:
+    out = []
+    explicit = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
+    if explicit:
+        out.append(explicit)
+    key = (os.environ.get("SUPABASE_KEY") or "").strip()
+    if key:
+        out.append(hmac.new(key.encode(), b"vault-actions-v1", hashlib.sha256).hexdigest())
+    return out
+
+
+def _vault_auth():
+    """Token check only. Returns an error tuple, or None when the request is allowed."""
+    import hmac
+
+    tokens = _vault_tokens()
+    if not tokens:
         return {"ok": False, "error": "Not available yet."}, 503
-    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
+    given = request.headers.get("X-Vault-Secret", "")
+    ok = False
+    for t in tokens:
+        ok = hmac.compare_digest(given, t) or ok
+    if not ok:
         return {"ok": False, "error": "Not allowed."}, 403
     return None
+
+
+@spicy_gen.route("/api/spicy/vault-ping", methods=["POST"])
+def spicy_vault_ping():
+    """Lets the vault backend check that both sides agree on the token. Returns nothing else."""
+    err = _vault_auth()
+    return err if err else {"ok": True}
 
 
 def _vault_person(user_id):
@@ -309,15 +337,11 @@ def _vault_gate(want_type):
     Returns (ctx, None) when fine, or (None, (json, status)) to send back. ctx holds user_id,
     the library item, the person's balance, and a 6-hour private link to the item's file.
     Nothing is held or charged here."""
-    import hmac
-    import os
     import re
 
-    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
-    if not secret:
-        return None, ({"ok": False, "error": "Not available yet."}, 503)
-    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
-        return None, ({"ok": False, "error": "Not allowed."}, 403)
+    err = _vault_auth()
+    if err:
+        return None, err
     d = request.get_json(silent=True) or {}
     sb = getattr(current_app, "supabase", None)
     item_id = str(d.get("item_id") or "").strip().lower()
