@@ -138,3 +138,17 @@ def _wire_price() -> None:
 
 
 _wire_price()
+
+
+def _wire_supabase() -> None:
+    try:
+        import app as app_mod
+        import supabase_init
+        flask_app = getattr(app_mod, "app", None)
+        if flask_app is not None:
+            supabase_init.init_app(flask_app)
+    except Exception:
+        pass
+
+
+_wire_supabase()
