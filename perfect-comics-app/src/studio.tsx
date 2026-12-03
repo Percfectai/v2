@@ -738,6 +738,16 @@ export function Studio() {
   }
 
   const [fastPreview, setFastPreview] = useState(false);
+  const [exampleCovers, setExampleCovers] = useState<{ style: string; file: string; title?: string }[]>([]);
+  const [coverPick, setCoverPick] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch(`${import.meta.env.BASE_URL}covers/manifest.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m) => Array.isArray(m?.covers) && setExampleCovers(m.covers))
+      .catch(() => {});
+  }, []);
+  // The cover beside the studio follows the chosen art style (or the visitor's pick).
+  const exampleCover = exampleCovers.find((c) => c.style === (coverPick ?? issue?.styleId));
 
   function setLetters(n: number, letters: Letter[]) {
     patchPage(n, (p) => ({ ...p, letters }));
@@ -1595,7 +1605,16 @@ export function Studio() {
           />
         ) : (
           <aside className="samplecover">
-            <img src={`${import.meta.env.BASE_URL}example-cover.jpg`} alt="Example comic cover" />
+            <img src={exampleCover ? `${import.meta.env.BASE_URL}covers/${exampleCover.file}` : `${import.meta.env.BASE_URL}example-cover.jpg`} alt={exampleCover?.title || "Example comic cover"} />
+            {exampleCovers.length > 1 && (
+              <div className="coverdots" role="group" aria-label="Example covers">
+                {exampleCovers.map((c) => (
+                  <button key={c.style} type="button" className={c.style === exampleCover?.style ? "on" : ""} onClick={() => setCoverPick(c.style)}>
+                    {styleById(c.style as StyleId).label}
+                  </button>
+                ))}
+              </div>
+            )}
           </aside>
         )}
       </div>

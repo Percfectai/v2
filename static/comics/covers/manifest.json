@@ -1,0 +1,4 @@
+{
+  "note": "Example covers shown beside the studio. One per art style. Add a file next to this one and a line below. The style id must match src/lib/comics/catalog.ts. Until a style has its own cover, ../example-cover.jpg is shown.",
+  "covers": []
+}
