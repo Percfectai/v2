@@ -389,11 +389,13 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
             "user_id": user_id,
             "kind": kind,
             "model_id": model,
+            "prompt": (payload.get("prompt") or "")[:4000],
             "status": "pending",
-            "usd_cost": usd,  # what this creation costs us; the prompt is never stored
+            "usd_cost": usd,
             "charged": held,
-            "key_label": key_label,  # SpicyAPI only lets the creating key look the task up again
+            "key_label": key_label,
             "cb_token": cb_token,
+            "storage_path": ",".join(payload.get("image_urls") or [])[:2000],
         }]).execute()
     except Exception:
         log.exception("spicy pending row insert failed task=%s", result.get("task_id"))
