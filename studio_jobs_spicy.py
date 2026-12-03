@@ -220,7 +220,7 @@ def _release(user_id, held: int) -> None:
 
 def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, cost: int, extra_meta: dict):
     is_admin = bool(payload.get("is_admin"))
-    key = spicy_keys.use_key()
+    key_label, key = spicy_keys.use_key_labeled()
     held = _hold(user_id, cost, is_admin)
     meta = {
         "user_id": user_id,
@@ -258,6 +258,7 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
             "prompt": meta["prompt"],
             "status": "pending",
             "charged": held,
+            "key_label": key_label,  # SpicyAPI only lets the creating key look the task up again
         }]).execute()
     except Exception:
         log.exception("spicy pending row insert failed task=%s", result.get("task_id"))
