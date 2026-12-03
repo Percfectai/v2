@@ -127,9 +127,7 @@ def _sniff_ref(data: bytes, kind: str):
 
 def _save_ref(user_id, kind, f):
     """Check and save one reference file privately. Returns (json, status)."""
-    import os
     import time
-    import uuid
 
     if kind not in ("image", "audio", "video") or f is None:
         return {"ok": False, "error": "Choose a file first."}, 400
@@ -145,23 +143,9 @@ def _save_ref(user_id, kind, f):
     if not sniffed:
         return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
     ext, ctype = sniffed
-    sb = getattr(current_app, "supabase", None)
-    if sb is None:
-        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
-    path = f"_refs/{int(user_id)}/{uuid.uuid4().hex}.{ext}"
-    try:
-        bucket = sb.storage.from_("private-library-media")
-        bucket.upload(path, data, file_options={"content-type": ctype, "upsert": "true"})
-        signed = bucket.create_signed_url(path, 6 * 3600)
-        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
-    except Exception as e:
-        log.warning("ref upload failed: %s", e)
-        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
-    if url and not url.startswith("http"):
-        base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
-        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
-    if not url:
-        return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
+    import base64
+    b64 = base64.b64encode(data).decode("ascii")
+    url = f"data:{ctype};base64,{b64}"
     _UPLOAD_LOG[user_id] = recent + [now]
     return {"ok": True, "url": url, "kind": kind}, 200
 
