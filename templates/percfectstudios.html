@@ -58,6 +58,7 @@
 
         {# Middle: refs stacked vertically 1 / 2 / 3 #}
         <div class="photos-col photos-col-refs" id="photo-refs-block">
+          <div class="pf-vault pf-spicy-only" id="pf-vault-img"></div>
           <div class="ref-box ref-box-stack" id="img-ref-slots" data-lib-drop="image" aria-label="References">
             <div class="ref-cell" data-slot="0" id="img-ref-0" tabindex="0" role="button" aria-label="Photo 1" onclick="photoPickSlot(0)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(0);}"></div>
             <div class="ref-cell" data-slot="1" id="img-ref-1" tabindex="0" role="button" aria-label="Photo 2" onclick="photoPickSlot(1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(1);}"></div>
@@ -263,6 +264,7 @@
         </div>
 
         <div class="photos-col photos-col-refs" id="vid-refs-col">
+          <div class="pf-vault pf-spicy-only" id="pf-vault-vid"></div>
           <div class="vid-refs-head">
             <span class="photos-adv-label" style="margin:0;">References</span>
             <div class="vid-refs-actions" title="P = your Percfect library · + = photo from your computer">
@@ -293,6 +295,9 @@
           <img id="drop-preview" src="" alt="" style="display:none" />
           <span id="drop-label" style="display:none"></span>
         </div>
+
+        {# Spicy only: settings move here so references can sit in the middle, like Photos #}
+        <div class="photos-col photos-col-adv pf-spicy-only" id="vid-adv-col"></div>
       </div>
 
       {# PORTION 2 Extend · same July-15 chrome · 6/8/10 · trim if too long #}
@@ -335,6 +340,7 @@
           </div>
           <input type="file" id="extend-file-input" accept="video/mp4,video/*,.mp4" style="display:none" />
           <input type="hidden" id="extend-video-url" value="" />
+          <div class="pf-vault pf-spicy-only" id="pf-vault-ext"></div>
           {# QT-style: yellow range = keep · two handles · scrub · Trim saves NEW source · then Extend #}
           <div id="extend-trim-wrap" class="extend-trim-wrap">
             <p class="credit-note" style="margin:0 0 .4rem;text-align:left;">

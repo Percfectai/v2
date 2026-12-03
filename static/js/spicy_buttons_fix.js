@@ -280,18 +280,39 @@
       .then(function () { btn.disabled = false; btn.textContent = text; refreshPrices(); });
   }
 
+  // Pictures and clips from this computer are saved privately first, so Spicy gets a link it can read.
+  window.PF_VAULT = { name: VAULT_NAME, url: VAULT_URL };
+  function upload(file, kind) {
+    return window.pfUpload ? window.pfUpload(file, kind) : Promise.reject(new Error('Not ready yet. Refresh the page.'));
+  }
+  function resolveRefs(slots) {
+    var jobs = [];
+    (slots || []).forEach(function (r) {
+      if (!r) return;
+      var u = r.url || (r.preview && /^https?:/.test(String(r.preview)) ? r.preview : '');
+      if (u) jobs.push(Promise.resolve(u)); else if (r.file) jobs.push(upload(r.file, 'image'));
+    });
+    return Promise.all(jobs);
+  }
+  function busy(btn, word, promise) {
+    var old = btn.textContent; btn.disabled = true; btn.textContent = word;
+    var back = function () { btn.disabled = false; btn.textContent = old; refreshPrices(); };
+    return promise.then(function (v) { back(); return v; }, function (e) { back(); throw e; });
+  }
+  function fail(e) { toast((e && e.message) || 'Couldn\'t upload that. Please try again.', true); }
+
   // ── Photos ──────────────────────────────────────────────────
   var imgBtn = document.getElementById('img-mature-btn');
   if (imgBtn) {
     imgBtn.onclick = function (e) {
       e.preventDefault();
       var prompt = (document.getElementById('img-prompt') || document.getElementById('prompt') || {}).value || '';
-      var refs = refUrls(photoSlots());
-      if (refs.files) { toast('Spicy can only use references from your library or a link right now.', true); return; }
-      var io = (window.pfSpicyOpts ? window.pfSpicyOpts('img') : {});
-      try { io.style = photoActiveStyle(); } catch (e2) {}
-      try { var ar = photoAspectRatio(); if (ar && ar !== 'auto') io.aspect_ratio = ar; } catch (e3) {}
-      launch(imgBtn, 'image_spicy', 'Image', Object.assign({ prompt: prompt, image_urls: refs.urls }, io));
+      busy(imgBtn, 'Uploading…', resolveRefs(photoSlots())).then(function (urls) {
+        var io = (window.pfSpicyOpts ? window.pfSpicyOpts('img') : {});
+        try { io.style = photoActiveStyle(); } catch (e2) {}
+        try { var ar = photoAspectRatio(); if (ar && ar !== 'auto') io.aspect_ratio = ar; } catch (e3) {}
+        launch(imgBtn, 'image_spicy', 'Image', Object.assign({ prompt: prompt, image_urls: urls }, io));
+      }).catch(fail);
     };
   }
 
@@ -301,13 +322,13 @@
     vidBtn.onclick = function (e) {
       e.preventDefault();
       var prompt = (document.getElementById('vid-prompt') || document.getElementById('prompt') || {}).value || '';
-      var refs = refUrls(videoSlots());
-      if (refs.files) { toast('Spicy can only use references from your library or a link right now.', true); return; }
-      if (!refs.urls.length) { toast('Add a reference image to make a Spicy video.', true); return; }
-      launch(vidBtn, 'video_spicy', 'Video', Object.assign({
-        prompt: prompt, duration_seconds: getDuration('vid'), image_urls: refs.urls,
-        resolution: window._vidRes || '480p', aspect_ratio: window._vidAspect || '16:9',
-      }, window.pfSpicyOpts ? window.pfSpicyOpts('vid') : {}));
+      if (!videoSlots().some(Boolean)) { toast('Add a reference image to make a Spicy video.', true); return; }
+      busy(vidBtn, 'Uploading…', resolveRefs(videoSlots())).then(function (urls) {
+        launch(vidBtn, 'video_spicy', 'Video', Object.assign({
+          prompt: prompt, duration_seconds: getDuration('vid'), image_urls: urls,
+          resolution: window._vidRes || '480p', aspect_ratio: window._vidAspect || '16:9',
+        }, window.pfSpicyOpts ? window.pfSpicyOpts('vid') : {}));
+      }).catch(fail);
     };
   }
 
@@ -318,12 +339,17 @@
       e.preventDefault();
       var prompt = (document.getElementById('extend-prompt') || document.getElementById('prompt') || {}).value || '';
       var vidUrl = '';
-      var vidEl = document.getElementById('extend-preview-video') || document.querySelector('#extend-preview video');
+      var vidEl = document.getElementById('extend-preview-video') || document.getElementById('extend-drop-preview') || document.querySelector('#extend-preview video');
       if (vidEl && vidEl.src) vidUrl = vidEl.src;
       if (!vidUrl && vidEl) { var srcTag = vidEl.querySelector && vidEl.querySelector('source'); if (srcTag) vidUrl = srcTag.src || ''; }
       if (!vidUrl) vidUrl = (document.getElementById('extend-video-url') || {}).value || '';
-      if (!vidUrl) { toast('Load a video first before extending.', true); return; }
-      launch(extBtn, 'extend_spicy', 'Extend', Object.assign({ prompt: prompt, duration_seconds: getDuration('extend'), video_url: vidUrl, resolution: window._vidRes || '480p' }, window.pfSpicyOpts ? window.pfSpicyOpts('ext') : {}));
+      var picked = window._extendInput || {};
+      var local = picked.file && (!vidUrl || /^blob:/.test(vidUrl));
+      if (!vidUrl) vidUrl = picked.url || '';
+      if (!vidUrl && !local) { toast('Load a video first before extending.', true); return; }
+      busy(extBtn, 'Uploading…', local ? upload(picked.file, 'video') : Promise.resolve(vidUrl)).then(function (url) {
+        launch(extBtn, 'extend_spicy', 'Extend', Object.assign({ prompt: prompt, duration_seconds: getDuration('extend'), video_url: url, resolution: window._vidRes || '480p' }, window.pfSpicyOpts ? window.pfSpicyOpts('ext') : {}));
+      }).catch(fail);
     };
   }
 

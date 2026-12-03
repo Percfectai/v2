@@ -82,6 +82,7 @@
       .then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (d) { if (!d.ok) throw new Error(d.error || 'Couldn\'t save that. Please try again.'); return d.url; });
   }
+  window.pfUpload = sendFile;
   function paintFrame(sect) {
     var box = document.querySelector('.pf-frame[data-frame="' + sect + '"]');
     if (!box) return;
@@ -218,9 +219,52 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchAll); else watchAll();
   setInterval(tick, 800);
 
+  // ── Spicy layout on Videos: prompt · references (middle) · settings (right), like Photos ──
+  // Normal keeps its own layout (video screen in the middle). The settings are moved, not copied,
+  // so every control keeps working and goes back where it was when switching to Normal.
+  var moved = null;
+  function bundle(n) { var w = n.nextElementSibling; return w && w.classList.contains('pf-why') ? [n, w] : [n]; }
+  function layoutVideos(spicy) {
+    var adv = $('vid-adv-col'); if (!adv) return;
+    if (!moved) {
+      moved = [];
+      [['Length', $('vid-duration-chips')], ['Shape', $('vid-aspect-chips')], ['Resolution', $('vid-res-chips')],
+       ['', document.querySelector('.pf-extra[data-sect="vid"]')], ['', $('duration-note')]].forEach(function (x) {
+        if (!x[1]) return;
+        var marker = document.createComment('pf'); x[1].parentNode.insertBefore(marker, x[1]);
+        moved.push({ label: x[0], node: x[1], marker: marker });
+      });
+    }
+    if (spicy) {
+      adv.innerHTML = '';
+      moved.forEach(function (m) {
+        if (m.label) { var l = document.createElement('div'); l.className = 'photos-adv-label'; l.textContent = m.label; adv.appendChild(l); }
+        bundle(m.node).forEach(function (n) { adv.appendChild(n); });
+      });
+    } else {
+      moved.forEach(function (m) {
+        var parts = bundle(m.node), at = m.marker;
+        parts.forEach(function (n) { at.parentNode.insertBefore(n, at.nextSibling); at = n; });
+      });
+      adv.innerHTML = '';
+    }
+  }
+  function vaultNotes() {
+    var v = window.PF_VAULT || { name: 'pornvault.si', url: 'https://pornvault.si' };
+    var html = '<b>Private by design.</b> Spicy creations never show on this site. They are kept on ' +
+      '<a href="' + v.url + '" target="_blank" rel="noopener">' + v.name + '</a> and open with your same PercfectAI username and password, ' +
+      'so your personal content stays completely private.';
+    ['pf-vault-img', 'pf-vault-vid'].forEach(function (id) { var el = $(id); if (el && !el.firstChild) el.innerHTML = html; });
+    var ext = $('pf-vault-ext');
+    if (ext && !ext.firstChild) ext.innerHTML = '<b>Extending a Spicy creation?</b> Open it in <a href="' + v.url + '" target="_blank" rel="noopener">' + v.name +
+      '</a> and press Extend there. Your PercfectAI credits are checked and held first. A video from your computer or library works here too.';
+  }
+
   function apply(mode) {
     var spicy = mode === 'spicy';
     document.body.classList.toggle('spicy-mode', spicy);
+    layoutVideos(spicy);
+    vaultNotes();
     Array.prototype.forEach.call(document.querySelectorAll('.pf-mode-seg button'), function (b) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode));
     });

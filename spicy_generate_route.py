@@ -102,6 +102,12 @@ _UPLOAD_LOG: dict = {}
 
 def _sniff_ref(data: bytes, kind: str):
     """(extension, content type) when the bytes really are an allowed image or audio file."""
+    if kind == "video":
+        if data[4:8] == b"ftyp":
+            return ("mov", "video/quicktime") if data[8:10] == b"qt" else ("mp4", "video/mp4")
+        if data[:4] == b"\x1a\x45\xdf\xa3":
+            return "webm", "video/webm"
+        return None
     if kind == "audio":
         if data[:3] == b"ID3" or (len(data) > 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
             return "mp3", "audio/mpeg"
@@ -130,20 +136,20 @@ def spicy_upload_ref():
 
     kind = (request.form.get("kind") or "").strip().lower()
     f = request.files.get("file")
-    if kind not in ("image", "audio") or f is None:
+    if kind not in ("image", "audio", "video") or f is None:
         return {"ok": False, "error": "Choose a file first."}, 400
     user_id = getattr(current_user, "id", None)
     now = time.time()
     recent = [x for x in _UPLOAD_LOG.get(user_id, []) if now - x < 3600]
     if len(recent) >= 30:
         return {"ok": False, "error": "That's a lot of uploads. Try again in a little while."}, 429
-    limit = (8 if kind == "audio" else 12) * 1024 * 1024
+    limit = {"audio": 8, "image": 12, "video": 45}[kind] * 1024 * 1024
     data = f.read(limit + 1)
     if len(data) > limit:
         return {"ok": False, "error": "That file is too big."}, 413
     sniffed = _sniff_ref(data, kind)
     if not sniffed:
-        return {"ok": False, "error": "Use a JPG, PNG, WEBP or GIF picture." if kind == "image" else "Use an MP3 or WAV file."}, 400
+        return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
     ext, ctype = sniffed
     sb = getattr(current_app, "supabase", None)
     if sb is None:
@@ -164,6 +170,93 @@ def spicy_upload_ref():
         return {"ok": False, "error": "Couldn't save that. Please try again."}, 500
     _UPLOAD_LOG[user_id] = recent + [now]
     return {"ok": True, "url": url, "kind": kind}
+
+
+@spicy_gen.route("/api/spicy/vault-extend", methods=["POST"])
+def spicy_vault_extend():
+    """Extend a creation from inside the vault.
+
+    The vault site can't take credits. It sends this one request, signed with the shared secret
+    (env VAULT_SHARED_SECRET, header X-Vault-Secret), naming the person and the library item.
+    PercfectAI then does everything that involves money, in this order: check the item is the
+    person's own video, price it, check their balance, hold the credits, and only then start the
+    creation. If anything fails the credits are not taken (or are given straight back).
+    With "quote_only": true it only returns the price and the person's balance.
+
+    JSON: {user_id, item_id, duration_seconds, resolution, prompt?, seed?, look?, sound?,
+           quote_only?}"""
+    import hmac
+    import os
+
+    secret = (os.environ.get("VAULT_SHARED_SECRET") or "").strip()
+    if not secret:
+        return {"ok": False, "error": "Not available yet."}, 503
+    if not hmac.compare_digest(request.headers.get("X-Vault-Secret", ""), secret):
+        return {"ok": False, "error": "Not allowed."}, 403
+    d = request.get_json(silent=True) or {}
+    sb = getattr(current_app, "supabase", None)
+    try:
+        user_id = int(d.get("user_id"))
+        item_id = int(d.get("item_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Missing details."}, 400
+    if sb is None:
+        return {"ok": False, "error": "Please try again."}, 503
+
+    from studio_jobs_spicy import SPICY_HANDLERS, SpicyUserError, video_quote
+
+    try:
+        item = (sb.table("private_library_items").select("id,user_id,media_type,storage_path")
+                .eq("id", item_id).eq("user_id", user_id).limit(1).execute().data or [None])[0]
+        person = (sb.table("users").select("picture_credits,video_credits")
+                  .eq("id", user_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        log.exception("vault extend lookup failed")
+        return {"ok": False, "error": "Please try again."}, 503
+    if not item or item.get("media_type") != "video" or not item.get("storage_path") or not person:
+        return {"ok": False, "error": "That video wasn't found in your library."}, 404
+    if not _has_consent(user_id):
+        return {"ok": False, "error": "Please accept the Spicy terms on PercfectAI first.", "consent_required": True}, 403
+
+    q = video_quote(0, d.get("duration_seconds"), d.get("resolution"), extend=True)
+    try:
+        import app as a
+
+        balance = int(a.credit_balance(person))
+    except Exception:
+        balance = None
+    if d.get("quote_only"):
+        return {"ok": True, "credits": q["credits"], "duration": q["duration"], "balance": balance}
+    if balance is not None and balance < q["credits"]:
+        return {"ok": False, "credits": q["credits"], "balance": balance,
+                "error": f"This needs {q['credits']:,} credits and you have {balance:,}. Buy credits on PercfectAI to continue."}, 402
+
+    try:
+        signed = sb.storage.from_("private-library-media").create_signed_url(item["storage_path"], 6 * 3600)
+        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+    except Exception:
+        log.exception("vault extend sign failed")
+        return {"ok": False, "error": "Please try again."}, 503
+    if url and not url.startswith("http"):
+        base = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    if not url:
+        return {"ok": False, "error": "Please try again."}, 503
+
+    payload = {
+        "user_id": user_id, "is_admin": False, "video_url": url,
+        "prompt": d.get("prompt") or "", "duration_seconds": d.get("duration_seconds") or 6,
+        "resolution": d.get("resolution") or "", "seed": d.get("seed"),
+        "look": d.get("look") or "", "sound": d.get("sound"),
+    }
+    try:
+        result = SPICY_HANDLERS["extend_spicy"](user_id, payload)
+        return {"ok": True, **result}, 200
+    except SpicyUserError as e:
+        return {"ok": False, "error": str(e)}, (402 if "credits" in str(e) else 400)
+    except Exception:
+        log.exception("vault extend failed user=%s", user_id)
+        return {"ok": False, "error": "Couldn't start. You were not charged. Please try again."}, 500
 
 
 @spicy_gen.route("/percfectstudios/generate-spicy", methods=["POST"])

@@ -106,3 +106,14 @@ body.theme-videos:not(.spicy-mode) .pf-mode-seg .pf-thumb{background:linear-grad
 @keyframes pfFlash{0%{box-shadow:0 0 0 0 rgba(255,45,149,.9),0 0 40px rgba(255,45,149,.28)}100%{box-shadow:0 0 0 14px rgba(255,45,149,0),0 0 40px rgba(255,45,149,.28)}}
 body.spicy-mode .pf-flash{animation:pfFlash .8s ease-out}
 .pf-ref-note{font-size:.76rem;line-height:1.35;text-align:center;color:#ff9fcb;margin:.4rem .5rem 0}
+
+/* Videos in Spicy: prompt, references in the middle, settings on the right (Normal is unchanged) */
+body.spicy-mode.theme-videos .videos-board-gen{grid-template-areas:"prompt refs adv"}
+body.spicy-mode.theme-videos .videos-board-gen .photos-col-mid{display:none !important}
+body.spicy-mode.theme-videos .videos-board-gen .photos-col-adv{grid-area:adv}
+@media (max-width:800px){
+  body.spicy-mode.theme-videos .videos-board-gen{grid-template-areas:"prompt" "refs" "adv"}
+}
+.pf-vault{font-size:.78rem;line-height:1.45;color:#ffd0e6;background:rgba(255,45,149,.1);border:1px solid rgba(255,45,149,.35);border-radius:12px;padding:.6rem .75rem;margin:0 0 .6rem;text-align:left}
+.pf-vault b{color:#fff}
+.pf-vault a{color:#ff9fcb;text-decoration:underline}
