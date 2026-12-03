@@ -1,0 +1,1125 @@
+"""Blueprint: studios_hub"""
+from flask import Blueprint
+bp = Blueprint("studios_hub", __name__)
+
+def init_app(app):
+    if bp.name not in getattr(app, "blueprints", {}):
+        app.register_blueprint(bp)
+
+# ── PercfectStudios hub + dedicated pages ─────────────────
+def _studio_user_credits():
+    """Studio credit badge row. V2 may lack optional columns like has_purchased."""
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = (
+                supabase.table("users")
+                .select("picture_credits,video_credits,images_today,videos_today,is_admin")
+                .eq("id", current_user.id)
+                .single()
+                .execute()
+            )
+            user_data = dict(res.data or {})
+            purchased = bool(user_data.get("is_admin"))
+            try:
+                r2 = (
+                    supabase.table("users")
+                    .select("has_purchased")
+                    .eq("id", current_user.id)
+                    .single()
+                    .execute()
+                )
+                purchased = purchased or bool((r2.data or {}).get("has_purchased"))
+            except Exception:
+                pass
+            user_data["has_purchased"] = purchased
+        except Exception:
+            app.logger.exception("studio user credits load failed")
+            user_data = None
+    return user_data
+
+
+@app.route("/percfectstudios")
+def percfectstudios():
+    """Studio Homebase — same as / (new diner hub)."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
+
+
+@app.route("/studios")
+@app.route("/studios/")
+@app.route("/home")
+@app.route("/homebase")
+def studios_hub_alias():
+    """Aliases for homepage (new diner hub)."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
+
+
+@app.route("/percfectstudios/hub-legacy")
+def percfectstudios_hub_legacy():
+    return render_template("percfect_studio_hub.html", user=_studio_user_credits())
+
+
+@app.route("/studios/percfectphotos")
+@app.route("/studios/photos")  # natural alias — was 404; product path is /percfectstudios/photos
+@app.route("/percfectphotos")
+@app.route("/percfectstudios/photos")
+@app.route("/studio/photos")
+def percfect_photos():
+    """PERCFECT PHOTOS — full studio (refs, library pick, batch of 10, real credits)."""
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="photos",
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+    )
+
+
+@app.route("/percfectstudios/photos-mock")
+def percfect_photos_mock():
+    """Broken mock shell kept only for design reference — not the product path."""
+    return render_template(
+        "photos_live.html",
+        user=_studio_user_credits(),
+    )
+
+
+def _render_videos_product():
+    """Product Videos board only (percfectstudios.html). Does not touch videos_live or other pages."""
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="videos",
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+        video_ref_rate=VIDEO_REF_CREDITS_PER_SECOND,
+        video_extend_rate=VIDEO_EXTEND_CREDITS_PER_SECOND,
+    )
+
+
+@app.route("/studios/percfectvideos")
+@app.route("/studios/videos")
+@app.route("/percfectvideos")
+@app.route("/percfectstudios/videos")
+@app.route("/studio/videos")
+def percfect_videos():
+    """PERCFECT VIDEOS — full studio (animate, extend, library). Hardwired board.
+
+    Product path = percfectstudios.html videos mode (July 16 Claude test state).
+    Not the thin videos_live mock.
+    """
+    return render_template(
+        "percfectstudios.html",
+        user=_studio_user_credits(),
+        studio_mode="videos",
+    )
+
+@app.route("/percfectstudios/videos-legacy")
+def percfect_videos_legacy():
+    """Bookmark alias — same product board."""
+    return _render_videos_product()
+
+
+@app.route("/percfectstudios/videos-mock")
+def percfect_videos_mock():
+    """Leave videos_live alone — separate mock page, not product."""
+    return render_template(
+        "videos_live.html",
+        user=_studio_user_credits(),
+    )
+
+
+
+@app.route("/studios/characters")
+def studios_characters_alias():
+    return redirect("/studios/percfectcharacter")
+
+
+@app.route("/studios/the-arena")
+@app.route("/studios/arena")
+def studios_arena_alias():
+    return redirect("/studios/percfectcharacter/arena")
+
+
+def _the_dome_embed_url() -> str:
+    """Published THE DOME booth URL (Grok App Builder). HTTPS + host allowlist only."""
+    raw = (os.getenv("THE_DOME_URL") or os.getenv("DOME_APP_URL") or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return ""
+    if parsed.scheme != "https" or not parsed.hostname:
+        return ""
+    host = parsed.hostname.lower()
+    allowed = host in {
+        "grok.com",
+        "percfectai.com",
+        "www.percfectai.com",
+        "percfectstudios.onrender.com",
+    } or host.endswith((".grok.com", ".grok-sandbox.com"))
+    if not allowed:
+        return ""
+    return raw.split("#", 1)[0]
+
+
+@app.route("/studios/the-dome")
+@app.route("/studios/dome")
+@app.route("/the-dome")
+@login_required
+def the_dome_page():
+    """THE DOME — living 3D stage + silent director booth. Login required (3D private)."""
+    return render_template(
+        "the_dome.html",
+        user=_studio_user_credits(),
+        dome_url=_the_dome_embed_url(),
+    )
+
+
+@app.route("/studios/motion")
+def studios_motion_alias():
+    return redirect("/studios/percfectmotion")
+
+
+@app.route("/percfectstudios/recent")
+def recent_generations():
+    try:
+        res = supabase.table("generations")\
+            .select("output_url,prompt,type")\
+            .eq("type", "image")\
+            .order("created_at", desc=True)\
+            .limit(9)\
+            .execute()
+        return jsonify(res.data or [])
+    except Exception:
+        return jsonify([])
+
+
+@app.route("/api/my-library")
+def my_library():
+    """Logged-in user's own media only: characters, photos, videos, motion backgrounds.
+
+    Session cookie OR X-API-Key (Chrome extension / Kodi). Never wipe the whole
+    characters list if one row fails serialize.
+    """
+    uid = None
+    if current_user.is_authenticated:
+        uid = current_user.id
+    else:
+        key = request.headers.get("X-API-Key")
+        if key:
+            try:
+                res = (
+                    supabase.table("users")
+                    .select("id")
+                    .or_(f"api_key1.eq.{key},api_key2.eq.{key}")
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    uid = res.data[0]["id"]
+            except Exception:
+                app.logger.exception("my-library API key lookup failed")
+    if not uid:
+        return jsonify({"error": "Not authenticated"}), 401
+    characters = []
+    photos = []
+    videos = []
+    backgrounds = []
+
+    # ── Characters (same resilience as character_list) ──
+    try:
+        try:
+            cres = (
+                supabase.table("characters")
+                .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at,versions,active_version_id")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
+        except Exception:
+            cres = (
+                supabase.table("characters")
+                .select("id,name,gender,images,primary_image_url,spin_video_url,prompt,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
+        for c in (cres.data or []):
+            try:
+                ser = _serialize_character(c)
+                imgs = [u for u in (ser.get("images") or []) if isinstance(u, str) and u]
+                primary = ser.get("primary_image_url") or (imgs[0] if imgs else "") or c.get("primary_image_url") or ""
+                if not primary:
+                    # last resort: unwrap packed images field
+                    shots, _v, _a = _split_images_field(c.get("images"))
+                    primary = (shots[0] if shots else "") or ""
+                    if shots and not imgs:
+                        imgs = shots
+                characters.append({
+                    "kind": "character",
+                    "id": ser.get("id") or c.get("id"),
+                    "name": ser.get("name") or c.get("name") or "Unnamed",
+                    "url": primary,
+                    "primary_image_url": primary,
+                    "images": imgs,
+                    "spin_video_url": ser.get("spin_video_url") or c.get("spin_video_url"),
+                    "gender": ser.get("gender") or c.get("gender"),
+                    "prompt": ser.get("prompt") or c.get("prompt"),
+                    "thumb": primary,
+                    "versions": ser.get("versions") or [],
+                    "active_version_id": ser.get("active_version_id") or "v1",
+                })
+            except Exception as e:
+                app.logger.warning("my-library serialize character %s failed: %s", c.get("id"), e)
+                primary = c.get("primary_image_url") or ""
+                if not primary:
+                    shots, _v, _a = _split_images_field(c.get("images"))
+                    primary = shots[0] if shots else ""
+                if not primary and not c.get("id"):
+                    continue
+                characters.append({
+                    "kind": "character",
+                    "id": c.get("id"),
+                    "name": c.get("name") or "Unnamed",
+                    "url": primary,
+                    "primary_image_url": primary,
+                    "images": [primary] if primary else [],
+                    "spin_video_url": c.get("spin_video_url"),
+                    "gender": c.get("gender"),
+                    "prompt": c.get("prompt"),
+                    "thumb": primary,
+                    "versions": [],
+                    "active_version_id": "v1",
+                })
+    except Exception:
+        app.logger.exception("my-library characters query failed for user %s", uid)
+
+    # ── Generations → photos / videos / backgrounds ──
+    try:
+        # Finish any videos that timed out here but completed on xAI's side
+        _reclaim_pending_videos(uid)
+    except Exception:
+        app.logger.exception("my-library pending-video reclaim failed for user %s", uid)
+    try:
+        # source_page / chain_id may be missing until migrations run — fall back.
+        try:
+            gres = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,source_page,chain_id,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
+        except Exception:
+            gres = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,created_at")
+                .eq("user_id", uid)
+                .order("created_at", desc=True)
+                .limit(400)
+                .execute()
+            )
+        for g in (gres.data or []):
+            try:
+                gtype = (g.get("type") or "").lower()
+                url = g.get("output_url") or g.get("preview_url") or ""
+                if not url:
+                    continue
+                # Still rendering on xAI / dead jobs — not showable media
+                if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
+                    continue
+                prompt = g.get("prompt") or ""
+                prev = (g.get("preview_url") or "").strip()
+                # Video posters must be a real still — never the mp4 URL itself
+                if gtype == "video":
+                    thumb = prev if (prev and prev != url and not any(
+                        ext in prev.lower() for ext in (".mp4", ".webm", ".mov")
+                    )) else ""
+                else:
+                    thumb = prev or url
+                from video_chains import parse_video_chain_id
+                chain_id = parse_video_chain_id(g) or (str(g.get("id")) if gtype == "video" else "")
+                item = {
+                    "id": g.get("id"),
+                    "url": url,
+                    "thumb": thumb,
+                    "preview_url": thumb if gtype == "video" else (prev or url),
+                    "name": (prompt[:60] if prompt else gtype) or "media",
+                    "prompt": prompt,
+                    "type": gtype,
+                    "created_at": g.get("created_at"),
+                    "chain_id": chain_id or None,
+                }
+                if gtype == "image" and "motion filled background" in prompt.lower():
+                    backgrounds.append({
+                        **item,
+                        "kind": "background",
+                        "label": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                        "name": prompt.replace("Motion filled background:", "").strip() or "Motion scene",
+                    })
+                elif gtype == "video":
+                    videos.append({**item, "kind": "video"})
+                elif gtype == "image":
+                    photos.append({**item, "kind": "photo"})
+                else:
+                    if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+                        videos.append({**item, "kind": "video"})
+                    else:
+                        photos.append({**item, "kind": "photo"})
+            except Exception as e:
+                app.logger.warning("my-library generation row %s failed: %s", g.get("id"), e)
+    except Exception:
+        app.logger.exception("my-library generations query failed for user %s", uid)
+
+    cards = []
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("id,name,gender,card_art_url,card_serial,primary_image_url,card_level,card_xp")
+            .eq("user_id", uid)
+            .order("created_at", desc=True)
+            .limit(400)
+            .execute()
+        )
+        for c in cres.data or []:
+            url = (c.get("card_art_url") or "").strip()
+            if not url:
+                continue
+            cards.append({
+                "kind": "card",
+                "id": c.get("id"),
+                "name": c.get("name") or "Card",
+                "url": url,
+                "thumb": url,
+                "serial": c.get("card_serial") or "",
+                "gender": c.get("gender"),
+                "xp": int(c.get("card_xp") or 0),
+                "level": _card_level_from_xp(c.get("card_xp") or 0),
+            })
+    except Exception:
+        app.logger.exception("my-library cards query failed for user %s", uid)
+
+    # Full lists — client paginates (library page + sidebar). Counts match lengths.
+    return jsonify({
+        "characters": characters,
+        "photos": photos,
+        "videos": videos,
+        "cards": cards,
+        "backgrounds": backgrounds,
+        "counts": {
+            "characters": len(characters),
+            "photos": len(photos),
+            "videos": len(videos),
+            "cards": len(cards),
+            "backgrounds": len(backgrounds),
+        },
+    })
+
+
+
+def _friendly_image_error(e) -> str:
+    """Turn a raw xAI exception into a clear, user-facing reason. Credits are only
+    charged on success, so a failure here never costs the user a credit — say so."""
+    raw = str(e).lower()
+    if any(k in raw for k in ("moderat", "policy", "safety", "flagged", "nsfw", "rejected",
+                              "violat", "explicit", "blocked", "content filter", "not allowed")):
+        return ("That prompt was rejected by the image provider's content filter, so no image "
+                "was created. You were NOT charged a credit. Try rephrasing your prompt.")
+    if "timeout" in raw or "timed out" in raw:
+        return "The image provider timed out, so nothing was created. You were NOT charged — please try again."
+    return "The image couldn't be generated. You were NOT charged a credit. Please try again."
+
+
+# Photos size chip → xAI Imagine JSON `aspect_ratio`. Default auto. Never prompt text.
+PHOTO_ASPECT_RATIOS = {
+    "auto": "auto",
+    "1:1": "1:1",
+    "square": "1:1",
+    "9:16": "9:16",
+    "portrait": "9:16",
+    "16:9": "16:9",
+    "landscape": "16:9",
+    "3:4": "3:4",
+    "4:3": "4:3",
+}
+
+
+def _photo_aspect_ratio_from_request() -> str:
+    raw = (request.form.get("aspect_ratio") or request.form.get("size") or "auto").strip()
+    return PHOTO_ASPECT_RATIOS.get(raw) or PHOTO_ASPECT_RATIOS.get(raw.lower()) or "auto"
+
+
+def _photo_remake_prompt_for_aspect(aspect: str) -> str:
+    """Empty prompt + refs. Frame comes from xAI aspect_ratio, not this text."""
+    return (
+        "Resize this photo and upscale to 8k without stretching or squashing the subject. "
+        "Preserve natural proportions and identity from the reference; "
+        "pad the background if needed instead of distorting the body or face."
+    )
+
+
+def _photo_seed_prompt_for_aspect(aspect: str) -> str:
+    """Empty prompt, no refs. Frame comes from xAI aspect_ratio, not this text."""
+    return "Create a striking, highly detailed 8k image"
+
+
+@app.route("/studios/library")
+@app.route("/library")
+@login_required
+def library_page():
+    """Full-page library — photos, characters, cards, videos. Quick Look + download."""
+    return render_template("library_page.html")
+
+
+@app.route("/api/my-library/download", methods=["POST"])
+@login_required
+def library_download_selected():
+    """Zip selected library URLs (user's own media)."""
+    import io as _io
+    import zipfile
+
+    body = request.get_json(silent=True) or {}
+    urls = body.get("urls") or []
+    if not isinstance(urls, list) or not urls:
+        return jsonify({"error": "Select at least one item."}), 400
+    buf = _io.BytesIO()
+    n = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i, u in enumerate(urls[:80]):
+            if not isinstance(u, str) or not u.startswith(("http://", "https://")):
+                continue
+            try:
+                r = requests.get(u, timeout=60)
+                r.raise_for_status()
+                ext = "jpg"
+                lu = u.lower().split("?")[0]
+                ctype = (r.headers.get("Content-Type") or "").lower()
+                if lu.endswith(".png") or "image/png" in ctype:
+                    ext = "png"
+                elif lu.endswith(".webp") or "image/webp" in ctype:
+                    ext = "webp"
+                elif lu.endswith(".gif") or "image/gif" in ctype:
+                    ext = "gif"
+                elif lu.endswith(".mp4") or "video/mp4" in ctype:
+                    ext = "mp4"
+                elif lu.endswith(".webm") or "video/webm" in ctype:
+                    ext = "webm"
+                elif lu.endswith(".mov") or "video/quicktime" in ctype:
+                    ext = "mov"
+                elif "video/" in ctype:
+                    ext = "mp4"
+                zf.writestr(f"percfect-{i + 1:02d}.{ext}", r.content)
+                n += 1
+            except Exception:
+                app.logger.warning("library zip skip %s", u[:80])
+    if n < 1:
+        return jsonify({"error": "Could not download those files."}), 400
+    buf.seek(0)
+    return send_file(
+        buf,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name="percfect-library.zip",
+    )
+
+
+@app.route("/percfectstudios/library", methods=["GET"])
+@login_required
+def studio_library():
+    """Photos/Videos page gallery — list of generation rows for the logged-in user.
+
+    Frontend expects a JSON array: [{id, type, output_url, prompt, created_at}, …]
+    (not the /api/my-library bag). Missing this route left the page gallery empty
+    even when images finished and appeared in the 📚 sidebar.
+    """
+    try:
+        _reclaim_pending_videos(current_user.id)
+    except Exception:
+        app.logger.exception("studio_library pending-video reclaim failed")
+    try:
+        try:
+            res = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,source_page,chain_id,created_at")
+                .eq("user_id", current_user.id)
+                .order("created_at", desc=True)
+                .limit(120)
+                .execute()
+            )
+        except Exception:
+            # Live DB may lack source_page / chain_id until migration runs.
+            res = (
+                supabase.table("generations")
+                .select("id,type,prompt,output_url,preview_url,created_at")
+                .eq("user_id", current_user.id)
+                .order("created_at", desc=True)
+                .limit(120)
+                .execute()
+            )
+    except Exception as e:
+        app.logger.exception("studio_library query failed")
+        return jsonify({"error": str(e)[:200]}), 500
+
+    out = []
+    from video_chains import parse_video_chain_id
+    for g in res.data or []:
+        url = g.get("output_url") or g.get("preview_url") or ""
+        if not url:
+            continue
+        gtype = (g.get("type") or "image").lower()
+        if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
+            continue
+        # Normalize exotic types to image/video for the studio grids
+        if gtype not in ("image", "video"):
+            if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")):
+                gtype = "video"
+            else:
+                gtype = "image"
+        prev = (g.get("preview_url") or "").strip()
+        if gtype == "video":
+            # Only expose a still poster — not the mp4 itself
+            if prev == url or any(ext in prev.lower() for ext in (".mp4", ".webm", ".mov")):
+                prev = ""
+        else:
+            prev = prev or url
+        chain_id = parse_video_chain_id(g) or (str(g.get("id")) if gtype == "video" else None)
+        out.append({
+            "id": g.get("id"),
+            "type": gtype,
+            "output_url": url,
+            "preview_url": prev,
+            "thumb": prev,
+            "prompt": g.get("prompt") or "",
+            "created_at": g.get("created_at"),
+            "chain_id": chain_id,
+        })
+    return jsonify(out)
+
+
+@app.route("/percfectstudios/save-image", methods=["POST"])
+@app.route("/studios/save-image", methods=["POST"])
+@login_required
+def studio_save_image():
+    """Persist an uploaded still (e.g. Photos crop) into the user library."""
+    f = request.files.get("image") or request.files.get("file")
+    if not f:
+        return jsonify({"error": "image required"}), 400
+    raw = f.read() or b""
+    if not raw:
+        return jsonify({"error": "empty image"}), 400
+    if len(raw) > 12 * 1024 * 1024:
+        return jsonify({"error": "image too large (12MB max)"}), 400
+    filename = (getattr(f, "filename", None) or "crop.jpg").lower()
+    if filename.endswith(".png"):
+        ext, ctype = "png", "image/png"
+    elif filename.endswith(".webp"):
+        ext, ctype = "webp", "image/webp"
+    else:
+        ext, ctype = "jpg", "image/jpeg"
+    try:
+        url = _persist_image_bytes(raw, ext=ext, content_type=ctype)
+    except Exception as e:
+        app.logger.exception("save-image persist failed")
+        return jsonify({"error": str(e)[:200]}), 500
+    prompt = (request.form.get("prompt") or "Cropped image").strip()[:500]
+    try:
+        row = supabase.table("generations").insert({
+            "user_id": current_user.id,
+            "type": "image",
+            "prompt": prompt,
+            "output_url": url,
+            "created_at": datetime.datetime.utcnow().isoformat(),
+        }).execute()
+        gen_id = (row.data or [{}])[0].get("id") if isinstance(row.data, list) else None
+    except Exception as e:
+        app.logger.exception("save-image insert failed")
+        return jsonify({"ok": True, "url": url, "warn": str(e)[:120]})
+    return jsonify({"ok": True, "url": url, "id": gen_id})
+
+
+@app.route("/percfectstudios/delete-generation", methods=["POST"])
+@login_required
+def studio_delete_generation():
+    """Delete one of the user's saved generations from the studio library grid."""
+    raw = (
+        request.form.get("id")
+        or (request.get_json(silent=True) or {}).get("id")
+        or ""
+    )
+    gen_id = str(raw).strip()
+    if not gen_id:
+        return jsonify({"error": "id required"}), 400
+    try:
+        supabase.table("generations").delete().eq("id", gen_id).eq(
+            "user_id", current_user.id
+        ).execute()
+    except Exception as e:
+        app.logger.exception("delete-generation failed")
+        return jsonify({"error": str(e)[:200]}), 500
+    return jsonify({"ok": True})
+
+
+@app.route("/percfectstudios/generate-image", methods=["POST"])
+@login_required
+def generate_image():
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    prompt = request.form.get("prompt", "").strip()
+    style = request.form.get("style", "")
+    split_n = _parse_split_n(request.form.get("split_n") or request.form.get("split"))
+    aspect = _photo_aspect_ratio_from_request()
+    # Slot-stable refs first (need them to allow empty prompt remake)
+    slots = _rehost_ref_slots(_get_form_reference_slots(MAX_REFERENCE_PHOTOS))
+    has_refs = any(slots)
+    has_style = _photo_style_is_set(style)
+
+    # Empty prompt is OK when a size/ratio is selected (always), style, or refs:
+    #  - refs → "Resize this photo and upscale to 8k…" (ratio-aware, no stretch)
+    #  - no refs → seed image line for that ratio (style can still wrap on top)
+    if not prompt:
+        if has_refs:
+            prompt = _photo_remake_prompt_for_aspect(aspect)
+        elif has_style:
+            prompt = ""  # _apply_style seeds subject + preset
+        else:
+            # Size chip alone (Auto / 1:1 / 9:16 / …) — still generate
+            prompt = _photo_seed_prompt_for_aspect(aspect)
+
+    # Split-screen (×4 / ×6 / ×8) even if the box was empty — phrase is the prompt.
+    # Style is applied here server-side — does NOT rewrite the user's textarea.
+    if split_n:
+        prompt = _apply_split_screen_prompt(prompt, split_n)
+    split_prompt = prompt
+    # 📸1️⃣ → <IMAGE_1> for multi-ref edits (user never types engine tags)
+    tagged = _normalize_image_ref_tags(_apply_style(split_prompt, style))
+    if not (tagged or "").strip():
+        tagged = _apply_style(_photo_seed_prompt_for_aspect(aspect), style)
+    ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
+    source_image = ref_images[0] if ref_images else None
+    cost = photo_generate_cost(len(ref_images))
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"Not enough credits. This generate needs {cost} "
+                     f"(1 base + 1 per reference) — you have {bal}."
+        }), 402
+
+    payload = {
+        "full_prompt": full_prompt,
+        "source_image": source_image,
+        "source_images": ref_images,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "aspect_ratio": aspect,
+        "split_n": split_n,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "image", payload)))
+
+
+@app.route("/percfectstudios/generation-job/<job_id>", methods=["GET"])
+@app.route("/studios/generation-job/<job_id>", methods=["GET"])
+@login_required
+def studio_generation_job(job_id: str):
+    """Browser session poll for async studio jobs (character / image / video / arena).
+
+    Failed jobs include an ``error`` message but must return HTTP 200 + status=failed.
+    Returning 404 for any payload with ``error`` made the browser treat content-filter
+    / xAI failures as "still starting" and poll for minutes (looked like a hung gen).
+    """
+    data = studio_jobs.status(job_id, current_user.id)
+    # Only true "missing job" is 404 — terminal failed still has status=failed + error text
+    if data.get("error") and str(data.get("status") or "").lower() not in (
+        "failed",
+        "error",
+        "done",
+        "completed",
+        "success",
+        "processing",
+        "pending",
+        "queued",
+        "running",
+    ):
+        return jsonify(data), 404
+    return jsonify(data)
+
+
+@app.route("/percfectstudios/task-handlers", methods=["GET"])
+def studio_task_handlers_list():
+    """Registered backend generation task kinds (for ops/debug).
+
+    key_count / slots refer to the IMAGE/VIDEO pool only (XAI_API_KEYS).
+    Chat agents (Vanessa/Mira/Sal/Ashley) and TTS use separate envs and are
+    not task-handler kinds — they never share this pool.
+    """
+    from studio_task_handlers import kinds
+    from xai_keys import load_xai_keys
+    registered = kinds()
+    keys = load_xai_keys()
+    # Capacity (not "currently busy") — min of configured concurrency and media keys
+    capacity = min(studio_jobs.max_slots, len(keys) if keys else studio_jobs.max_slots)
+    try:
+        live = studio_jobs._stats() if hasattr(studio_jobs, "_stats") else {}
+    except Exception:
+        live = {}
+    return jsonify({
+        "handlers": registered,
+        "handler_count": len(registered),
+        "max_slots": studio_jobs.max_slots,
+        # Legacy field name: means concurrent capacity, not in-flight count
+        "active_slots": capacity,
+        "slot_capacity": capacity,
+        "key_count": len(keys),
+        "key_pool": "image_video",
+        "key_env": "XAI_API_KEYS",
+        "silos": {
+            "image_video": "XAI_API_KEYS (this key_count)",
+            "chat_agents": "XAI_VANESSA / XAI_MIRA / XAI_SAL|DEBUG / XAI_ASHLEY|USER_SUPPORT",
+            "tts": "XAI_TTS_API_KEY",
+        },
+        "jobs_live": live or None,
+        "note": (
+            "handler_count is how many job kinds exist; key_count is how many "
+            "media keys can run image/video gens in parallel. Chat keys are separate."
+        ),
+    })
+
+
+@app.route("/percfectstudios/generate-batch", methods=["POST"])
+@login_required
+def generate_batch():
+    """Queue a batch of separate images (5 or 10). Poll generation-job for results."""
+    try:
+        raw_n = int(float(str(request.form.get("batch_n") or request.form.get("count") or "10").strip()))
+    except (TypeError, ValueError):
+        raw_n = 10
+    # Only ×5 or ×10 from Photos UI
+    batch_n = 5 if raw_n == 5 else 10
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    prompt = request.form.get("prompt", "").strip()
+    style = request.form.get("style", "")
+    aspect = _photo_aspect_ratio_from_request()
+    slots = _get_form_reference_slots(MAX_REFERENCE_PHOTOS)
+    # Legacy single image_url form field → fill first empty slot
+    if not any(slots):
+        raw = (_get_form_image_url() or "").strip()
+        if raw:
+            slots[0] = raw
+    slots = _rehost_ref_slots(slots)
+    has_refs = any(slots)
+    has_style = _photo_style_is_set(style)
+
+    if not prompt:
+        if has_refs:
+            prompt = _photo_remake_prompt_for_aspect(aspect)
+        elif has_style:
+            prompt = ""  # style-only seed in _apply_style
+        else:
+            prompt = _photo_seed_prompt_for_aspect(aspect)
+
+    # Same ref alignment as single generate (slot-stable + IMAGE_N remap)
+    tagged = _normalize_image_ref_tags(_apply_style(prompt, style))
+    if not (tagged or "").strip():
+        tagged = _apply_style(_photo_seed_prompt_for_aspect(aspect), style)
+    ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
+    source_image = ref_images[0] if ref_images else None
+
+    # 1 credit per batch image (refs free in batch — matches handle_batch spend)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < batch_n:
+        return jsonify({"error": f"A batch of {batch_n} needs {batch_n} credits — you have "
+                                 f"{bal}. Buy credits or redeem a coupon code."}), 402
+
+    payload = {
+        "full_prompt": full_prompt,
+        "source_images": ref_images,
+        "source_image": source_image,
+        "batch_n": batch_n,
+        "is_admin": current_user.is_admin,
+        "aspect_ratio": aspect,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "batch", payload)))
+
+
+@app.route("/percfectstudios/generate-video", methods=["POST"])
+@login_required
+def generate_video():
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    prompt = request.form.get("prompt", "").strip()
+    # Slot-stable refs 0–3 (📸1️⃣–📸4️⃣). Rehost so xAI can fetch public URLs.
+    try:
+        slots = _rehost_ref_slots(_get_form_reference_slots(4))
+    except Exception:
+        slots = [None, None, None, None]
+    # Legacy single image_file / image_url → slot 0 if empty
+    legacy = _get_form_image_url()
+    if legacy and not slots[0]:
+        slots[0] = legacy
+
+    # model: default grok (top). wan-2.2 = Replicate WAN under Extend only.
+    model = (request.form.get("model") or "grok").strip().lower()
+
+    if model in ("wan-2.2", "wan", "wan2.2", "12.2"):
+        # Nick: WAN is fixed 200 seconds — no other choice
+        duration = 200
+    else:
+        try:
+            duration = int(request.form.get("duration", 6))
+        except (TypeError, ValueError):
+            duration = 6
+        if duration > 15:
+            return jsonify({"error": "Regular Generate goes up to 15 seconds. "
+                                     "Use Spicy Generate for longer videos."}), 400
+        if (request.form.get("resolution") or "").strip() == "1080p":
+            return jsonify({"error": "Regular Generate goes up to 720p. "
+                                     "Use Spicy Generate for 1080p."}), 400
+        duration = snap_video_duration(duration, 6)
+
+    # Normalize 📸1️⃣… → <IMAGE_N>, densify slots for xAI reference-to-video
+    try:
+        prompt = _normalize_image_ref_tags(prompt or "")
+    except Exception:
+        pass
+    try:
+        ref_images, prompt = _align_photo_prompt_and_refs(prompt or "", slots)
+    except Exception:
+        ref_images = [u for u in slots if u]
+    image_url = ref_images[0] if len(ref_images) == 1 else (ref_images[0] if ref_images else None)
+    # 2+ refs → real multi-ref (reference_images). 1 ref → start-frame image-to-video.
+    reference_images = ref_images if len(ref_images) >= 2 else None
+    n_refs = len(ref_images) if ref_images else 0
+
+    cost = video_cost(duration, num_reference_images=n_refs)
+    rate = video_rate_for_refs(n_refs)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({
+            "error": f"Not enough credits. This {duration}s video needs {cost} credits "
+                     f"({rate}/sec) — you have {bal}.",
+        }), 402
+
+    if not prompt and (image_url or reference_images):
+        prompt = "animate this"
+    if not prompt:
+        return jsonify({"error": "Prompt is required."}), 400
+
+    chain_id = (request.form.get("chain_id") or "").strip()
+    source_id = (request.form.get("source_id") or "").strip()
+    continue_chain = (request.form.get("continue_chain") or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+    payload = {
+        "prompt": prompt,
+        "image_url": image_url if not reference_images else None,
+        "reference_images": reference_images,
+        "duration": duration,
+        "resolution": "720p" if (request.form.get("resolution") or "").strip() == "720p" else "480p",
+        "aspect_ratio": (request.form.get("aspect_ratio") or "").strip(),
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "model": model,
+        "chain_id": chain_id or None,
+        "source_id": source_id or None,
+        "continue_chain": continue_chain,
+        "source_video_url": (request.form.get("source_video_url") or "").strip() or None,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
+
+
+@app.route("/percfectstudios/trim-video", methods=["POST"])
+@login_required
+def trim_video():
+    """Free ffmpeg cut of the yellow keep-range. Replaces browser MediaRecorder trim."""
+    reset_daily_if_needed(current_user.id)
+    try:
+        start = float(request.form.get("start") or 0)
+        end = float(request.form.get("end") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Need start and end times."}), 400
+    video_url = (request.form.get("video_url") or request.form.get("url") or "").strip()
+    video_file = request.files.get("video_file") or request.files.get("file")
+    content = b""
+    if video_file and getattr(video_file, "filename", None):
+        content = video_file.read()
+        content = _ensure_mp4_bytes(content, filename=video_file.filename or "")
+    elif video_url.startswith(("http://", "https://")):
+        try:
+            r = requests.get(video_url, timeout=90)
+            r.raise_for_status()
+            content = r.content
+        except Exception:
+            app.logger.exception("trim download failed")
+            return jsonify({"error": "Could not load that video to trim."}), 400
+    else:
+        return jsonify({"error": "Drop or generate a source video first."}), 400
+    if not content or len(content) < 100:
+        return jsonify({"error": "Video file is empty."}), 400
+    try:
+        cut = _ffmpeg_trim_mp4(content, start, end)
+        url = _persist_video_bytes(cut, content_type="video/mp4")
+    except Exception as e:
+        app.logger.exception("ffmpeg trim failed")
+        return jsonify({"error": str(e) or "Trim failed."}), 500
+    # Save trimmed clip into library under the same chain (trim cut logic unchanged).
+    from video_chains import resolve_video_chain_id, insert_video_generation
+    chain_id = resolve_video_chain_id(
+        supabase,
+        current_user.id,
+        chain_id=(request.form.get("chain_id") or "").strip() or None,
+        source_id=(request.form.get("source_id") or "").strip() or None,
+        video_url=video_url if video_url.startswith(("http://", "https://")) else None,
+    )
+    prompt = (request.form.get("prompt") or "").strip() or (
+        f"[trim {start:.1f}s–{end:.1f}s]"
+    )
+    if not prompt.startswith("[trim"):
+        prompt = f"[trim {start:.1f}s–{end:.1f}s] {prompt}"
+    saved = {}
+    try:
+        saved = insert_video_generation(
+            supabase, current_user.id, prompt, url, chain_id=chain_id,
+        )
+    except Exception:
+        app.logger.exception("trim library save failed")
+    return jsonify({
+        "ok": True,
+        "url": url,
+        "chain_id": saved.get("chain_id") or chain_id,
+        "generation_id": saved.get("id"),
+    })
+
+
+def _read_posted_video_bytes():
+    video_url = (request.form.get("video_url") or request.form.get("url") or "").strip()
+    video_file = request.files.get("video_file") or request.files.get("file")
+    if video_file and getattr(video_file, "filename", None):
+        content = video_file.read()
+        return _ensure_mp4_bytes(content, filename=video_file.filename or "")
+    if video_url.startswith(("http://", "https://")):
+        r = requests.get(video_url, timeout=90)
+        r.raise_for_status()
+        return r.content
+    return b""
+
+
+@app.route("/percfectstudios/merge-videos", methods=["POST"])
+@login_required
+def merge_videos():
+    """Stitch clips in order into one MP4 (free ffmpeg)."""
+    reset_daily_if_needed(current_user.id)
+    urls = request.form.getlist("urls") or request.form.getlist("url")
+    if not urls:
+        body = request.get_json(silent=True) or {}
+        raw = body.get("urls") or body.get("clips") or []
+        if isinstance(raw, list):
+            urls = [str(u).strip() for u in raw if u]
+    urls = [u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))]
+    if len(urls) < 2:
+        return jsonify({"error": "Add at least two clips, then Merge."}), 400
+    parts = []
+    try:
+        for u in urls[:16]:
+            r = requests.get(u, timeout=90)
+            r.raise_for_status()
+            parts.append(_ensure_mp4_bytes(r.content, filename=u))
+        out = _ffmpeg_concat_mp4(parts)
+        url = _persist_video_bytes(out, content_type="video/mp4")
+    except Exception as e:
+        app.logger.exception("merge videos failed")
+        return jsonify({"error": str(e) or "Merge failed."}), 500
+    return jsonify({"ok": True, "url": url})
+
+
+@app.route("/percfectstudios/video-frame", methods=["POST"])
+@login_required
+def video_frame():
+    """Screenshot one frame (free ffmpeg)."""
+    reset_daily_if_needed(current_user.id)
+    try:
+        at_sec = float(request.form.get("time") or request.form.get("at") or 0)
+    except (TypeError, ValueError):
+        at_sec = 0.0
+    try:
+        content = _read_posted_video_bytes()
+        if not content:
+            return jsonify({"error": "Need a video."}), 400
+        jpg = _ffmpeg_still_jpg(content, at_sec)
+        url = _persist_image_bytes(jpg, ext="jpg", content_type="image/jpeg")
+    except Exception as e:
+        app.logger.exception("video frame grab failed")
+        return jsonify({"error": str(e) or "Could not grab that frame."}), 500
+    return jsonify({"ok": True, "url": url})
+
+
+@app.route("/percfectstudios/extend-video", methods=["POST"])
+@login_required
+def extend_video():
+    """Add a fixed 6-second continuation to an existing video via xAI's native
+    extend. Costs video_cost(secs) credits. Used by both the studio and the
+    character page (same cost, same behaviour)."""
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    video_url = (request.form.get("video_url") or "").strip()
+    video_file = request.files.get("video_file")
+    if not video_url and video_file and video_file.filename:
+        try:
+            raw = video_file.read()
+            fn = (video_file.filename or "").lower()
+            # Free local remux: browser trim is often webm; xAI extend needs real mp4
+            raw = _ensure_mp4_bytes(raw, filename=fn)
+            video_url = _persist_video_bytes(raw, content_type="video/mp4")
+        except Exception:
+            app.logger.exception("extend BYO upload failed")
+            return jsonify({"error": "Could not upload your video — try a shorter MP4 or paste a URL."}), 500
+
+    prompt = (request.form.get("prompt") or "").strip() \
+        or "Continue the video naturally, keeping the same subject, motion, style and lighting."
+
+    # User picks how many seconds to add (defaults to 6); clamp to a safe range.
+    try:
+        secs = int(request.form.get("duration", EXTEND_SECONDS))
+    except (TypeError, ValueError):
+        secs = EXTEND_SECONDS
+    if secs > 10:
+        return jsonify({"error": "Regular Extend goes up to 10 seconds. "
+                                 "Use Spicy Extend for longer extends."}), 400
+    secs = snap_extend_duration(secs, EXTEND_SECONDS)
+
+    if not video_url:
+        return jsonify({"error": "No video to extend."}), 400
+
+    cost = extend_video_cost(secs)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
+                                 f"({VIDEO_EXTEND_CREDITS_PER_SECOND}/sec) — you have {bal}. "
+                                 f"Grab more credits or pick a shorter extend."}), 402
+
+    chain_id = (request.form.get("chain_id") or "").strip()
+    source_id = (request.form.get("source_id") or "").strip()
+    payload = {
+        "prompt": prompt,
+        "video_url": video_url,
+        "secs": secs,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+        "chain_id": chain_id or None,
+        "source_id": source_id or None,
+    }
+    return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "extend", payload)))
+
+
+
