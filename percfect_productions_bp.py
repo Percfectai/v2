@@ -57,6 +57,14 @@ def serve_spa(filename: str | None = None):
 @percfect_productions_bp.route("/percfectproductions")
 @percfect_productions_bp.route("/percfectproductions/")
 def percfect_productions_page():
+    """CapCut-style editor: media bin, player, settings, timeline (all in-browser)."""
+    from flask import render_template
+    return render_template("productions.html")
+
+
+@percfect_productions_bp.route("/percfectproductions/classic")
+def percfect_productions_classic():
+    """Previous folder/tree stitcher, kept for comparison."""
     return serve_spa()
 
 

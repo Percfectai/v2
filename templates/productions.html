@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Percfect Productions</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/css/productions_editor.css?v=1"/>
+</head>
+<body>
+{% include 'partials/site_header.html' %}
+
+<div class="ed" id="editor">
+  <!-- LEFT: media -->
+  <aside class="pane media">
+    <div class="pane-head">Media</div>
+    <div class="media-actions">
+      <label class="tbtn primary">⬆ Upload<input type="file" id="fileIn" accept="video/*" multiple hidden></label>
+      <button class="tbtn" id="libBtn" type="button">From Library</button>
+    </div>
+    <div class="media-list" id="mediaList">
+      <div class="empty" id="mediaEmpty">Upload clips or pull them from your Library. Click a clip's <b>+</b> (or drag it) to put it on the timeline.</div>
+    </div>
+  </aside>
+
+  <!-- CENTER: player -->
+  <main class="pane player">
+    <div class="stage" id="stage">
+      <div class="frame" id="frame">
+        <video id="pv" playsinline preload="auto"></video>
+        <div class="frame-empty" id="frameEmpty">Your video plays here</div>
+      </div>
+    </div>
+    <div class="transport">
+      <button class="ibtn" id="toStart" title="Back to start">⏮</button>
+      <button class="ibtn big" id="playBtn" title="Play (Space)">▶</button>
+      <span class="time"><span id="tNow">0:00.0</span> / <span id="tTotal">0:00.0</span></span>
+      <span class="spacer"></span>
+      <button class="tbtn primary" id="exportBtn" type="button">Export</button>
+    </div>
+  </main>
+
+  <!-- RIGHT: settings -->
+  <aside class="pane props">
+    <div class="pane-head">Settings</div>
+    <div id="clipProps" class="props-body">
+      <p class="muted">Select a clip on the timeline to edit it.</p>
+    </div>
+    <div class="pane-head sub">Project</div>
+    <div class="props-body">
+      <label class="lbl">Shape</label>
+      <div class="seg" id="aspectSeg">
+        <button data-a="16:9" class="on">16:9</button><button data-a="9:16">9:16</button><button data-a="1:1">1:1</button>
+      </div>
+      <label class="lbl">Fit</label>
+      <div class="seg" id="fitSeg">
+        <button data-f="cover" class="on">Fill (crop)</button><button data-f="contain">Fit (bars)</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- BOTTOM: timeline -->
+  <section class="timeline">
+    <div class="tl-tools">
+      <button class="tbtn" id="splitBtn" title="Split at playhead (S)">✂ Split</button>
+      <button class="tbtn" id="delBtn" title="Delete (Del)">🗑 Delete</button>
+      <button class="tbtn" id="dupBtn" title="Duplicate (Ctrl+D)">⧉ Duplicate</button>
+      <span class="sep"></span>
+      <button class="tbtn" id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button class="tbtn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+      <span class="spacer"></span>
+      <button class="tbtn" id="zoomOut" title="Zoom out">−</button>
+      <button class="tbtn" id="zoomFit" title="Fit">Fit</button>
+      <button class="tbtn" id="zoomIn" title="Zoom in">+</button>
+    </div>
+    <div class="tl-scroll" id="tlScroll">
+      <div class="tl-inner" id="tlInner">
+        <div class="ruler" id="ruler"></div>
+        <div class="track" id="track"><div class="track-empty" id="trackEmpty">Drag clips here</div></div>
+        <div class="playhead" id="playhead"><span></span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Library picker -->
+<div class="modal" id="libModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><b>Your videos</b><button class="ibtn" id="libClose">✕</button></div>
+    <div class="lib-grid" id="libGrid"><p class="muted">Loading…</p></div>
+  </div>
+</div>
+
+<!-- Export -->
+<div class="modal" id="expModal" hidden>
+  <div class="modal-card small">
+    <div class="modal-head"><b>Export</b><button class="ibtn" id="expClose">✕</button></div>
+    <p class="muted" id="expMsg">Rendering in your browser. Keep this tab open.</p>
+    <div class="bar"><div id="expBar"></div></div>
+    <a class="tbtn primary" id="expDl" hidden download>Download video</a>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="/static/js/productions_editor.js?v=1"></script>
+</body>
+</html>
