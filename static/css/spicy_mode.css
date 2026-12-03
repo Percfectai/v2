@@ -1,0 +1,46 @@
+/* Normal | Spicy switch on Photos and Videos. Spicy turns the page hot pink. */
+.pf-mode{display:flex;justify-content:center;margin:.9rem 0 .2rem}
+.pf-mode-seg{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:rgba(8,12,22,.85);border:1px solid rgba(120,140,170,.35);box-shadow:0 0 0 1px rgba(0,0,0,.4) inset}
+.pf-mode-seg button{position:relative;z-index:1;border:0;background:transparent;color:#9fb0c4;font:700 .9rem/1 inherit;font-family:inherit;letter-spacing:.06em;text-transform:uppercase;padding:.7rem 1.7rem;border-radius:999px;cursor:pointer;transition:color .2s}
+.pf-mode-seg button[aria-pressed="true"]{color:#fff}
+.pf-mode-seg .pf-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(135deg,#39c0e6,#2b7fd4);transition:transform .25s cubic-bezier(.4,.2,.2,1),background .25s,box-shadow .25s}
+body.spicy-mode .pf-mode-seg .pf-thumb{transform:translateX(100%);background:linear-gradient(135deg,#ff2d95,#e11d48);box-shadow:0 0 22px rgba(255,45,149,.65)}
+.pf-mode-note{text-align:center;margin:.35rem auto 0;max-width:560px;font-size:.8rem;color:#8aa0b2;min-height:1.1em}
+body.spicy-mode .pf-mode-note{color:#ff9fcb}
+
+/* each mode shows its own buttons and settings */
+body:not(.spicy-mode) .pf-spicy-only{display:none !important}
+body.spicy-mode .pf-normal-only{display:none !important}
+.pf-spicy-help p{font-size:.82rem;line-height:1.45;color:#ffb8d9;margin:.2rem 0 .5rem}
+
+/* ── Spicy look: hot pink, dark and dangerous ── */
+body.spicy-mode[class]{
+  --accent:#ff2d95;--accent-2:#ff6ab8;--accent-3:#ffd0e6;--pv-cyan:#ff2d95;--pv-sky:#ff4fa5;--pv-vio:#e11d48;--pv-purp:#d946ef;
+  background-color:#0a0208 !important;
+  background-image:
+    radial-gradient(900px 520px at 80% -5%,rgba(255,45,149,.32),transparent 60%),
+    radial-gradient(800px 480px at -5% 30%,rgba(225,29,72,.22),transparent 55%),
+    radial-gradient(700px 400px at 50% 110%,rgba(217,70,239,.2),transparent 50%) !important;
+  background-attachment:fixed !important;
+}
+body.spicy-mode[class] .studio-hero h1.hero-grad,
+body.spicy-mode[class] h1.hero-grad{
+  background:linear-gradient(100deg,#fff 0%,#ff9fcb 25%,#ff2d95 55%,#e11d48 100%) !important;
+  -webkit-background-clip:text !important;background-clip:text !important;-webkit-text-fill-color:transparent !important;
+  filter:drop-shadow(0 0 32px rgba(255,45,149,.55)) !important;
+}
+body.spicy-mode[class] .photos-board .photos-col-prompt,
+body.spicy-mode[class] .photos-board .photos-col-refs,
+body.spicy-mode[class] .photos-board .photos-col-adv,
+body.spicy-mode[class] .photos-board .photos-col-mid{
+  border:2px solid rgba(255,45,149,.7) !important;
+  background:rgba(14,3,10,.92) !important;
+  box-shadow:0 0 40px rgba(255,45,149,.28),0 0 0 1px rgba(255,45,149,.15) inset !important;
+}
+body.spicy-mode[class] .photos-split-chips .style-chip.active{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border-color:#ff2d95 !important;color:#fff !important}
+body.spicy-mode[class] .photos-split-chips .style-chip:not(.active):not(.pf-off):hover{border-color:#ff2d95;color:#ffd0e6}
+body.spicy-mode[class] .generate-btn{background:linear-gradient(135deg,#ff2d95,#e11d48) !important;border:0 !important;color:#fff !important;box-shadow:0 0 28px rgba(255,45,149,.45) !important}
+body.spicy-mode[class] #img-mature-btn,
+body.spicy-mode[class] #vid-mature-btn,
+body.spicy-mode[class] #extend-mature-btn{margin-top:0 !important;font-size:1rem !important}
+body.spicy-mode[class] textarea.form-control:focus{border-color:#ff2d95 !important;box-shadow:0 0 0 3px rgba(255,45,149,.25) !important}

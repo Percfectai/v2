@@ -32,11 +32,11 @@
           <textarea class="form-control photos-prompt" id="img-prompt" rows="4"
             placeholder="Describe / paste…"
             aria-label="Prompt"></textarea>
-          <button class="generate-btn photos-gen-btn" id="img-btn" onclick="generateImage()">
+          <button class="generate-btn photos-gen-btn pf-normal-only" id="img-btn" onclick="generateImage()">
             <span id="img-btn-text">Generate <span id="img-cost-label"></span></span>
             <span id="img-btn-spinner" style="display:none">Generating…</span>
           </button>
-          <button class="generate-btn photos-gen-btn" id="img-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button class="generate-btn photos-gen-btn pf-spicy-only" id="img-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-img-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -67,7 +67,8 @@
         </div>
 
         <div class="photos-col photos-col-adv" id="photo-advanced">
-          <div class="photos-adv-label">PERCFECT styleS</div>
+          <div class="pf-normal-only">
+<div class="photos-adv-label">PERCFECT styleS</div>
           <div class="style-chips" id="img-style-chips">
             <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">GTA 5</span>
@@ -77,6 +78,7 @@
             <span class="style-chip" onclick="toggleStyle(this,'img')">2D Animation</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Realistic</span>
             <span class="style-chip" onclick="toggleStyle(this,'img')">Anime</span>
+          </div>
           </div>
           <div class="photos-adv-label">aspect ratio</div>
           <div class="style-chips" id="img-size-chips" role="group" aria-label="aspect ratio">
@@ -88,7 +90,8 @@
             <span class="style-chip" data-aspect="16:9" onclick="togglePhotoSize(this)">16:9</span>
             <span class="style-chip" data-aspect="4:3" onclick="togglePhotoSize(this)">4:3</span>
           </div>
-          <div class="photos-adv-label">Split screen</div>
+          <div class="pf-normal-only">
+<div class="photos-adv-label">Split screen</div>
           <div class="style-chips photos-split-chips" id="img-split-chips" role="group" aria-label="Split screen">
             <button type="button" class="style-chip" data-split="4" onclick="togglePhotoSplit(this)" title="four-way split screen">four-way</button>
             <button type="button" class="style-chip" data-split="6" onclick="togglePhotoSplit(this)" title="six-way split screen">six-way</button>
@@ -98,6 +101,12 @@
           <div class="photos-batch-row">
             <button type="button" class="photos-batch-sm" data-batch="5" onclick="runPhotoBatch(5)">×5</button>
             <button type="button" class="photos-batch-sm" data-batch="10" onclick="runPhotoBatch(10)">×10</button>
+          </div>
+          </div>
+          <div class="pf-spicy-only pf-spicy-help">
+            <div class="photos-adv-label">How it works</div>
+            <p>0 photos: a brand-new picture.<br>1 photo: your picture, edited.<br>2 or 3: blended together.</p>
+            <p>Photos come from your library or a link. The best match is picked for you.</p>
           </div>
           <button type="button" id="batch-btn" style="display:none" aria-hidden="true">
             <span id="batch-btn-text">Batch</span>
@@ -146,8 +155,8 @@
             <span class="style-chip active" onclick="setDuration(this,6)">6s</span>
             <span class="style-chip" onclick="setDuration(this,10)">10s</span>
             <span class="style-chip" onclick="setDuration(this,15)">15s</span>
-            <span class="style-chip" onclick="setDuration(this,20)">20s</span>
-            <span class="style-chip" onclick="setDuration(this,30)">30s</span>
+            <span class="style-chip pf-spicy-only" onclick="setDuration(this,20)">20s</span>
+            <span class="style-chip pf-spicy-only" onclick="setDuration(this,30)">30s</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips aspect-chips" id="vid-aspect-chips" role="group" aria-label="Shape">
             <span class="style-chip active" data-aspect="16:9" onclick="setVidAspect(this,'16:9')">16:9</span>
@@ -157,14 +166,14 @@
           <div class="style-chips photos-split-chips duration-chips res-chips" id="vid-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
-            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+            <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
-          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-btn" onclick="generateVideo()">
+          <button class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="vid-btn" onclick="generateVideo()">
             <span id="vid-btn-text">Generate<span id="vid-cost-label"></span><span id="vid-cost" hidden>18</span></span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
           </button>
-          <button class="generate-btn photos-gen-btn generate-btn-video" id="vid-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button class="generate-btn photos-gen-btn generate-btn-video pf-spicy-only" id="vid-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-vid-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -189,7 +198,7 @@
             </div>
             <div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem;text-align:center;" id="vid-progress-sub">Working…</div>
           </div>
-          <label class="vid-save-toggle" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
+          <label class="vid-save-toggle pf-normal-only" style="display:flex;align-items:flex-start;gap:0.5rem;margin-top:0.55rem;font-size:0.75rem;line-height:1.35;cursor:pointer;color:var(--text-muted);">
             <input type="checkbox" id="vid-save-library" checked style="margin-top:0.2rem;accent-color:var(--accent);" />
             <span><strong style="color:var(--text);">Save to library</strong> · off = download only</span>
           </label>
@@ -263,10 +272,10 @@
             <div class="extend-prefix">extend this video</div>
             <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="4" maxlength="2000" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
           </div>
-          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-btn" onclick="extendVideo()">
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="extend-btn" onclick="extendVideo()">
             ⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>36</span>
           </button>
-          <button type="button" class="generate-btn photos-gen-btn generate-btn-video" id="extend-mature-btn" style="margin-top:0.35rem;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
+          <button type="button" class="generate-btn photos-gen-btn generate-btn-video pf-spicy-only" id="extend-mature-btn" style="margin-top:0;background:linear-gradient(135deg,#e44,#b22);font-size:0.85rem;">
             Spicy Generate
           </button>
           <div id="spicy-ext-progress" class="vid-progress-card" style="display:none;margin-top:0.5rem;" aria-live="polite">
@@ -335,14 +344,14 @@
             <span class="style-chip active" onclick="setExtend(this,6)">+6s</span>
             <span class="style-chip" onclick="setExtend(this,8)">+8s</span>
             <span class="style-chip" onclick="setExtend(this,10)">+10s</span>
-            <span class="style-chip" onclick="setExtend(this,15)">+15s</span>
-            <span class="style-chip" onclick="setExtend(this,20)">+20s</span>
-            <span class="style-chip" onclick="setExtend(this,30)">+30s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,15)">+15s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,20)">+20s</span>
+            <span class="style-chip pf-spicy-only" onclick="setExtend(this,30)">+30s</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips res-chips" id="ext-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
-            <span class="style-chip" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+            <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>
@@ -1406,6 +1415,8 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 <script src="/static/js/extend_byo.js"></script>
 <script src="{{ url_for('static', filename='js/price_labels.js') }}"></script>
 <script src="{{ url_for('static', filename='js/spicy_buttons_fix.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/spicy_mode.css') }}?v=1">
+<script src="{{ url_for('static', filename='js/spicy_mode.js') }}?v=1"></script>
 
 
 <script>const STUDIO_MODE = {{ mode|tojson }};</script>
