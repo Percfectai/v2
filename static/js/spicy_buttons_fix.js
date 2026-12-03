@@ -223,22 +223,15 @@
       box.className = 'spt-back';
       box.innerHTML =
         '<div class="spt" role="dialog" aria-modal="true" aria-labelledby="spTermsT">' +
-        '<div class="spt-top"><div class="spt-badge">18+</div><div><h3 id="spTermsT">Unmoderated content</h3><p class="spt-sub">One quick check before your first Spicy creation.</p></div></div>' +
-        '<p><b>In plain terms:</b> Spicy creates unmoderated content. Nothing is filtered or reviewed for you. What you ask for, and what you do with it, is on you.</p>' +
-        '<h4>Never allowed</h4>' +
-        '<ul><li>Anyone under 18, in any way</li>' +
-        '<li>Real people without their permission, including face-swaps and deepfakes</li>' +
-        '<li>Impersonating a real person</li>' +
-        '<li>Anything illegal, or made to harm, harass, threaten or deceive</li></ul>' +
-        '<h4>Where your creations live</h4>' +
-        '<p>Nothing is generated or hosted on PercfectAI.com. Spicy creations are made by outside services and saved to your private library on a separate site, under your same login.</p>' +
+        '<div class="spt-top"><div class="spt-badge"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8.3-8 9-4.8-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div><div><h3 id="spTermsT">Before you continue</h3><p class="spt-sub">One quick agreement, shown once.</p></div></div>' +
+        '<p><b>In plain terms:</b> PercfectAI does not generate or host this content. It is made by an outside service and saved to your private library on a separate site, under your same login. What you create, and what you do with it, is on you.</p>' +
         '<div class="spt-checks">' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I am 18 or older.</span></label>' +
-        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I will follow the rules above, and I have the right to use any reference images I add.</span></label>' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I agree not to make any harmful or illegal content.</span></label>' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand PercfectAI LLC is not responsible for what I create or how I use it. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>' +
         '</div><div class="spt-err" id="spTermsErr" role="alert"></div>' +
         '<div class="spt-actions"><button type="button" class="spt-btn" id="spTermsNo">Cancel</button><button type="button" class="spt-btn spt-yes" id="spTermsYes" disabled>I agree and continue</button></div>' +
-        '<p class="spt-fine">Accounts that break these rules can be closed, and illegal content can be reported.</p></div>';
+        '<p class="spt-fine">Accounts that break these rules can be closed.</p></div>';
       document.body.appendChild(box);
       var boxes = box.querySelectorAll('.spc'), yes = box.querySelector('#spTermsYes'), err = box.querySelector('#spTermsErr');
       function sync() {
