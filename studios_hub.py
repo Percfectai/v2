@@ -1,4 +1,4 @@
-"""Blueprint: studios_hub"""
+"""PercfectStudios hub — photos, videos, extend, character pages."""
 from flask import Blueprint
 bp = Blueprint("studios_hub", __name__)
 
