@@ -57,6 +57,18 @@ export function rewriteCopy({ data }: { data: RewriteInput }) {
   return post<{ ok: true; text: string; pages?: string[] } | { ok: false; error: string }>("/rewrite", data);
 }
 
+export function writeDialogue(data: {
+  title: string;
+  genre: string;
+  cast: string;
+  beat: string;
+  panels: number;
+  context?: string;
+  previous?: string;
+}) {
+  return post<{ ok: true; letters: { kind: "caption" | "speech" | "thought" | "sfx"; text: string }[] } | { ok: false; error: string }>("/dialogue", data);
+}
+
 export function inkPage({ data }: { data: InkInput }) {
   return post<{ ok: true; url: string } | { ok: false; error: string }>("/ink", data);
 }

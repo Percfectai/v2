@@ -415,6 +415,57 @@ def comics_rewrite():
     return jsonify({"ok": True, "text": text})
 
 
+@bp.route("/comics/api/dialogue", methods=["POST", "OPTIONS"])
+@bp.route("/studios/comics/api/dialogue", methods=["POST", "OPTIONS"])
+def comics_dialogue():
+    """Write the lettering for one page: a caption, speech and thought balloons, sound effects."""
+    denied = _spa_auth()
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    beat = str(body.get("beat") or "").strip()[:1500]
+    if not beat:
+        return jsonify({"ok": False, "error": "Write what happens on this page first."})
+    try:
+        panels = max(1, min(10, int(body.get("panels") or 6)))
+    except (TypeError, ValueError):
+        panels = 6
+    want = max(2, min(6, round(panels * 0.7)))
+    prompt = (
+        "You are a professional comic book letterer and dialogue writer.\n"
+        'Return ONLY JSON: {"letters":[{"kind":"caption|speech|thought|sfx","text":"..."}]}.\n'
+        f"Write {want} pieces of lettering for ONE page, in reading order (top-left to bottom-right).\n"
+        "kind rules: caption = narration box (max 14 words); speech = spoken line (max 12 words); "
+        "thought = inner thought (max 10 words); sfx = a short sound effect in capitals (1-2 words, e.g. KA-POW!).\n"
+        "Use at most one caption and at most two sfx. Mostly speech. Each character speaks in their own voice.\n"
+        "Do not describe the picture; write what is SAID. No names before the lines. All-ages, no gore.\n"
+        f"Comic: {str(body.get('title') or 'My Percfect Hero')[:80]}\n"
+        f"Genre: {str(body.get('genre') or '')[:40]}\n"
+        f"Characters: {str(body.get('cast') or 'the hero')[:800]}\n"
+        f"Story so far: {str(body.get('context') or '(none)')[:1200]}\n"
+        f"The page before: {str(body.get('previous') or '(none)')[:800]}\n"
+        f"This page ({panels} panels): {beat}"
+    )
+    try:
+        raw = _xai_text("Return only JSON.", prompt, max_tokens=700, json_mode=True)
+    except Exception as e:
+        log.warning("comics dialogue failed: %s", e)
+        return jsonify({"ok": False, "error": "The writer is busy. Try again in a moment."})
+    data = _json_block(raw)
+    out = []
+    for it in (data.get("letters") or []):
+        if not isinstance(it, dict):
+            continue
+        kind = str(it.get("kind") or "speech").lower()
+        text = str(it.get("text") or "").strip()[:140]
+        if kind not in ("caption", "speech", "thought", "sfx") or not text:
+            continue
+        out.append({"kind": kind, "text": text})
+    if not out:
+        return jsonify({"ok": False, "error": "No dialogue came back. Try again."})
+    return jsonify({"ok": True, "letters": out[:6]})
+
+
 @bp.route("/comics/api/ink", methods=["POST", "OPTIONS"])
 @bp.route("/studios/comics/api/ink", methods=["POST", "OPTIONS"])
 def comics_ink():
