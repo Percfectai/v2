@@ -320,6 +320,8 @@ def run_spicy_video(user_id, payload: dict) -> dict:
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"))
+    if q["model"] == "minimax/h3-lite/reference-to-video" and len(refs) > 5:
+        refs = refs[:5]  # images past the fifth carry an extra charge the price table doesn't include
     if q["kind"] == "i2v":
         inp = {"image_url": refs[0], "duration_seconds": q["duration"], "resolution": q["resolution"]}
         if prompt:

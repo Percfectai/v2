@@ -33,11 +33,7 @@ def create_task_with_callback(
         "model": model,
         "input": input_payload,
         "callBackUrl": callback_url,
-        "metadata": metadata or {},
     }
-    # Attach expected cost if the API supports it
-    if cost:
-        payload["expectedCost"] = str(cost)
 
     headers = {
         "Authorization": f"Bearer {api_key}",

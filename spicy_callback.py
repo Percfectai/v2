@@ -148,8 +148,8 @@ def _update(sb, task_id, fields: dict) -> None:
 
 def _fail(sb, task_id, row: dict, message: str) -> None:
     """Mark failed and give back the credits held when the task was created."""
-    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
     held = int(row.get("charged") or 0)
+    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
     if held:
         _refund(row.get("user_id"), held)
 
