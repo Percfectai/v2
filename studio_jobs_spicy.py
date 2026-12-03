@@ -264,9 +264,11 @@ def _hold(user_id, cost: int, is_admin: bool) -> int:
     row = current_app.supabase.table("users").select("picture_credits,video_credits").eq(
         "id", user_id
     ).single().execute().data or {}
-    if not deduct_update(user_id, row, cost):
+    upd = deduct_update(row, cost)
+    if not upd:
         bal = credit_balance(row)
         raise SpicyUserError(f"This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
+    current_app.supabase.table("users").update(upd).eq("id", user_id).execute()
     return cost
 
 
