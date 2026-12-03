@@ -27,7 +27,7 @@ import math
 from flask import current_app
 import spicy_keys
 import spicy_media
-from credit_wallet import CREDIT_USD
+from credit_wallet import CREDIT_USD, credit_balance, deduct_update, add_credits_update
 
 log = logging.getLogger("studio_jobs_spicy")
 
