@@ -187,24 +187,63 @@
   var consentOk = false;
   function askConsent() {
     return new Promise(function (resolve) {
+      if (!document.getElementById('spTermsCss')) {
+        var st = document.createElement('style'); st.id = 'spTermsCss';
+        st.textContent =
+          '.spt-back{position:fixed;inset:0;z-index:99999;background:rgba(2,6,10,.78);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;animation:sptF .18s ease}' +
+          '@keyframes sptF{from{opacity:0}to{opacity:1}}@keyframes sptU{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}' +
+          '.spt{width:min(520px,100%);max-height:92vh;overflow:auto;background:linear-gradient(180deg,#0e1b27,#09131c);color:#eef4f9;border:1px solid #1f3547;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);padding:26px 26px 20px;font-family:inherit;animation:sptU .22s ease}' +
+          '.spt-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}' +
+          '.spt-badge{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.95rem;letter-spacing:.02em;color:#fff;background:linear-gradient(135deg,#ee4444,#aa2222);box-shadow:0 0 0 4px rgba(238,68,68,.16)}' +
+          '.spt h3{margin:0;font-size:1.3rem;font-weight:700;letter-spacing:.01em}' +
+          '.spt .spt-sub{margin:2px 0 0;font-size:.85rem;color:#8aa0b2}' +
+          '.spt h4{margin:16px 0 6px;font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8aa0b2}' +
+          '.spt p{margin:0 0 8px;font-size:.9rem;line-height:1.5;color:#c9d6e0}.spt p b{color:#fff}' +
+          '.spt ul{margin:0;padding:0;list-style:none}.spt li{position:relative;padding:3px 0 3px 22px;font-size:.88rem;line-height:1.45;color:#c9d6e0}' +
+          '.spt li:before{content:"";position:absolute;left:3px;top:.78em;width:8px;height:8px;border-radius:50%;background:#ee4444}' +
+          '.spt-checks{margin-top:16px;border-top:1px solid #1b2f40;padding-top:10px}' +
+          '.spt-chk{display:flex;gap:12px;align-items:flex-start;padding:9px 2px;cursor:pointer;font-size:.88rem;line-height:1.45;color:#dbe6ee}' +
+          '.spt-chk input{position:absolute;opacity:0;pointer-events:none}' +
+          '.spt-box{flex:none;width:20px;height:20px;margin-top:1px;border-radius:6px;border:1.5px solid #3a566c;background:#07111a;display:grid;place-items:center;transition:.15s}' +
+          '.spt-chk input:checked+.spt-box{background:linear-gradient(135deg,#ee4444,#aa2222);border-color:#ee4444}' +
+          '.spt-chk input:checked+.spt-box:after{content:"";width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}' +
+          '.spt-chk input:focus-visible+.spt-box{outline:2px solid #39c0e6;outline-offset:2px}' +
+          '.spt a{color:#39c0e6;text-decoration:none}.spt a:hover{text-decoration:underline}' +
+          '.spt-err{min-height:1.2em;margin-top:4px;font-size:.82rem;color:#ff8c8c}' +
+          '.spt-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}' +
+          '.spt-btn{padding:11px 20px;border-radius:10px;font-weight:700;font-size:.92rem;cursor:pointer;border:1px solid #2a4357;background:transparent;color:#dbe6ee;font-family:inherit}' +
+          '.spt-btn:hover{border-color:#39c0e6}' +
+          '.spt-yes{border:0;color:#fff;background:linear-gradient(135deg,#ee4444,#aa2222)}' +
+          '.spt-yes:disabled{opacity:.4;cursor:not-allowed}.spt-yes:not(:disabled):hover{filter:brightness(1.1)}' +
+          '.spt .spt-fine{margin:14px 0 0;text-align:center;font-size:.74rem;color:#6d8394}' +
+          '@media(max-width:480px){.spt{padding:20px 16px 16px}.spt-actions{flex-direction:column-reverse}.spt-btn{width:100%}}';
+        document.head.appendChild(st);
+      }
       var box = document.createElement('div');
-      box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:16px;';
+      box.className = 'spt-back';
       box.innerHTML =
-        '<div role="dialog" aria-modal="true" aria-labelledby="spTermsT" style="max-width:520px;width:100%;max-height:90vh;overflow:auto;background:#0b1620;color:#eef4f9;border:1px solid #263d52;border-radius:14px;padding:20px;font-family:inherit;">' +
-        '<h3 id="spTermsT" style="margin:0 0 6px;font-size:1.25rem;">Before you make Spicy creations</h3>' +
-        '<p style="margin:0 0 12px;font-size:.88rem;color:#8aa0b2;">Please read and check each box. You only need to do this once.</p>' +
-        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I am 18 or older.</span></label>' +
-        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I will only create content of adults. I will not create content of anyone under 18, or of a real person without their permission (no deepfakes or impersonation). I will not create anything illegal, or anything meant to harm, harass, threaten or deceive anyone. I have the right to use any reference images I add.</span></label>' +
-        '<label style="display:flex;gap:10px;margin:10px 0;font-size:.9rem;line-height:1.4;"><input type="checkbox" class="spc"> <span>I understand that nothing I create is generated or hosted on PercfectAI.com. Spicy creations are made by outside services and kept in my private library on a separate site. PercfectAI LLC is not responsible for what I create or how I use it. That is entirely on me, and I agree to the <a href="/terms" target="_blank" rel="noopener" style="color:#39c0e6;">Terms</a> and <a href="/privacy" target="_blank" rel="noopener" style="color:#39c0e6;">Privacy Policy</a>. Accounts that break these rules can be closed and illegal content can be reported.</span></label>' +
-        '<div id="spTermsErr" style="color:#ff8c8c;font-size:.82rem;min-height:1.1em;"></div>' +
-        '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">' +
-        '<button type="button" id="spTermsNo" style="padding:9px 16px;border-radius:9px;border:1px solid #263d52;background:transparent;color:#eef4f9;cursor:pointer;">Cancel</button>' +
-        '<button type="button" id="spTermsYes" disabled style="padding:9px 16px;border-radius:9px;border:0;background:linear-gradient(135deg,#e44,#b22);color:#fff;font-weight:700;cursor:pointer;opacity:.5;">I agree</button></div></div>';
+        '<div class="spt" role="dialog" aria-modal="true" aria-labelledby="spTermsT">' +
+        '<div class="spt-top"><div class="spt-badge">18+</div><div><h3 id="spTermsT">Adult content</h3><p class="spt-sub">One quick check before your first Spicy creation.</p></div></div>' +
+        '<p><b>In plain terms:</b> Spicy makes adult content on request. What you ask for, and what you do with it, is on you.</p>' +
+        '<h4>Never allowed</h4>' +
+        '<ul><li>Anyone under 18, in any way</li>' +
+        '<li>Real people without their permission, including face-swaps and deepfakes</li>' +
+        '<li>Impersonating a real person</li>' +
+        '<li>Anything illegal, or made to harm, harass, threaten or deceive</li></ul>' +
+        '<h4>Where your creations live</h4>' +
+        '<p>Nothing is generated or hosted on PercfectAI.com. Spicy creations are made by outside services and saved to your private library on a separate site, under your same login.</p>' +
+        '<div class="spt-checks">' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I am 18 or older.</span></label>' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I will follow the rules above, and I have the right to use any reference images I add.</span></label>' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand PercfectAI LLC is not responsible for what I create or how I use it. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>' +
+        '</div><div class="spt-err" id="spTermsErr" role="alert"></div>' +
+        '<div class="spt-actions"><button type="button" class="spt-btn" id="spTermsNo">Cancel</button><button type="button" class="spt-btn spt-yes" id="spTermsYes" disabled>I agree and continue</button></div>' +
+        '<p class="spt-fine">Accounts that break these rules can be closed, and illegal content can be reported.</p></div>';
       document.body.appendChild(box);
       var boxes = box.querySelectorAll('.spc'), yes = box.querySelector('#spTermsYes'), err = box.querySelector('#spTermsErr');
       function sync() {
         var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
-        yes.disabled = !all; yes.style.opacity = all ? '1' : '.5';
+        yes.disabled = !all;
       }
       Array.prototype.forEach.call(boxes, function (b) { b.onchange = sync; });
       function close(v) { box.remove(); resolve(v); }
