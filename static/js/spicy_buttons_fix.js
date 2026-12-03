@@ -288,7 +288,10 @@
       var prompt = (document.getElementById('img-prompt') || document.getElementById('prompt') || {}).value || '';
       var refs = refUrls(photoSlots());
       if (refs.files) { toast('Spicy can only use references from your library or a link right now.', true); return; }
-      launch(imgBtn, 'image_spicy', 'Image', { prompt: prompt, image_urls: refs.urls });
+      var io = (window.pfSpicyOpts ? window.pfSpicyOpts('img') : {});
+      try { io.style = photoActiveStyle(); } catch (e2) {}
+      try { var ar = photoAspectRatio(); if (ar && ar !== 'auto') io.aspect_ratio = ar; } catch (e3) {}
+      launch(imgBtn, 'image_spicy', 'Image', Object.assign({ prompt: prompt, image_urls: refs.urls }, io));
     };
   }
 
@@ -301,10 +304,10 @@
       var refs = refUrls(videoSlots());
       if (refs.files) { toast('Spicy can only use references from your library or a link right now.', true); return; }
       if (!refs.urls.length) { toast('Add a reference image to make a Spicy video.', true); return; }
-      launch(vidBtn, 'video_spicy', 'Video', {
+      launch(vidBtn, 'video_spicy', 'Video', Object.assign({
         prompt: prompt, duration_seconds: getDuration('vid'), image_urls: refs.urls,
         resolution: window._vidRes || '480p', aspect_ratio: window._vidAspect || '16:9',
-      });
+      }, window.pfSpicyOpts ? window.pfSpicyOpts('vid') : {}));
     };
   }
 
@@ -320,7 +323,7 @@
       if (!vidUrl && vidEl) { var srcTag = vidEl.querySelector && vidEl.querySelector('source'); if (srcTag) vidUrl = srcTag.src || ''; }
       if (!vidUrl) vidUrl = (document.getElementById('extend-video-url') || {}).value || '';
       if (!vidUrl) { toast('Load a video first before extending.', true); return; }
-      launch(extBtn, 'extend_spicy', 'Extend', { prompt: prompt, duration_seconds: getDuration('extend'), video_url: vidUrl, resolution: window._vidRes || '480p' });
+      launch(extBtn, 'extend_spicy', 'Extend', Object.assign({ prompt: prompt, duration_seconds: getDuration('extend'), video_url: vidUrl, resolution: window._vidRes || '480p' }, window.pfSpicyOpts ? window.pfSpicyOpts('ext') : {}));
     };
   }
 

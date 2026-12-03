@@ -125,6 +125,12 @@ def generate_spicy():
         "duration_seconds": d.get("duration_seconds") or 6,
         "resolution": d.get("resolution") or "",
         "aspect_ratio": d.get("aspect_ratio") or "",
+        "style": d.get("style") or "",
+        "seed": d.get("seed"),
+        "expand_prompt": d.get("expand_prompt"),
+        "image_size": d.get("image_size") or "",
+        "look": d.get("look") or "",
+        "sound": d.get("sound"),
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 

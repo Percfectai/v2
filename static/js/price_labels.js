@@ -127,7 +127,7 @@
   };
   window._vidAspect = window._vidAspect || '16:9';
   window.setVidAspect = function (chip, a) {
-    window._vidAspect = ['16:9', '9:16', '1:1'].indexOf(a) >= 0 ? a : '16:9';
+    window._vidAspect = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'].indexOf(a) >= 0 ? a : '16:9';
     document.querySelectorAll('.aspect-chips .style-chip').forEach(function (c) {
       c.classList.toggle('active', c.getAttribute('data-aspect') === window._vidAspect);
     });

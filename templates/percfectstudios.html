@@ -68,7 +68,7 @@
         </div>
 
         <div class="photos-col photos-col-adv" id="photo-advanced">
-          <div class="pf-normal-only">
+          <div>
 <div class="photos-adv-label">PERCFECT styleS</div>
           <div class="style-chips" id="img-style-chips">
             <span class="style-chip active" onclick="toggleStyle(this,'img')">None</span>
@@ -82,7 +82,7 @@
           </div>
           </div>
           <div class="photos-adv-label">aspect ratio</div>
-          <div class="style-chips" id="img-size-chips" role="group" aria-label="aspect ratio">
+          <div class="style-chips pf-need" data-need="imgShape" data-why="With one photo, the picture keeps your photo's shape." id="img-size-chips" role="group" aria-label="aspect ratio">
             {# Default Auto — click any fixed ratio, then Auto again to go back #}
             <span class="style-chip active" data-aspect="auto" id="img-size-auto" onclick="togglePhotoSize(this)" title="Default. With a reference photo, output matches the photo shape (no stretch). Fixed sizes only force the frame on text-only gens.">Auto</span>
             <span class="style-chip" data-aspect="1:1" onclick="togglePhotoSize(this)">1:1</span>
@@ -104,10 +104,22 @@
             <button type="button" class="photos-batch-sm" data-batch="10" onclick="runPhotoBatch(10)">×10</button>
           </div>
           </div>
-          <div class="pf-spicy-only pf-spicy-help">
-            <div class="photos-adv-label">How it works</div>
-            <p>0 photos: a brand-new picture.<br>1 photo: your picture, edited.<br>2 to 4: blended together.</p>
-            <p>Photos come from your library or a link. The best match is picked for you.</p>
+          <div class="pf-spicy-only">
+            <div class="pf-need" data-need="imgSize" data-why="Size applies when you use 2 or more photos.">
+              <div class="photos-adv-label">Size</div>
+              <div class="style-chips pf-opt" data-opt="image_size">
+                <span class="style-chip active" data-val="2k">Standard</span>
+                <span class="style-chip" data-val="4k">Large 4K</span>
+              </div>
+            </div>
+            <div class="pf-need" data-need="imgSeed" data-why="Seed isn't used with 2 or more photos.">
+              <div class="photos-adv-label">Seed</div>
+              <div class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></div>
+            </div>
+            <div class="pf-need" data-need="imgExpand" data-why="Only for pictures made from words alone.">
+              <label class="pf-toggle"><input type="checkbox" data-opt="expand_prompt"><span>Expand my prompt</span></label>
+            </div>
+            <p class="pf-fine">Add photos from your library or a link. The best match is picked for you.</p>
           </div>
           <button type="button" id="batch-btn" style="display:none" aria-hidden="true">
             <span id="batch-btn-text">Batch</span>
@@ -159,15 +171,26 @@
             <span class="style-chip pf-spicy-only" onclick="setDuration(this,20)">20s</span>
             <span class="style-chip pf-spicy-only" onclick="setDuration(this,30)">30s</span>
           </div>
-          <div class="style-chips photos-split-chips duration-chips aspect-chips" id="vid-aspect-chips" role="group" aria-label="Shape">
+          <div class="style-chips photos-split-chips duration-chips aspect-chips pf-need" data-need="vidShape" data-why="With one photo, the video keeps your photo's shape." id="vid-aspect-chips" role="group" aria-label="Shape">
             <span class="style-chip active" data-aspect="16:9" onclick="setVidAspect(this,'16:9')">16:9</span>
             <span class="style-chip" data-aspect="9:16" onclick="setVidAspect(this,'9:16')">9:16</span>
             <span class="style-chip" data-aspect="1:1" onclick="setVidAspect(this,'1:1')">1:1</span>
+            <span class="style-chip pf-spicy-only" data-aspect="4:3" onclick="setVidAspect(this,'4:3')">4:3</span>
+            <span class="style-chip pf-spicy-only" data-aspect="3:4" onclick="setVidAspect(this,'3:4')">3:4</span>
+            <span class="style-chip pf-spicy-only" data-aspect="21:9" onclick="setVidAspect(this,'21:9')">21:9</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips res-chips" id="vid-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
             <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+          </div>
+          <div class="pf-spicy-only pf-extra" data-sect="vid">
+            <div class="pf-need" data-need="vidSeed" data-why="Seed isn't used with 2 or more photos."><span class="pf-mini">Seed</span>
+              <span class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></span></div>
+            <div class="pf-need" data-need="vidSound" data-why="Sound choice applies to videos longer than 20 seconds."><span class="pf-mini">Sound</span>
+              <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
+            <div class="pf-need" data-need="vidLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
+              <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
           <button class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="vid-btn" onclick="generateVideo()">
@@ -353,6 +376,14 @@
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
             <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+          </div>
+<div class="pf-spicy-only pf-extra" data-sect="ext">
+            <div class="pf-need" data-need="extSeed" data-why="Seed isn't used with 2 or more photos."><span class="pf-mini">Seed</span>
+              <span class="pf-seed-row"><input type="number" class="pf-seed" data-opt="seed" min="0" max="2147483647" placeholder="Random" inputmode="numeric" aria-label="Seed"><button type="button" class="pf-dice" title="Pick a random seed" aria-label="Random seed">&#127922;</button></span></div>
+            <div class="pf-need" data-need="extSound" data-why="Sound choice applies to videos longer than 20 seconds."><span class="pf-mini">Sound</span>
+              <span class="style-chips pf-opt" data-opt="sound"><span class="style-chip active" data-val="on">On</span><span class="style-chip" data-val="off">Off</span></span></div>
+            <div class="pf-need" data-need="extLook" data-why="Look applies to videos of 16 to 20 seconds."><span class="pf-mini">Look</span>
+              <span class="style-chips pf-opt" data-opt="look"><span class="style-chip active" data-val="tuned">Tuned</span><span class="style-chip" data-val="original">Original</span></span></div>
           </div>
           <p class="credit-note" style="text-align:center;margin:0 0 .5rem;"><span id="extend-rate-note">6</span> credits/sec · 480p</p>
           <p class="credit-note" style="text-align:center;margin:0;font-size:.72rem;opacity:.85;">No trim needed if clip is already short enough</p>

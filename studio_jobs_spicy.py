@@ -135,6 +135,61 @@ def _secs(asked) -> int:
     return max(1, min(MAX_SECONDS, d))
 
 
+# Picture shapes for the text-only picture model, which takes a width and a height.
+IMAGE_SIZES = {
+    "1:1": (1024, 1024), "9:16": (864, 1536), "3:4": (1152, 1536),
+    "16:9": (1536, 864), "4:3": (1536, 1152), "3:2": (1536, 1024),
+    "2:3": (1024, 1536), "21:9": (1536, 656),
+}
+LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend")
+SEEDANCE_VIDEO_MODELS = ("bytedance/seedance-2.5-spicy/image-to-video", "bytedance/seedance-2.5-spicy/video-extend")
+
+
+def _seed(payload: dict):
+    """A seed the person typed (1 to 2147483647), or None for a random one."""
+    try:
+        s = int(payload.get("seed"))
+    except (TypeError, ValueError):
+        return None
+    return s if 0 < s <= 2147483647 else None
+
+
+def _truthy(v) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _falsy(v) -> bool:
+    return v is False or str(v).strip().lower() in ("0", "false", "no", "off")
+
+
+def _video_extras(model: str, payload: dict, inp: dict) -> None:
+    """Settings that only some video models take: seed, look (preset) and sound."""
+    seed = _seed(payload)
+    if seed:
+        inp["seed"] = seed
+    if model in LTX_VIDEO_MODELS and str(payload.get("look") or "").lower() in ("tuned", "original"):
+        inp["preset"] = str(payload["look"]).lower()
+    if model in SEEDANCE_VIDEO_MODELS:
+        if _falsy(payload.get("sound")):
+            inp["generate_audio"] = False
+        elif _truthy(payload.get("sound")):
+            inp["generate_audio"] = True
+
+
+def _styled(prompt: str, payload: dict) -> str:
+    """Same style wording as the regular Photos page (STYLE_PRESETS in app.py)."""
+    style = str(payload.get("style") or "").strip()
+    if not style or style.lower() == "none":
+        return prompt
+    try:
+        import app as a
+
+        return a._apply_style(prompt, style)
+    except Exception:
+        log.exception("style wrap failed")
+        return prompt
+
+
 def video_model_for(n_refs: int, secs: int = 6) -> str:
     if n_refs >= 2:
         return "minimax/h3-lite/reference-to-video" if secs <= 15 else "minimax/h3/reference-to-video"
@@ -347,15 +402,26 @@ def run_spicy_image(user_id, payload: dict) -> dict:
         raise SpicyUserError("Write a prompt first.")
     refs = _clean_refs(payload)[:IMAGE_MULTI_REF_MAX]
     model = image_model_for(len(refs))
+    prompt = _styled(prompt, payload)
+    aspect = (payload.get("aspect_ratio") or "").strip()
+    seed = _seed(payload)
     if model == IMAGE_TEXT_MODEL:
         inp = {"prompt": prompt}
+        if aspect in IMAGE_SIZES:
+            inp["width"], inp["height"] = IMAGE_SIZES[aspect]
+        if seed:
+            inp["seed"] = seed
+        if _truthy(payload.get("expand_prompt")):
+            inp["enable_prompt_expansion"] = True
     elif model == IMAGE_ONE_REF_MODEL:
-        inp = {"prompt": prompt, "image_url": refs[0]}
+        inp = {"prompt": prompt, "image_url": refs[0]}  # keeps the photo's own shape
+        if seed:
+            inp["seed"] = seed
     else:
-        inp = {"prompt": prompt, "image_urls": refs, "resolution": "2k"}
-    aspect = (payload.get("aspect_ratio") or "").strip()
-    if model == IMAGE_MULTI_REF_MODEL and aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
-        inp["aspect_ratio"] = aspect
+        size = str(payload.get("image_size") or "2k").lower()
+        inp = {"prompt": prompt, "image_urls": refs, "resolution": size if size in ("2k", "4k") else "2k"}
+        if aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
+            inp["aspect_ratio"] = aspect
     cost = usd_to_credits(IMAGE_RATES[model])
     result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)}, IMAGE_RATES[model])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held}
@@ -385,6 +451,8 @@ def run_spicy_video(user_id, payload: dict) -> dict:
         aspect = (payload.get("aspect_ratio") or "").strip()
         if aspect in ASPECT_RATIOS:
             inp["aspect_ratio"] = aspect
+    if q["kind"] == "i2v":
+        _video_extras(q["model"], payload, inp)
     result, held = _create(
         user_id, payload, "video", q["model"], inp, q["credits"],
         {"duration": q["duration"], "refs": len(refs)}, q["usd"],
@@ -401,6 +469,7 @@ def run_spicy_extend(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
     if prompt:
         inp["prompt"] = prompt
+    _video_extras(q["model"], payload, inp)
     result, held = _create(user_id, payload, "video", q["model"], inp, q["credits"], {"duration": q["duration"]}, q["usd"])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held, "duration": q["duration"]}
 
