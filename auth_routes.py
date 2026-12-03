@@ -1,5 +1,12 @@
 """Auth routes — login, register, password reset, email verification."""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("auth_routes", __name__)
 
 def init_app(app):
@@ -51,10 +58,10 @@ def _send_email(to: str, subject: str, html: str) -> bool:
             timeout=15,
         )
         if not r.ok:
-            app.logger.error("Resend send failed %s: %s", r.status_code, r.text[:300])
+            current_app.logger.error("Resend send failed %s: %s", r.status_code, r.text[:300])
         return r.ok
     except Exception:
-        app.logger.exception("Resend send failed")
+        current_app.logger.exception("Resend send failed")
         return False
 
 
@@ -89,7 +96,7 @@ def _set_marketing_opt_in(user_id, on: bool) -> None:
             "marketing_opt_in_at": now if on else None,
         }).eq("id", user_id).execute()
     except Exception:
-        app.logger.exception("marketing_opt_in update failed (migration run?)")
+        current_app.logger.exception("marketing_opt_in update failed (migration run?)")
 
 
 def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
@@ -196,10 +203,10 @@ def _get_client_ip():
     return ip.split(",")[0].strip() if ip else None
 
 
-@app.route("/about")
-@app.route("/terms")
-@app.route("/privacy")
-@app.route("/disclaimer")
+@bp.route("/about")
+@bp.route("/terms")
+@bp.route("/privacy")
+@bp.route("/disclaimer")
 def legal_pages():
     """Public legal / about pages (footer links)."""
     page = (request.path or "/about").strip("/").split("/")[0] or "about"
@@ -214,7 +221,7 @@ def legal_pages():
     return render_template("legal.html", page=page, page_title=titles[page], user=None)
 
 
-@app.route("/register", methods=["GET", "POST"])
+@bp.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
         if request.form.get("password", "") != request.form.get("confirm_password", request.form.get("password", "")):
@@ -245,7 +252,7 @@ def _safe_next(url: str) -> str:
     return url if url.startswith("/") and not url.startswith("//") and "\\" not in url else ""
 
 
-@app.route("/login", methods=["GET", "POST"])
+@bp.route("/login", methods=["GET", "POST"])
 def login():
     next_url = _safe_next(request.values.get("next", ""))
     if request.method == "POST":
@@ -261,7 +268,7 @@ def login():
     return render_template("login.html", next_url=next_url)
 
 
-@app.route("/verify-email/<token>")
+@bp.route("/verify-email/<token>")
 def verify_email(token):
     try:
         data = _email_tokens.loads(token, max_age=7 * 24 * 3600)
@@ -275,12 +282,12 @@ def verify_email(token):
             "email_verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }).eq("id", data["uid"]).eq("email", data["email"]).execute()
     except Exception:
-        app.logger.exception("email verify update failed")
+        current_app.logger.exception("email verify update failed")
     flash("Email verified. Thanks!", "success")
     return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
 
 
-@app.route("/settings/resend-verification", methods=["POST"])
+@bp.route("/settings/resend-verification", methods=["POST"])
 @login_required
 def settings_resend_verification():
     u = _load_settings_user(current_user.id)
@@ -295,7 +302,7 @@ def settings_resend_verification():
     return redirect(url_for("account_settings", tab="account"))
 
 
-@app.route("/unsubscribe/<token>")
+@bp.route("/unsubscribe/<token>")
 def unsubscribe(token):
     try:
         data = _email_tokens.loads(token)
@@ -309,7 +316,7 @@ def unsubscribe(token):
             "<p>You won't get news emails from PercfectAI anymore.</p><p><a style='color:#7cb8ff' href='/'>Back to the site</a></p></div>")
 
 
-@app.route("/auth/resend-verification", methods=["POST"])
+@bp.route("/auth/resend-verification", methods=["POST"])
 @login_required
 def resend_verification():
     try:
@@ -322,7 +329,7 @@ def resend_verification():
     return jsonify({"ok": True})
 
 
-@app.route("/auth/register", methods=["POST"])
+@bp.route("/auth/register", methods=["POST"])
 def auth_register_ajax():
     data = request.get_json() or {}
     user, err = _do_register(
@@ -352,7 +359,7 @@ def auth_register_ajax():
                     "tickets": tix})
 
 
-@app.route("/auth/login", methods=["POST"])
+@bp.route("/auth/login", methods=["POST"])
 def auth_login_ajax():
     data = request.get_json() or {}
     user, err = _do_login(
@@ -378,7 +385,7 @@ def auth_login_ajax():
                     "tickets": tix})
 
 
-@app.route("/logout")
+@bp.route("/logout")
 @login_required
 def logout():
     logout_user()
