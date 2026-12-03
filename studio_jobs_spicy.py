@@ -243,22 +243,17 @@ def _check_capacity(user_id) -> None:
 
 
 def settle_user_tasks(user_id) -> None:
-    """Give back held credits for this person's creations that failed or got stuck.
+    """Give back the held credits of this person's failed creations.
 
-    When SPICY_CALLBACK_BASE is set, results go straight to the vault backend, which only
-    marks a creation ready or failed. The wallet stays on this site, so the refund happens
-    here, the next time that person starts or checks a creation. Each refund is claimed
-    with a conditional update so it can only be paid once."""
-    import datetime
-
+    The vault backend marks a creation failed and sends a one-line alert to /api/spicy/alert,
+    which calls this, so the refund is immediate. Passed creations are not touched: their
+    credits were taken at the start and simply stay spent. Each refund is claimed with a
+    conditional update so it can only be paid once. Also runs when someone starts or checks a
+    creation, in case an alert was lost while the site was down."""
     import app as a
 
     sb = a.supabase
     try:
-        stale = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=3)).isoformat()
-        sb.table("spicy_tasks").update({
-            "status": "failed", "error_message": "timed out waiting for a result",
-        }).eq("user_id", user_id).eq("status", "pending").lt("created_at", stale).execute()
         rows = (sb.table("spicy_tasks").select("task_id,charged").eq("user_id", user_id)
                 .eq("status", "failed").gt("charged", 0).execute().data or [])
     except Exception:

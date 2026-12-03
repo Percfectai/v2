@@ -45,6 +45,36 @@ def _has_consent(user_id) -> bool:
         return False
 
 
+@spicy_gen.route("/api/spicy/alert", methods=["POST"])
+def spicy_alert():
+    """The vault backend's one-line message: this creation passed or failed.
+
+    Passed: the file is in the vault, the held credits are spent for good.
+    Failed: the held credits go straight back to the person's balance.
+    It carries no file and no prompt. It is accepted only with the creation's own
+    secret token, which only we and the vault backend know."""
+    import hmac
+
+    d = request.get_json(silent=True) or {}
+    task_id = str(d.get("task_id") or "")
+    state = str(d.get("state") or "").lower()
+    token = request.args.get("t") or ""
+    sb = getattr(current_app, "supabase", None)
+    if sb is None or not task_id or state not in ("ready", "failed") or len(token) < 32:
+        return {"ok": False}, 400
+    try:
+        row = (sb.table("spicy_tasks").select("task_id,user_id,status,charged,cb_token")
+               .eq("task_id", task_id).limit(1).execute().data or [None])[0]
+    except Exception:
+        return {"ok": False}, 503
+    if not row or not hmac.compare_digest(str(row.get("cb_token") or ""), token):
+        return {"ok": False}, 403
+    if state == "failed":
+        from studio_jobs_spicy import settle_user_tasks
+        settle_user_tasks(row["user_id"])
+    return {"ok": True}
+
+
 @spicy_gen.route("/api/spicy/consent", methods=["GET", "POST"])
 @login_required
 def spicy_consent():

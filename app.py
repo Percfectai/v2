@@ -10476,11 +10476,6 @@ def create_embedded_checkout_session():
 @login_required
 def api_user_credits():
     reset_daily_if_needed(current_user.id)
-    try:  # a failed or stuck Spicy creation gives its held credits back as soon as the balance is read
-        from studio_jobs_spicy import settle_user_tasks
-        settle_user_tasks(current_user.id)
-    except Exception:
-        pass
     res = supabase.table("users").select("picture_credits,video_credits").eq(
         "id", current_user.id
     ).single().execute()
