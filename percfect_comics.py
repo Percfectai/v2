@@ -59,16 +59,49 @@ def _text_key() -> str:
         "XAI_CARD_WRITER_API_KEY",
         "XAI_CHARACTER_CHAT_API_KEY",
         "XAI_BRIDGE_API_KEY",
+        "XAI_API_KEY",
     ):
         k = (os.getenv(env) or "").strip()
         if k and "," not in k:
             return k
     return ""
 
+def _gemini_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool = True) -> str:
+    """Free-tier writer (Google AI Studio key GEMINI_API_KEY). Raises if unavailable."""
+    key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY not set")
+    model = (os.getenv("COMIC_WRITER_GEMINI_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+    cfg: Dict[str, Any] = {"temperature": 0.85, "maxOutputTokens": max_tokens}
+    if json_mode:
+        cfg["responseMimeType"] = "application/json"
+    r = requests.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        json={
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": cfg,
+        },
+        timeout=60,
+    )
+    r.raise_for_status()
+    parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    if not text:
+        raise RuntimeError("empty Gemini reply")
+    return text
+
+
 def _xai_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool = True) -> str:
+    """Comic writer / magic wand. Free Gemini first; xAI text model as the backup."""
+    try:
+        return _gemini_text(system, user, max_tokens=max_tokens, json_mode=json_mode)
+    except Exception as e:
+        log.info("comic writer: Gemini unavailable (%s), using xAI", e)
     key = _text_key()
     if not key:
-        raise RuntimeError("No xAI API key available for the comic writer.")
+        raise RuntimeError("No writer key available (set GEMINI_API_KEY or XAI_API_KEY).")
     body: Dict[str, Any] = {
         "model": os.getenv("XAI_COMIC_WRITER_MODEL") or "grok-4.5",
         "temperature": 0.85,
@@ -189,23 +222,36 @@ def _build_ink_prompt(data: Dict[str, Any]) -> str:
             "All-ages. No nudity, no sexual content, no gore. Original characters only.",
         ])
     act = "beginning" if page <= 3 else "middle" if page <= 6 else "ending"
+    try:
+        panels = max(1, min(10, int(data.get("panels") or 6)))
+    except (TypeError, ValueError):
+        panels = 6
+    has_prev = bool(data.get("hasPrevPage"))
+    has_sheet = bool(data.get("hasSheet"))
+    layout = f"a {panels}-panel comic page (a grid of {panels} separate panels with gutters)" if panels > 1 else "one full-page splash panel"
+    if has_prev and page > 1:
+        opener = (f"Continuing the comic in reference photo 1. "
+                  + (f"Using the characters in reference photo 2, draw {layout} " if has_sheet else f"Draw {layout} ")
+                  + "in the same comic art style as reference photo 1 and with the exact same character look.")
+    elif has_prev and page == 1:
+        opener = ("Reference photo 1 is the cover of this comic: match its art style and how the characters look, "
+                  "but do NOT draw another cover. "
+                  + (f"Using the characters in reference photo 2, draw {layout}." if has_sheet else f"Draw {layout}."))
+    else:
+        opener = (f"Using the characters in reference photo 1, draw {layout}." if has_sheet else f"Draw {layout}.")
     lines = [
-        f'Comic INTERIOR page {page} of 9, the {act} of "{title}".',
-        "Draw a NEW page with 3 to 5 panels and a new layout.",
+        opener,
+        f'This is interior page {page} of 9, the {act} of "{title}".',
         f"Art style: {style}.",
-        f"Characters on this page, same faces and costumes every panel: {cast}.",
-        f"What happens on this page only: {beat}.",
-        "If character photos are attached after the previous page, match those faces. Do not paste the photos into a panel.",
+        f"Characters, same faces and costumes in every panel: {cast}.",
+        f"What happens across the {panels} panels, in reading order: {beat}.",
+        "Do not paste the reference photos into a panel.",
     ]
     act_summary = str(data.get("actSummary") or "").strip()
     if act_summary:
         lines.append(f"Act context, do not redraw earlier events: {act_summary}")
-    if data.get("hasPrevPage"):
-        lines.append(
-            "The attached reference is the COVER. Do not make another cover. Use it only to match the character's face, costume, and art style."
-            if page == 1
-            else "The first attached reference is the PREVIOUS page. Match the characters and the art style. Do not copy its panels or redraw that same moment."
-        )
+    if has_prev and page > 1:
+        lines.append("Continue the story from reference photo 1. Do not copy its panels or redraw that same moment.")
     lines.append("Empty speech balloons only. No readable words, logos, or watermarks.")
     lines.append(_INK_SAFETY)
     return " ".join(lines)
@@ -275,6 +321,12 @@ def _comic_image(
         )
         if not image_url:
             return {"ok": False, "error": "No image returned"}
+        # xAI URLs expire; keep a permanent copy so the next page can use this one as its reference.
+        try:
+            import app as _app
+            image_url = _app._persist_image(image_url) or image_url
+        except Exception as e:
+            log.warning("comic page persist failed: %s", e)
         return {"ok": True, "url": image_url}
     return {"ok": False, "error": "Image failed"}
 
@@ -311,6 +363,14 @@ def comics_rewrite():
         f"Issue summary: {str(body.get('context') or '(none)')[:1500]}\n"
         f"Current text: {str(body.get('current') or '(empty)')[:2500]}\n"
     )
+    previous = str(body.get("previous") or "").strip()[:1500]
+    if target == "page" and previous:
+        shared += (
+            f"Previous page (already drawn): {previous}\n"
+            "Write the NEXT moment so it continues straight from the previous page: same characters, "
+            "same costumes, same location unless the story moves on, same comic layout style. "
+            "Describe exactly what we SEE in 3 to 5 panels so the artist can draw it consistently.\n"
+        )
     if target in ("beginning", "middle", "ending"):
         prompt = (
             "You write one act of a comic, then split it into the three pages of that act.\n"
@@ -355,6 +415,57 @@ def comics_rewrite():
     return jsonify({"ok": True, "text": text})
 
 
+@bp.route("/comics/api/dialogue", methods=["POST", "OPTIONS"])
+@bp.route("/studios/comics/api/dialogue", methods=["POST", "OPTIONS"])
+def comics_dialogue():
+    """Write the lettering for one page: a caption, speech and thought balloons, sound effects."""
+    denied = _spa_auth()
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    beat = str(body.get("beat") or "").strip()[:1500]
+    if not beat:
+        return jsonify({"ok": False, "error": "Write what happens on this page first."})
+    try:
+        panels = max(1, min(10, int(body.get("panels") or 6)))
+    except (TypeError, ValueError):
+        panels = 6
+    want = max(2, min(6, round(panels * 0.7)))
+    prompt = (
+        "You are a professional comic book letterer and dialogue writer.\n"
+        'Return ONLY JSON: {"letters":[{"kind":"caption|speech|thought|sfx","text":"..."}]}.\n'
+        f"Write {want} pieces of lettering for ONE page, in reading order (top-left to bottom-right).\n"
+        "kind rules: caption = narration box (max 14 words); speech = spoken line (max 12 words); "
+        "thought = inner thought (max 10 words); sfx = a short sound effect in capitals (1-2 words, e.g. KA-POW!).\n"
+        "Use at most one caption and at most two sfx. Mostly speech. Each character speaks in their own voice.\n"
+        "Do not describe the picture; write what is SAID. No names before the lines. All-ages, no gore.\n"
+        f"Comic: {str(body.get('title') or 'My Percfect Hero')[:80]}\n"
+        f"Genre: {str(body.get('genre') or '')[:40]}\n"
+        f"Characters: {str(body.get('cast') or 'the hero')[:800]}\n"
+        f"Story so far: {str(body.get('context') or '(none)')[:1200]}\n"
+        f"The page before: {str(body.get('previous') or '(none)')[:800]}\n"
+        f"This page ({panels} panels): {beat}"
+    )
+    try:
+        raw = _xai_text("Return only JSON.", prompt, max_tokens=700, json_mode=True)
+    except Exception as e:
+        log.warning("comics dialogue failed: %s", e)
+        return jsonify({"ok": False, "error": "The writer is busy. Try again in a moment."})
+    data = _json_block(raw)
+    out = []
+    for it in (data.get("letters") or []):
+        if not isinstance(it, dict):
+            continue
+        kind = str(it.get("kind") or "speech").lower()
+        text = str(it.get("text") or "").strip()[:140]
+        if kind not in ("caption", "speech", "thought", "sfx") or not text:
+            continue
+        out.append({"kind": kind, "text": text})
+    if not out:
+        return jsonify({"ok": False, "error": "No dialogue came back. Try again."})
+    return jsonify({"ok": True, "letters": out[:6]})
+
+
 @bp.route("/comics/api/ink", methods=["POST", "OPTIONS"])
 @bp.route("/studios/comics/api/ink", methods=["POST", "OPTIONS"])
 def comics_ink():
@@ -379,8 +490,53 @@ def comics_ink():
     model = str(body.get("model") or "grok-imagine-image-2.0")
     if model not in ("grok-imagine-image", "grok-imagine-image-quality", "grok-imagine-image-2.0"):
         model = "grok-imagine-image-2.0"
+    # Extra edits after the free ones are paid: a quick edit (one reference, the page
+    # itself) or a full remake (page before + character sheet).
+    paid = str(body.get("paid") or "")
+    cost = PAID_EDIT_CREDITS.get(paid, 0)
+    if paid == "edit":
+        model, refs = "grok-imagine-image", refs[:1]
+    if cost:
+        charged, err = _charge_credits(cost)
+        if err:
+            return jsonify({"ok": False, "error": err, "needed": cost}), 402
     result = _comic_image(prompt, refs, model)
+    if cost and not result.get("ok"):
+        _refund_credits(cost)
+    if cost and result.get("ok"):
+        result["charged"] = cost
     return jsonify(result), (200 if result.get("ok") else 502)
+
+
+# 4x provider cost at 1 credit = 1 cent: edit = grok-imagine-image $0.02, remake = image-2.0 $0.04.
+PAID_EDIT_CREDITS = {"edit": 8, "remake": 16}
+
+
+def _charge_credits(cost: int):
+    try:
+        from flask_login import current_user
+        import app as app_mod
+        if not current_user.is_authenticated:
+            return 0, "Log in to buy more edits."
+        if getattr(current_user, "is_admin", False):
+            return 0, None
+        row = app_mod.supabase.table("users").select("picture_credits,video_credits").eq("id", current_user.id).single().execute().data or {}
+        if not app_mod._apply_spend(current_user.id, row, cost):
+            return 0, f"This needs {cost} credits. Buy credits to keep editing."
+        return cost, None
+    except Exception as e:
+        log.warning("comics edit charge failed: %s", e)
+        return 0, "Could not charge for this edit. Try again."
+
+
+def _refund_credits(cost: int) -> None:
+    try:
+        from flask_login import current_user
+        import app as app_mod
+        if current_user.is_authenticated and not getattr(current_user, "is_admin", False):
+            app_mod._grant_credits(current_user.id, cost)
+    except Exception as e:
+        log.warning("comics edit refund failed: %s", e)
 
 
 @bp.route("/comics/api/plan", methods=["POST", "OPTIONS"])
@@ -571,7 +727,7 @@ def comics_turnaround():
 
 
 # Handoff: a finished comic is $20 and "credits are dollars" for comics unlock.
-COMICS_ISSUE_CREDIT_COST = 200
+COMICS_ISSUE_CREDIT_COST = 2000  # $20 a comic (1 credit = 1 cent)
 
 
 @bp.route("/comics/api/unlock", methods=["POST", "OPTIONS"])

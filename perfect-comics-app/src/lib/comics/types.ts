@@ -15,6 +15,23 @@ export type CastMember = {
   angles?: string[];
 };
 
+export type LetterKind = "speech" | "thought" | "caption" | "sfx";
+
+/** One piece of lettering on a page, in 600×800 page space (see lettering.ts). */
+export type Letter = {
+  id: string;
+  kind: LetterKind;
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  size: number;
+  /** Where the balloon's tail points (speech / thought). */
+  tx?: number;
+  ty?: number;
+};
+
 export type ComicPage = {
   /** 0 = cover, 1–9 = interiors labeled Page 1–9 */
   n: number;
@@ -32,6 +49,10 @@ export type ComicPage = {
   extraRefUrl?: string;
   /** Paid edits left on this page. Granted when its block is unlocked. */
   editsLeft?: number;
+  /** Panels on this page (3–10). Cover is always one splash. */
+  panels?: number;
+  /** Speech balloons, captions and sound effects drawn over the art. */
+  letters?: Letter[];
   /** Page-by-page only. The next page stays closed until this is true. */
   approved?: boolean;
   error?: string;
@@ -67,6 +88,8 @@ export type Issue = {
   characters: CastMember[];
   /** One page: all four character fronts in a 2×2 sheet (front-only cast path). */
   castSheetUrl?: string;
+  /** Fast build: after each approval the next page is drawn automatically. */
+  fast?: boolean;
   pages: ComicPage[];
   rewritesLeft: number;
   smallChangesLeft: number;

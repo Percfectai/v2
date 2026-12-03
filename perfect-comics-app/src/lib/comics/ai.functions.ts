@@ -6,6 +6,8 @@ type RewriteInput = {
   cast: string;
   current: string;
   context?: string;
+  previous?: string;
+  page?: number;
   invent: boolean;
 };
 
@@ -22,6 +24,9 @@ type InkInput = {
   hasPrevPage?: boolean;
   refs?: string[];
   model?: "grok-imagine-image" | "grok-imagine-image-quality" | "grok-imagine-image-2.0";
+  panels?: number;
+  hasSheet?: boolean;
+  paid?: "edit" | "remake";
 };
 
 type PlanInput = {
@@ -52,6 +57,18 @@ export function rewriteCopy({ data }: { data: RewriteInput }) {
   return post<{ ok: true; text: string; pages?: string[] } | { ok: false; error: string }>("/rewrite", data);
 }
 
+export function writeDialogue(data: {
+  title: string;
+  genre: string;
+  cast: string;
+  beat: string;
+  panels: number;
+  context?: string;
+  previous?: string;
+}) {
+  return post<{ ok: true; letters: { kind: "caption" | "speech" | "thought" | "sfx"; text: string }[] } | { ok: false; error: string }>("/dialogue", data);
+}
+
 export function inkPage({ data }: { data: InkInput }) {
   return post<{ ok: true; url: string } | { ok: false; error: string }>("/ink", data);
 }
@@ -60,7 +77,7 @@ export function planBeats({ data }: { data: PlanInput }) {
   return post<{ ok: true; beats: string[] } | { ok: false; error: string }>("/plan", data);
 }
 
-/** Charge Percfect wallet for a full-issue unlock ($20 handoff = 20 credits). Free 5th is $0. */
+/** Charge Percfect wallet for a full-issue unlock ($20 = 2,000 credits). Free 5th is $0. */
 export function unlockIssue(data: { issueId: string; free?: boolean }) {
   return post<
     | { ok: true; credits: number; charged: number; free: boolean }

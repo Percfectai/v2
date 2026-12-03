@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STYLES, styleById, type StyleId } from "@/lib/comics/catalog";
 import { GENRES } from "@/lib/comics/catalog";
-import { castSheet, inkPage, planBeats, rewriteCopy, unlockIssue } from "@/lib/comics/ai.functions";
+import { castSheet, inkPage, planBeats, rewriteCopy, unlockIssue, writeDialogue } from "@/lib/comics/ai.functions";
+import { LetterLayer, LetteringTools } from "./Lettering";
+import { layoutBatch } from "@/lib/comics/lettering";
+import { buildPdf, pagePng, saveBlob } from "@/lib/comics/export";
 import { ChatRail } from "@/lib/comics/ChatRail";
 import { helpText, type ChatVerb } from "@/lib/comics/chat-verbs";
 import { fallbackBeat } from "@/lib/comics/ink-prompt";
@@ -13,6 +16,7 @@ import {
   type CastMember,
   type ComicPage,
   type Issue,
+  type Letter,
   type Purchase,
   type Role,
   type WriterMode,
@@ -217,10 +221,11 @@ function pageLabel(n: number) {
   return `${act} · page ${n}`;
 }
 
-function PageArt({ url, clean, alt, className }: { url: string; clean: boolean; alt: string; className?: string }) {
+function PageArt({ url, clean, alt, className, children }: { url: string; clean: boolean; alt: string; className?: string; children?: ReactNode }) {
   return (
     <div className={`pageart${clean ? "" : " locked"}`}>
       <img className={className} src={url} alt={alt} />
+      {children}
       {!clean && (
         <div className="wm" aria-hidden>
           {Array.from({ length: 7 }, (_, i) => (
@@ -554,6 +559,8 @@ export function Studio() {
         current,
         invent: !current.trim(),
         context: issue.summary,
+        page: pageN,
+        previous: pageN && pageN > 0 ? (issue.pages.find((p) => p.n === pageN - 1)?.prompt ?? "") : "",
       },
     });
     setBusy(null);
@@ -585,7 +592,7 @@ export function Studio() {
     });
   }
 
-  async function ink(page: ComicPage, kind: "cover" | "interior" | "small" | "rewrite", note?: string) {
+  async function ink(page: ComicPage, kind: "cover" | "interior" | "small" | "rewrite", note?: string, paid?: "edit" | "remake") {
     const live = issueRef.current;
     if (!live) return;
     const current = live.pages.find((p) => p.n === page.n) ?? page;
@@ -596,8 +603,8 @@ export function Studio() {
         setError("Pay to unlock the clean image. That leaves 2 edits. Three pictures total.");
         return;
       }
-      if ((current.editsLeft ?? 0) <= 0) {
-        setError("This page has used all 3 pictures.");
+      if ((current.editsLeft ?? 0) <= 0 && !paid) {
+        setError("Free edits used. Use a paid quick edit (8 credits) or remake (16 credits).");
         return;
       }
       if (kind === "small" && !note?.trim()) {
@@ -644,24 +651,27 @@ export function Studio() {
     }
     // PageRef model: 1) cast sheet, 2) previous page, 3) optional extra (prop/location/costume).
     // Cover has no previous page — cast sheet (+ optional extra).
-    if (fixing && current.imageUrl) {
-      refs.push(...sheets.slice(0, 1));
+    if (kind === "small" && current.imageUrl) {
+      // Quick edit: only the page itself, cheaper single-image edit.
       refs.push(current.imageUrl);
-      if (current.extraRefUrl) refs.push(current.extraRefUrl);
     } else {
-      refs.push(...sheets.slice(0, 1));
+      // Page N: 1) the approved page before it, 2) the character sheet of who is on this page.
       const prev = live.pages.find((p) => p.n === current.n - 1);
       if (current.n > 0 && prev?.imageUrl) {
         refs.push(prev.imageUrl);
         hasPrevPage = true;
       }
+      refs.push(...sheets.slice(0, 1));
       if (current.extraRefUrl) refs.push(current.extraRefUrl);
     }
     refs.splice(3); // ink API max 3 refs
     const actSummary = current.n === 0 ? live.summary : current.n <= 3 ? live.beginning : current.n <= 6 ? live.middle : live.ending;
     const result = await inkPage({
       data: {
-        kind: fixing || kind === "small" ? "small" : current.n === 0 ? "cover" : "interior",
+        kind: kind === "small" ? "small" : current.n === 0 ? "cover" : "interior",
+        panels: current.panels ?? 6,
+        hasSheet: sheets.length > 0,
+        paid,
         page: current.n,
         title: live.title || "My Percfect Hero",
         issueNumber: live.issueNumber || 1,
@@ -672,7 +682,7 @@ export function Studio() {
         actSummary,
         hasPrevPage,
         refs,
-        model: "grok-imagine-image-2.0",
+        model: kind === "small" ? "grok-imagine-image" : "grok-imagine-image-2.0",
       },
     });
     setBusy(null);
@@ -683,7 +693,7 @@ export function Studio() {
     }
     patch((i) => ({
       ...i,
-      pages: i.pages.map((p) => (p.n === current.n ? { ...p, status: "done", imageUrl: result.url, editsLeft: editing ? Math.max(0, (p.editsLeft ?? 0) - 1) : p.editsLeft, error: undefined } : p)),
+      pages: i.pages.map((p) => (p.n === current.n ? { ...p, status: "done", imageUrl: result.url, editsLeft: editing && !paid ? Math.max(0, (p.editsLeft ?? 0) - 1) : p.editsLeft, error: undefined } : p)),
     }));
   }
 
@@ -727,6 +737,129 @@ export function Studio() {
     }
   }
 
+  const [fastPreview, setFastPreview] = useState(false);
+  const [exampleCovers, setExampleCovers] = useState<{ style: string; file: string; title?: string }[]>([]);
+  const [coverPick, setCoverPick] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch(`${import.meta.env.BASE_URL}covers/manifest.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m) => Array.isArray(m?.covers) && setExampleCovers(m.covers))
+      .catch(() => {});
+  }, []);
+  // The cover beside the studio follows the chosen art style (or the visitor's pick).
+  const exampleCover = exampleCovers.find((c) => c.style === (coverPick ?? issue?.styleId));
+
+  function setLetters(n: number, letters: Letter[]) {
+    patchPage(n, (p) => ({ ...p, letters }));
+  }
+
+  async function writeDialogueFor(n: number) {
+    const live = issueRef.current;
+    const page = live?.pages.find((p) => p.n === n);
+    if (!live || !page || busy) return;
+    if (!page.prompt.trim()) {
+      setError("Write what happens on this page first, then I can write what they say.");
+      return;
+    }
+    if ((page.letters?.length ?? 0) > 0 && !window.confirm("Replace the lettering already on this page?")) return;
+    setError("");
+    setBusy(`dialogue-${n}`);
+    const prev = live.pages.find((p) => p.n === n - 1);
+    const res = await writeDialogue({
+      title: live.title || "My Percfect Hero",
+      genre: live.genre,
+      cast: castLine,
+      beat: page.prompt,
+      panels: page.panels ?? 6,
+      context: live.summary,
+      previous: prev?.prompt ?? "",
+    });
+    setBusy(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setLetters(n, layoutBatch(res.letters));
+  }
+
+  /** Download the finished book. Only unlocked (clean) pages can leave the app. */
+  async function exportBook(kind: "pdf" | "png") {
+    const live = issueRef.current;
+    if (!live || busy) return;
+    const drawn = live.pages.filter((p) => p.imageUrl);
+    if (!drawn.length) {
+      setError("Draw some pages first.");
+      return;
+    }
+    if (drawn.some((p) => !owned(live)[p.act])) {
+      setError("Unlock the comic to download clean pages. The preview copies carry a watermark.");
+      return;
+    }
+    setError("");
+    setBusy("export");
+    try {
+      const name = (live.title || "my-comic").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-comic";
+      if (kind === "pdf") {
+        const blob = await buildPdf(drawn.map((p) => ({ url: p.imageUrl as string, letters: p.letters ?? [] })), live.title || "My Percfect Hero");
+        saveBlob(blob, `${name}.pdf`);
+      } else {
+        for (const p of drawn) {
+          await pagePng(p.imageUrl as string, p.letters ?? [], `${name}-${p.n === 0 ? "cover" : `page-${p.n}`}.png`);
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not make the file. Try again.");
+    }
+    setBusy(null);
+  }
+
+  /** Fast build: the AI writes every page from the summary + acts, picks the cast
+   *  and a panel count, shows the plan; on OK it draws page by page as each is approved. */
+  async function fastBuild() {
+    const live = issueRef.current;
+    if (!live || busy) return;
+    if (!live.summary.trim() && !live.beginning.trim()) {
+      setError("Write a short summary (or the beginning, middle and ending) first.");
+      return;
+    }
+    setError("");
+    setBusy("plan");
+    const planned = await planBeats({
+      data: {
+        title: live.title || "My Percfect Hero",
+        genre: live.genre,
+        cast: live.characters.map((c) => `${c.name}: ${c.look}`).join("; "),
+        summary: live.summary,
+        beginning: live.beginning,
+        middle: live.middle,
+        ending: live.ending,
+      },
+    });
+    setBusy(null);
+    if (!planned.ok) { setError(planned.error); return; }
+    const everyone = live.characters.map((c) => c.id);
+    patch((issue) => ({
+      ...issue,
+      pages: issue.pages.map((p) => p.imageUrl ? p : ({
+        ...p,
+        prompt: p.prompt.trim() || planned.beats[p.n] || fallbackBeat(p.n, issue.summary, issue, issue.title),
+        characterIds: p.characterIds.length ? p.characterIds : everyone,
+        panels: p.n === 0 ? 1 : (p.panels ?? 6),
+        status: "ready" as const,
+      })),
+    }));
+    setFastPreview(true);
+  }
+
+  function startFastDrawing() {
+    setFastPreview(false);
+    patch((i) => ({ ...i, fast: true }));
+    setTab(1);
+    const cover = issueRef.current?.pages.find((p) => p.n === 0);
+    if (cover && !cover.imageUrl) void ink(cover, "cover");
+  }
+
   function approvePage(n: number) {
     const live = issueRef.current;
     const page = live?.pages.find((p) => p.n === n);
@@ -736,6 +869,11 @@ export function Studio() {
     }
     setError("");
     patchPage(n, (p) => ({ ...p, approved: true }));
+    // Fast build: draw the next page straight away with the planned prompt.
+    const next = live?.pages.find((p) => p.n === n + 1);
+    if (live?.fast && next && !next.imageUrl && next.prompt.trim()) {
+      setTimeout(() => { const fresh = issueRef.current?.pages.find((p) => p.n === n + 1); if (fresh) void ink(fresh, "interior"); }, 50);
+    }
     if (n >= 9) setTab(7);
     else if (n === 0) setTab(4);
     else setTab(n + 1 <= 3 ? 4 : n + 1 <= 6 ? 5 : 6);
@@ -976,22 +1114,11 @@ export function Studio() {
 
   return (
     <>
-      <header className="topline">
-        <div className={`logo-nav${menu ? " open" : ""}`}>
-          <button className="logo-btn" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-            <img className="logo" src={`${import.meta.env.BASE_URL}logo-clear.png`} alt="PercfectAI" />
-          </button>
-          <div className="dropdown">
-            <button className="on" type="button" onClick={() => setMenu(false)}>Comics</button>
-            <div className="sep" />
-            <button type="button" onClick={() => { setLibraryOpen(true); setMenu(false); }}>Library</button>
-          </div>
-        </div>
-      </header>
 
       <div className="studiotabs">
         <button className={!reader ? "on" : ""} type="button" onClick={() => setReader(false)}>Studio</button>
         <button className={reader ? "on" : ""} type="button" onClick={() => { setReader(true); setTab(7); }}>Reader</button>
+        <button type="button" onClick={() => setLibraryOpen(true)}>My comics</button>
       </div>
 
       {!reader && (
@@ -1023,10 +1150,22 @@ export function Studio() {
               <div className="reader">
                 {issue.pages.map((p) => (
                   <figure key={p.n}>
-                    {p.imageUrl ? <PageArt url={p.imageUrl} clean={owned(issue)[p.act]} alt={pageLabel(p.n)} /> : <div className="picph">Not inked</div>}
+                    {p.imageUrl ? (
+                      <PageArt url={p.imageUrl} clean={owned(issue)[p.act]} alt={pageLabel(p.n)}>
+                        <LetterLayer letters={p.letters ?? []} />
+                      </PageArt>
+                    ) : <div className="picph">Not inked</div>}
                     <figcaption>{pageLabel(p.n)}</figcaption>
                   </figure>
                 ))}
+              </div>
+              <div className="block">
+                <div className="label">Take it with you</div>
+                <p className="help">Download the finished comic with all its lettering. It is made on your device and not uploaded anywhere.</p>
+                <div className="rowbtns">
+                  <button className="btn-sm primary" type="button" disabled={!!busy} onClick={() => void exportBook("pdf")}>{busy === "export" ? "Making your file…" : "⬇ Download PDF"}</button>
+                  <button className="btn-sm" type="button" disabled={!!busy} onClick={() => void exportBook("png")}>⬇ Download page images</button>
+                </div>
               </div>
             </section>
           ) : (
@@ -1111,6 +1250,28 @@ export function Studio() {
                   onChange={(v) => patch((i) => ({ ...i, summary: v }))}
                   onRewrite={() => onRewrite("summary", issue.summary)}
                 />
+                <div className="block">
+                  <div className="label">Fast build</div>
+                  <p className="help">The AI splits your story into the cover and 9 pages (beginning 1–3, middle 4–6, ending 7–9), picks who is on each page and lays out the panels. You check the plan, then approve each page as it is drawn.</p>
+                  <button className="btn-sm primary" type="button" disabled={!!busy} onClick={() => void fastBuild()}>
+                    {busy === "plan" ? "Planning…" : "⚡ Fast build the whole book"}
+                  </button>
+                </div>
+                {fastPreview && (
+                  <div className="block">
+                    <div className="label">The plan</div>
+                    {issue.pages.map((p) => (
+                      <div key={p.n} className="help" style={{ marginBottom: 8 }}>
+                        <b>{p.n === 0 ? "Cover" : `Page ${p.n}`}</b>
+                        {p.n > 0 ? ` · ${p.panels ?? 6} panels` : " · one splash"}
+                        {" · "}{issue.characters.filter((c) => p.characterIds.includes(c.id)).map((c) => c.name).join(", ") || "cast"}
+                        <br />{p.prompt}
+                      </div>
+                    ))}
+                    <p className="help">Change any page's words or panel count on its tab, or start now.</p>
+                    <button className="btn-sm primary" type="button" disabled={!!busy} onClick={startFastDrawing}>Looks good — start drawing</button>
+                  </div>
+                )}
               </section>
 
               <section className={`subpage${tab === 0 ? " on" : ""}`}>
@@ -1332,6 +1493,17 @@ export function Studio() {
                       const page = issue.pages.find((p) => p.n === n);
                       if (page) void ink({ ...page }, "rewrite");
                     }}
+                    onPanels={(n, k) => patchPage(n, (p) => ({ ...p, panels: k }))}
+                    onPaid={(n, kind, note) => {
+                      const page = issue.pages.find((p) => p.n === n);
+                      if (!page) return;
+                      if (kind === "edit") {
+                        if (!note.trim()) { setError("Describe the quick edit first, e.g. green hat instead of red."); return; }
+                        void ink(page, "small", note, "edit");
+                      } else void ink({ ...page }, "rewrite", undefined, "remake");
+                    }}
+                    onLetters={setLetters}
+                    onDialogue={(n) => void writeDialogueFor(n)}
                     onBuy={() => void unlockBook()}
                     onGenerate={() => {
                       const next = pages.find((n) => {
@@ -1433,7 +1605,16 @@ export function Studio() {
           />
         ) : (
           <aside className="samplecover">
-            <img src={`${import.meta.env.BASE_URL}example-cover.jpg`} alt="Example comic cover" />
+            <img src={exampleCover ? `${import.meta.env.BASE_URL}covers/${exampleCover.file}` : `${import.meta.env.BASE_URL}example-cover.jpg`} alt={exampleCover?.title || "Example comic cover"} />
+            {exampleCovers.length > 1 && (
+              <div className="coverdots" role="group" aria-label="Example covers">
+                {exampleCovers.map((c) => (
+                  <button key={c.style} type="button" className={c.style === exampleCover?.style ? "on" : ""} onClick={() => setCoverPick(c.style)}>
+                    {styleById(c.style as StyleId).label}
+                  </button>
+                ))}
+              </div>
+            )}
           </aside>
         )}
       </div>
@@ -1521,7 +1702,7 @@ function PromptBox({
         <button className="pbox__craft" type="button" disabled={busy || locked} onClick={onRewrite}>Craft from scratch</button>
       )}
       <button className="pbox__rewrite" type="button" disabled={busy || locked} onClick={onRewrite}>
-        {busy ? "Writing…" : "AI rewrite"}
+        {busy ? "Writing…" : "✨ Magic wand"}
       </button>
     </div>
   );
@@ -1741,6 +1922,10 @@ function ActBlock({
   onInk,
   onSmall,
   onRewriteImage,
+  onPanels,
+  onPaid,
+  onLetters,
+  onDialogue,
   onBuy,
   onGenerate,
   onApprove,
@@ -1763,12 +1948,18 @@ function ActBlock({
   onInk: (n: number) => void;
   onSmall: (n: number, note: string) => void;
   onRewriteImage: (n: number) => void;
+  onPanels: (n: number, panels: number) => void;
+  onPaid: (n: number, kind: "edit" | "remake", note: string) => void;
+  onLetters: (n: number, letters: Letter[]) => void;
+  onDialogue: (n: number) => void;
   onBuy: () => void;
   onGenerate: () => void;
   onApprove: (n: number) => void;
   freeBook: boolean;
 }) {
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const [lettering, setLettering] = useState<number | null>(null);
+  const [selLetter, setSelLetter] = useState<string | null>(null);
   const summary = issue[act];
   void onMode;
   return (
@@ -1850,6 +2041,14 @@ function ActBlock({
                         ))}
                       </div>
                     </div>
+                    <div>
+                      <span className="label">Panels on this page</span>
+                      <div className="chips">
+                        {[3, 4, 5, 6, 7, 8, 9, 10].map((k) => (
+                          <button key={k} className={`chip${(page.panels ?? 6) === k ? " sel" : ""}`} type="button" onClick={() => onPanels(n, k)}>{k}</button>
+                        ))}
+                      </div>
+                    </div>
                     {!page.imageUrl && !issue.pages.find((p) => p.n === n - 1)?.approved && (
                       <p className="help">Approve {n === 1 ? "the cover" : `page ${n - 1}`} before this page can be drawn.</p>
                     )}
@@ -1869,13 +2068,46 @@ function ActBlock({
                           <button className="btn-smchg" type="button" disabled={!!busy || (page.editsLeft ?? 0) <= 0} onClick={() => onSmall(n, notes[n] ?? "")}>Small change</button>
                           <button className="btn-rew" type="button" disabled={!!busy || (page.editsLeft ?? 0) <= 0} onClick={() => onRewriteImage(n)}>Use an edit</button>
                         </div>
-                        <div className="caps">{page.editsLeft ?? 0} edits left.</div>
+                        <div className="caps">{page.editsLeft ?? 0} free edits left.</div>
+                        {(page.editsLeft ?? 0) <= 0 && (
+                          <div className="rowbtns">
+                            <button className="btn-smchg" type="button" disabled={!!busy} onClick={() => onPaid(n, "edit", notes[n] ?? "")}>Quick edit · 8 credits</button>
+                            <button className="btn-rew" type="button" disabled={!!busy} onClick={() => onPaid(n, "remake", "")}>Remake · 16 credits</button>
+                          </div>
+                        )}
                       </div>
                     )}
                     {page.error && <div className="errbox">{page.error}</div>}
                   </div>
                   <div>
-                    {page.imageUrl ? <PageArt url={page.imageUrl} clean={owned(issue)[act]} alt="" className="pageimg" /> : <div className="picph">Page {n}<br />not inked</div>}
+                    {page.imageUrl ? (
+                      <>
+                        <PageArt url={page.imageUrl} clean={owned(issue)[act]} alt="" className="pageimg">
+                          <LetterLayer
+                            letters={page.letters ?? []}
+                            editable={lettering === n}
+                            selectedId={selLetter}
+                            onSelect={setSelLetter}
+                            onChange={(l) => onLetters(n, (page.letters ?? []).map((x) => (x.id === l.id ? l : x)))}
+                          />
+                        </PageArt>
+                        {lettering === n ? (
+                          <LetteringTools
+                            letters={page.letters ?? []}
+                            selectedId={selLetter}
+                            busy={busy === `dialogue-${n}`}
+                            onSelect={setSelLetter}
+                            onLetters={(next) => onLetters(n, next)}
+                            onWrite={() => onDialogue(n)}
+                            onDone={() => { setLettering(null); setSelLetter(null); }}
+                          />
+                        ) : (
+                          <button className="btn-sm primary" type="button" style={{ marginTop: 10 }} onClick={() => { setLettering(n); setSelLetter(null); }}>
+                            ✍ Add speech &amp; text{(page.letters?.length ?? 0) > 0 ? ` (${page.letters!.length})` : ""}
+                          </button>
+                        )}
+                      </>
+                    ) : <div className="picph">Page {n}<br />not inked</div>}
                   </div>
                 </div>
               </article>
