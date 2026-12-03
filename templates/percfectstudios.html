@@ -64,6 +64,7 @@
             <div class="ref-cell" data-slot="2" id="img-ref-2" tabindex="0" role="button" aria-label="Photo 3" onclick="photoPickSlot(2)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(2);}"></div>
             <div class="ref-cell" data-slot="3" id="img-ref-3" tabindex="0" role="button" aria-label="Photo 4" onclick="photoPickSlot(3)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();photoPickSlot(3);}"></div>
           </div>
+          <p class="pf-ref-note pf-spicy-only" id="pf-ref-note-img"></p>
           <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="photoHandleFile(this)" />
         </div>
 
@@ -182,7 +183,7 @@
           <div class="style-chips photos-split-chips duration-chips res-chips" id="vid-res-chips" role="group" aria-label="Resolution">
             <span class="style-chip active" data-res="480p" onclick="setVidRes(this,'480p')">480p</span>
             <span class="style-chip" data-res="720p" onclick="setVidRes(this,'720p')">720p</span>
-            <span class="style-chip pf-spicy-only" data-res="1080p" onclick="setVidRes(this,'1080p')">1080p</span>
+            <span class="style-chip pf-spicy-only pf-need" data-need="vid1080" data-nowhy="1" data-res="1080p" title="With 2 or more photos, 1080p is for videos over 15 seconds." onclick="setVidRes(this,'1080p')">1080p</span>
           </div>
           <div class="pf-spicy-only pf-extra" data-sect="vid">
             <div class="pf-need" data-need="vidSeed" data-why="Seed isn't used with 2 or more photos."><span class="pf-mini">Seed</span>
@@ -279,6 +280,7 @@
             <div class="vid-ref-cell" data-slot="2" id="vid-ref-2" tabindex="0" role="button" aria-label="Ref 3" onclick="vidPickSlot(2)"></div>
             <div class="vid-ref-cell" data-slot="3" id="vid-ref-3" tabindex="0" role="button" aria-label="Ref 4" onclick="vidPickSlot(3)"></div>
           </div>
+          <p class="pf-ref-note pf-spicy-only" id="pf-ref-note-vid"></p>
           <button type="button" class="vid-clear-btn vid-clear-refs" id="vid-clear-refs" onclick="clearVidRefs()" title="Clear all references">Clear refs</button>
           <p class="form-hint" style="margin:.4rem 0 0;text-align:center;">
             <strong>P</strong> = your library on Percfect · <strong>+</strong> = file from your computer<br />

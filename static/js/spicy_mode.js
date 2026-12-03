@@ -39,6 +39,7 @@
     imgSeed: function (s) { return s.img < 2; },
     imgExpand: function (s) { return s.img === 0; },
     vidShape: function (s) { return s.vid >= 2; },
+    vid1080: function (s) { return !(s.vid >= 2 && s.vs <= 15); },
     vidSeed: function (s) { return s.vid < 2; },
     vidSound: function (s) { return s.vid < 2 && s.vs > 20; },
     vidLook: function (s) { return s.vid < 2 && s.vs > 15 && s.vs <= 20; },
@@ -57,6 +58,7 @@
       el.classList.toggle('pf-off', off);
       Array.prototype.forEach.call(el.querySelectorAll('input,button'), function (i) { i.disabled = off; });
       var w = el.nextElementSibling && el.nextElementSibling.classList.contains('pf-why') ? el.nextElementSibling : null;
+      if (el.hasAttribute('data-nowhy')) { if (off && el.classList.contains('active')) { var alt = el.parentNode.querySelector('[data-res="720p"]'); if (alt) alt.click(); } return; }
       if (off && !w) { w = document.createElement('small'); w.className = 'pf-why'; el.parentNode.insertBefore(w, el.nextSibling); }
       if (w) { w.textContent = off ? (el.getAttribute('data-why') || '') : ''; w.style.display = off ? '' : 'none'; }
     });
@@ -187,7 +189,34 @@
     var dice = e.target.closest && e.target.closest('.pf-dice');
     if (dice) { var inp = dice.parentNode.querySelector('.pf-seed'); if (inp) inp.value = String(1 + Math.floor(Math.random() * 2147483646)); }
   });
-  setInterval(refreshNeeds, 600);
+  // What the number of photos means, said in words, and a short pink pulse on the settings that just changed.
+  var lastBucket = { img: null, vid: null };
+  function bucket(n) { return n >= 2 ? 2 : n; }
+  function words(sect, n) {
+    if (sect === 'img') return n === 0 ? 'Words only: a brand-new picture.' : n === 1 ? 'One photo: your picture, edited. It keeps its shape.' : n + ' photos: blended together. Pick the shape and size you want.';
+    return n === 0 ? 'Add a photo to start your video.' : n === 1 ? 'One photo: the video keeps your photo\'s shape.' : n + ' photos: they become your cast. Say in your prompt what each one is for. Pick the shape, and add sound clips.';
+  }
+  function notes() {
+    var s = state();
+    [['img', s.img, 'pf-ref-note-img', 'photo-advanced'], ['vid', s.vid, 'pf-ref-note-vid', 'vid-prompt-col']].forEach(function (r) {
+      var el = $(r[2]); if (el) el.textContent = words(r[0], r[1]);
+      var b = bucket(r[1]);
+      if (lastBucket[r[0]] !== null && lastBucket[r[0]] !== b && document.body.classList.contains('spicy-mode')) {
+        var col = $(r[3]); if (col) { col.classList.remove('pf-flash'); void col.offsetWidth; col.classList.add('pf-flash'); }
+      }
+      lastBucket[r[0]] = b;
+    });
+  }
+  var tick = function () { refreshNeeds(); notes(); };
+  var pending = null;
+  function soon() { if (pending) return; pending = setTimeout(function () { pending = null; tick(); }, 0); }
+  function watchAll() {
+    ['img-ref-slots', 'vid-ref-slots', 'vid-duration-chips', 'extend-chips'].forEach(function (id) {
+      var el = $(id); if (el) new MutationObserver(soon).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchAll); else watchAll();
+  setInterval(tick, 800);
 
   function apply(mode) {
     var spicy = mode === 'spicy';
@@ -197,7 +226,7 @@
     });
     if (!spicy) ['vid-duration-chips', 'vid-res-chips', 'extend-chips', 'ext-res-chips'].forEach(function (g) { fixGroup(g); });
     if (!spicy) fixGroup('vid-aspect-chips', true);
-    refreshNeeds();
+    tick();
     // Photo slots: Normal allows 3, Spicy 4. The extra slot is crossed out, and emptied if switching back.
     window.photoLimit = spicy ? 4 : 3;
     try { if (!spicy && photoRefs[3]) photoRefs[3] = null; } catch (e) {}
