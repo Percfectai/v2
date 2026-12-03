@@ -1,5 +1,12 @@
 """Card shop — premium art, free starters, paid unlocks, trading cards."""
-from flask import Blueprint
+from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask_login import login_required, current_user
+import os
+import re
+import datetime
+import json
+import base64
+import requests
 bp = Blueprint("card_shop", __name__)
 
 def init_app(app):
@@ -158,7 +165,7 @@ def _save_user_card_deck(user_id, deck: list) -> bool:
             return True
         except Exception:
             try:
-                app.logger.warning(
+                current_app.logger.warning(
                     "card_deck save failed — add column: alter table users add column if not exists card_deck jsonb default '[]'"
                 )
             except Exception:
@@ -166,38 +173,38 @@ def _save_user_card_deck(user_id, deck: list) -> bool:
     return False
 
 
-@app.route("/proto/cards-page")
-@app.route("/prototype/cards-page")
+@bp.route("/proto/cards-page")
+@bp.route("/prototype/cards-page")
 def card_shop_proto_page():
     """Nick banner prototype — does NOT replace live Card Shop until approved."""
     return render_template("card_shop_proto.html")
 
 
-@app.route("/proto/home")
-@app.route("/prototype/home")
-@app.route("/proto/")
+@bp.route("/proto/home")
+@bp.route("/prototype/home")
+@bp.route("/proto/")
 def proto_home_page():
     """Alias → live home."""
     return redirect("/")
 
 
-@app.route("/proto/build")
-@app.route("/prototype/build")
+@bp.route("/proto/build")
+@bp.route("/prototype/build")
 def proto_build_page():
     """Alias → live Build hub."""
     return redirect("/build")
 
 
-@app.route("/proto/create")
-@app.route("/prototype/create")
+@bp.route("/proto/create")
+@bp.route("/prototype/create")
 def proto_create_page():
     """Alias → live Create hub."""
     return redirect("/create")
 
 
-@app.route("/studios/card-shop")
-@app.route("/studios/cards-shop")
-@app.route("/shop/cards")
+@bp.route("/studios/card-shop")
+@bp.route("/studios/cards-shop")
+@bp.route("/shop/cards")
 def card_shop_page():
     """Public Card Shop — free starters + paid official cards for advertising / sales."""
     user_data = None
@@ -229,7 +236,7 @@ def card_shop_page():
     )
 
 
-@app.route("/api/card-shop/admin/restamp", methods=["POST"])
+@bp.route("/api/card-shop/admin/restamp", methods=["POST"])
 @login_required
 def card_shop_admin_restamp():
     """Admin only: type name + card # + 4 stats → stamp on Nick base art.
@@ -271,7 +278,7 @@ def card_shop_admin_restamp():
             theme_key=theme_key,
         )
     except Exception as e:
-        app.logger.exception("restamp failed")
+        current_app.logger.exception("restamp failed")
         return jsonify({"error": str(e)}), 500
     if not ok:
         return jsonify({"error": msg}), 404
@@ -286,14 +293,14 @@ def card_shop_admin_restamp():
     })
 
 
-@app.route("/api/card-shop")
+@bp.route("/api/card-shop")
 def card_shop_api():
     listings = _card_shop_listings()
     owned = _user_card_deck(current_user.id) if current_user.is_authenticated else []
     return jsonify({"listings": listings, "owned": owned, "count": len(listings)})
 
 
-@app.route("/api/card-shop/claim", methods=["POST"])
+@bp.route("/api/card-shop/claim", methods=["POST"])
 @login_required
 def card_shop_claim():
     """Claim free official card or buy with credits (premium Nick art catalog)."""
@@ -726,7 +733,7 @@ def _persist_image_bytes(data: bytes, *, ext: str = "png", content_type: str = "
     return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
 
 
-@app.route("/studios/trading-cards/export-static", methods=["POST"])
+@bp.route("/studios/trading-cards/export-static", methods=["POST"])
 @login_required
 def trading_cards_export_static():
     """Save a static trading card image · CARD_STATIC_CREDITS (2).
@@ -829,7 +836,7 @@ def trading_cards_export_static():
         )
         url = _persist_image_bytes(png, ext="png", content_type="image/png")
     except Exception as e:
-        app.logger.exception("card static compose failed")
+        current_app.logger.exception("card static compose failed")
         return jsonify({"error": f"Could not build card: {e}"}), 500
 
     if not is_admin:
@@ -868,7 +875,7 @@ def trading_cards_export_static():
     })
 
 
-@app.route("/studios/trading-cards/export-spin", methods=["POST"])
+@bp.route("/studios/trading-cards/export-spin", methods=["POST"])
 @login_required
 def trading_cards_export_spin():
     """Save spinning card (character 360) · CARD_SPIN_CREDITS (5)."""
@@ -992,7 +999,7 @@ def trading_cards_export_spin():
     })
 
 
-@app.route("/studios/battle-cards")
+@bp.route("/studios/battle-cards")
 def battle_cards_page():
     """Battle Cards — fight with tickets. Human vs Human (2 cards) or vs AI."""
     user_data = None
@@ -1032,7 +1039,7 @@ def battle_cards_page():
     )
 
 
-@app.route("/studios/battle-cards/buy-tickets", methods=["POST"])
+@bp.route("/studios/battle-cards/buy-tickets", methods=["POST"])
 @login_required
 def battle_cards_buy_tickets():
     """Spend credits → tickets. Default 5 credits per ticket."""
@@ -1288,7 +1295,7 @@ def _battle_ai_fighter(mine: dict) -> dict:
     }
 
 
-@app.route("/studios/battle-cards/generate", methods=["POST"])
+@bp.route("/studios/battle-cards/generate", methods=["POST"])
 @login_required
 def battle_cards_generate():
     """Battle Cards fight video. Tickets, never credits (Battle Cards Build Spec, 2026-09-19).
@@ -1487,13 +1494,13 @@ def battle_cards_generate():
     return jsonify(resp)
 
 
-@app.route("/3d")
-@app.route("/studios/3d")
-@app.route("/studios/3d-games")
-@app.route("/studios/play/3d")
-@app.route("/play/3d")
-@app.route("/the-dome")
-@app.route("/studios/the-dome")
+@bp.route("/3d")
+@bp.route("/studios/3d")
+@bp.route("/studios/3d-games")
+@bp.route("/studios/play/3d")
+@bp.route("/play/3d")
+@bp.route("/the-dome")
+@bp.route("/studios/the-dome")
 def percfect_3d_page():
     """Dedicated 3D stage page — serves the Three.js Dome Stage."""
     board_path = os.path.join(app.root_path, "prototypes", "eternal-rivals-board.html")
@@ -1522,7 +1529,7 @@ def _motion_lab_allowlist() -> frozenset:
 _MOTION_LAB_ALLOW = _motion_lab_allowlist()
 
 
-@app.route("/motion-lab/<path:filename>")
+@bp.route("/motion-lab/<path:filename>")
 def motion_lab_assets(filename):
     """Public 3D lab assets (agent stage + character GLB). Allowlisted only.
 
@@ -1541,13 +1548,13 @@ def motion_lab_assets(filename):
     return jsonify({"error": "Not found."}), 404
 
 
-@app.route("/static/prototypes/<path:filename>")
+@bp.route("/static/prototypes/<path:filename>")
 def static_prototypes_compat(filename):
     """Compat alias for board/GLB under /static/prototypes/*."""
     return motion_lab_assets(filename)
 
 
-@app.route("/proto/stage-board")
+@bp.route("/proto/stage-board")
 def proto_stage_board():
     """3D stage board prototype (future 3D page) — ADMIN ONLY, under development."""
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
@@ -1555,7 +1562,7 @@ def proto_stage_board():
     return send_from_directory("prototypes", "stage-board.html")
 
 
-@app.route("/proto/city-street-stage")
+@bp.route("/proto/city-street-stage")
 def proto_city_street_stage():
     """City Street 3D stage — photo-mapped floor + side walls + world grid. ADMIN ONLY."""
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
@@ -1563,7 +1570,7 @@ def proto_city_street_stage():
     return send_from_directory("prototypes", "city-street-stage.html")
 
 
-@app.route("/proto/spin-studio")
+@bp.route("/proto/spin-studio")
 def proto_spin_studio():
     """360 spin turntable for GLB characters (free spin capture) — ADMIN ONLY."""
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
@@ -1571,7 +1578,7 @@ def proto_spin_studio():
     return send_from_directory("prototypes", "spin-studio.html")
 
 
-@app.route("/proto/stage-assets/<path:filename>")
+@bp.route("/proto/stage-assets/<path:filename>")
 def proto_stage_assets(filename):
     """Assets for the 3D stage prototype (GLB mesh) — ADMIN ONLY."""
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
@@ -1579,14 +1586,14 @@ def proto_stage_assets(filename):
     return send_from_directory("prototypes", filename)
 
 
-@app.route("/studios/hero-cards")
+@bp.route("/studios/hero-cards")
 @login_required
 def hero_cards_page():
     """Alias → Trading Cards product page."""
     return redirect("/studios/trading-cards")
 
 
-@app.route("/proto/card-lab")
+@bp.route("/proto/card-lab")
 def proto_card_lab():
     """Card Lab — browser-composited 3D trading card template — ADMIN ONLY, under development."""
     if not (current_user.is_authenticated and getattr(current_user, "is_admin", False)):
@@ -1594,15 +1601,15 @@ def proto_card_lab():
     return render_template("proto_card_lab.html")
 
 
-@app.route("/proto/arena")
-@app.route("/prototype/arena")
+@bp.route("/proto/arena")
+@bp.route("/prototype/arena")
 def proto_arena_stage():
     """Same full-page stage as live Arena (kept for short URL / bookmarks)."""
     return render_template("proto_arena_stage.html", **_arena_page_context())
 
 
-@app.route("/proto/dual-agent-fight")
-@app.route("/prototype/dual-agent-fight")
+@bp.route("/proto/dual-agent-fight")
+@bp.route("/prototype/dual-agent-fight")
 def proto_dual_agent_fight():
     """PROTOTYPE: dual-agent fight board + Meshy-6 mesh (not production Motion pipeline)."""
     path = os.path.join(app.root_path, "frontend_previews", "dual-agent-fight-proto.html")
