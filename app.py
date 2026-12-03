@@ -220,7 +220,14 @@ app.supabase = supabase
 
 from studio_jobs import StudioJobRunner
 from studio_enqueue import enqueue, async_payload
-import character_shop as char_shop
+try:
+    import character_shop as char_shop
+except Exception as _char_shop_err:
+    char_shop = None
+    try:
+        app.logger.warning("character_shop import failed (broken blueprint): %s", _char_shop_err)
+    except Exception:
+        pass
 studio_jobs = StudioJobRunner(supabase, app)
 
 # /3d Generate Character (PoYo Meshy-6 multi-image) — blueprint routes under /api/3d/*
