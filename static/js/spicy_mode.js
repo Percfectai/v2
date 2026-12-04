@@ -29,8 +29,8 @@
   function num(name, d) { try { return parseInt(window[name] !== undefined ? window[name] : eval(name), 10) || d; } catch (e) { return d; } }
   function state() {
     var vs = 6, es = 6;
-    try { vs = parseInt(_duration, 10) || 6; } catch (e) {}
-    try { es = parseInt(_extendSec, 10) || 6; } catch (e) {}
+    try { vs = parseInt(window._duration, 10) || 6; } catch (e) {}
+    try { es = parseInt(window._extendSec, 10) || 6; } catch (e) {}
     return { img: count('photo'), vid: count('video'), vs: vs, es: es };
   }
   var NEEDS = {

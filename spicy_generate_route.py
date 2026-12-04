@@ -123,7 +123,30 @@ def _sniff_ref(data: bytes, kind: str):
         return "webp", "image/webp"
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "gif", "image/gif"
-    return None
+    # iPhone HEIC/HEIF (and AVIF): ISO-BMFF with "ftyp" at bytes 4-8, brand at 8-12.
+    # These are what the iOS camera/Photos share by default, so they must be accepted;
+    # the image path re-encodes every reference to JPEG, so the input format is fine.
+    if data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis",
+                     b"hevm", b"hevs", b"mif1", b"msf1"):
+            return "heic", "image/heic"
+        if brand in (b"avif", b"avis"):
+            return "avif", "image/avif"
+    if data[:2] == b"BM":
+        return "bmp", "image/bmp"
+    if data[:4] in (b"II*\x00", b"MM\x00*"):
+        return "tiff", "image/tiff"
+    # Last resort: accept anything Pillow can actually decode. The reference is
+    # re-encoded to JPEG downstream, so the exact format does not matter as long as
+    # it opens — this makes the uploader accept "all image files" rather than a list.
+    try:
+        from PIL import Image as _Img
+        from io import BytesIO as _BIO
+        _Img.open(_BIO(data)).verify()
+        return "img", "image/*"
+    except Exception:
+        return None
 
 
 def _save_ref(user_id, kind, f):
@@ -142,7 +165,7 @@ def _save_ref(user_id, kind, f):
         return {"ok": False, "error": "That file is too big."}, 413
     sniffed = _sniff_ref(data, kind)
     if not sniffed:
-        return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
+        return {"ok": False, "error": {"image": "That doesn't look like an image file. Try a JPG, PNG, HEIC, WEBP or GIF.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
     ext, ctype = sniffed
     # Store PRIVATELY and hand back a short-lived signed URL SpicyAPI can fetch.
     # (A base64 data: URI only works for tiny images, so a real photo was silently

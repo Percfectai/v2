@@ -68,9 +68,7 @@
   function apply(p) {
     var res = p.resolution || '480p';
     var dur = num(window._duration, 6);
-    try { dur = num(_duration, dur); } catch (e) {}
-    var ext = 6;
-    try { ext = num(_extendSec, 6); } catch (e) {}
+    var ext = num(window._extendSec, 6);
     // The price sits next to the button's words, and only once there is a prompt to price
     // (Extend's prompt is optional, so it always shows).
     var ip = hasPrompt('img-prompt'), vp = hasPrompt('vid-prompt');
@@ -103,9 +101,8 @@
     timer = setTimeout(function () {
       var my = ++seq;
       var ph = counts(slots('photo')), vd = counts(slots('video'));
-      var dur = 6, ext = 6;
-      try { dur = num(_duration, 6); } catch (e) {}
-      try { ext = num(_extendSec, 6); } catch (e) {}
+      var dur = num(window._duration, 6);
+      var ext = num(window._extendSec, 6);
       var q = 'img_refs=' + ph.all + '&img_url_refs=' + ph.all +
         '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.all +
         '&duration=' + dur + '&ext_duration=' + ext +
