@@ -17,7 +17,7 @@ def init_app(app):
 @bp.route("/pricing")
 def pricing_redirect():
     """Legacy/bot URL — real packs live on buy-credits (login) or homepage #pricing."""
-    return redirect(url_for("buy_credits"))
+    return redirect(url_for("stripe_credits.buy_credits"))
 
 
 def _trial_already_bought(user_id) -> bool:
@@ -122,10 +122,10 @@ def create_checkout_session():
     package_key, pkg, extra_meta, err = _resolve_checkout_package(request.form, current_user.id)
     if err:
         flash(err, "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
     if not stripe.api_key:
         flash("Payments are not configured.", "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
@@ -148,7 +148,7 @@ def create_checkout_session():
     except Exception as e:
         current_app.logger.exception("create-checkout-session failed: %s", e)
         flash("Checkout couldn't start. Please try again in a minute.", "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
@@ -159,10 +159,10 @@ def create_subscription_checkout():
     plan = SUBSCRIPTION_PLANS.get(plan_key)
     if not plan:
         flash("Invalid subscription plan.", "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
     if not stripe.api_key:
         flash("Payments are not configured.", "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
 
     user_data = _load_settings_user(current_user.id)
     customer_id = _ensure_stripe_customer(user_data)
@@ -199,7 +199,7 @@ def create_subscription_checkout():
     except Exception as e:
         current_app.logger.exception("create-subscription-checkout failed: %s", e)
         flash(f"Subscription checkout failed: {e}", "danger")
-        return redirect(url_for("buy_credits"))
+        return redirect(url_for("stripe_credits.buy_credits"))
     return redirect(session_stripe.url, code=303)
 
 
@@ -377,12 +377,12 @@ def _grant_subscription(payment_id, user_id, plan_key, meta=None, *, amount_tota
 def payment_success():
     session_id = request.args.get("session_id")
     if not session_id:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("account_settings.account_settings") + "#billing")
 
     session = stripe.checkout.Session.retrieve(session_id)
     meta = session.metadata or {}
     if str(meta.get("user_id")) != str(current_user.id):
-        return redirect(url_for("account_settings") + "#billing")
+        return redirect(url_for("account_settings.account_settings") + "#billing")
 
     if session.customer:
         _safe_user_update(current_user.id, {"stripe_customer_id": session.customer})
@@ -413,7 +413,7 @@ def payment_success():
     elif meta.get("package") or meta.get("subscription_plan"):
         flash("Payment received — your credits are on your account.", "info")
 
-    return redirect(url_for("account_settings") + "#billing")
+    return redirect(url_for("account_settings.account_settings") + "#billing")
 
 
 @bp.route("/webhook", methods=["POST"])
