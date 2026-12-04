@@ -205,13 +205,13 @@ def _video_extras(model: str, payload: dict, inp: dict) -> None:
 
 
 def _styled(prompt: str, payload: dict) -> str:
-    """Same style wording as the regular Photos page (STYLE_PRESETS in app.py)."""
+    """Same style wording as the regular Photos page (STYLE_PRESETS / _apply_style)."""
     style = str(payload.get("style") or "").strip()
     if not style or style.lower() == "none":
         return prompt
     try:
-        
-        return a._apply_style(prompt, style)
+        import arena
+        return arena._apply_style(prompt, style)
     except Exception:
         log.exception("style wrap failed")
         return prompt
