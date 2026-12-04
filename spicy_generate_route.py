@@ -144,9 +144,25 @@ def _save_ref(user_id, kind, f):
     if not sniffed:
         return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
     ext, ctype = sniffed
-    import base64
-    b64 = base64.b64encode(data).decode("ascii")
-    url = f"data:{ctype};base64,{b64}"
+    # Store PRIVATELY and hand back a short-lived signed URL SpicyAPI can fetch.
+    # (A base64 data: URI only works for tiny images, so a real photo was silently
+    # dropped by the provider — never return base64 here.)
+    import app as _app
+    try:
+        if kind == "image":
+            url = _app._prepare_spicy_ref_bytes(data, user_id=user_id)
+        else:
+            import uuid as _uuid
+            path = f"{user_id or 'anon'}/refs/{_uuid.uuid4().hex}.{ext}"
+            _app.supabase.storage.from_(_app.SPICY_REF_BUCKET).upload(
+                path, data, file_options={"content-type": ctype, "upsert": "true"},
+            )
+            url = _app._spicy_signed_url(path)
+    except Exception:
+        log.exception("spicy ref save failed")
+        url = ""
+    if not url:
+        return {"ok": False, "error": "Couldn't save that file. Please try again."}, 502
     _UPLOAD_LOG[user_id] = recent + [now]
     return {"ok": True, "url": url, "kind": kind}, 200
 

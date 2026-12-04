@@ -2,15 +2,13 @@
 studio_jobs_spicy.py — Spicy generate, extend and their prices.
 
 Routing (picked automatically from how many reference images the user loaded):
-  Image  · no reference   → alibaba/z-image-spicy/text-to-image      (mature, uncensored)
-  Image  · 1 reference    → alibaba/qwen-image-spicy-edit/edit       (mature, uncensored)
-  Image  · 2+ references  → bytedance/seedream-4.5/edit              (policy "unrestricted", up to 14 refs)
-  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Image  · no reference   → alibaba/z-image-spicy/text-to-image
+  Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
+  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
-  Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Site resolutions 480p/720p/1080p map onto each model's own tiers (VIDEO_MODELS["res"]).
-No provider offers a mature (adult-flagged) model that takes more than one reference,
-so the multi-reference routes use the closest "unrestricted" models.
+The multi-reference routes use the closest "unrestricted" models.
 
 Price: SPICY_MARKUP x the provider's USD price, converted at credit_wallet.CREDIT_USD
 (1 credit = 1 cent) and rounded up. Provider prices are copied from the live
@@ -105,26 +103,36 @@ def usd_to_credits(usd: float) -> int:
     return max(1, int(math.ceil(round(raw, 6))))
 
 
-def _clean_refs(payload: dict) -> list:
+def _clean_refs(payload: dict, user_id=None) -> list:
+    """Normalise reference images into private, resized, signed HTTPS URLs SpicyAPI can
+    fetch. A local file arrives as a data: URI, which SpicyAPI can't read for anything but a
+    tiny image, so each ref is resized and stored privately and we send a short-lived signed
+    link. A ref that can't be prepared is dropped, so the caller never charges for one the
+    model would ignore."""
     refs = payload.get("image_urls") or []
     if isinstance(refs, str):
         refs = [refs]
     one = payload.get("image_url")
     if one and one not in refs:
         refs = [one] + list(refs)
+    import app as _app
     out = []
+    seen = set()
     for u in refs:
         u = (u or "").strip()
-        if u and u not in out and not u.endswith("#"):
-            out.append(u)
+        if not u or u.endswith("#") or u in seen:
+            continue
+        seen.add(u)
+        signed = _app._prepare_spicy_ref(u, user_id=user_id)
+        if signed and signed not in out:
+            out.append(signed)
     return out
 
 
 def image_model_for(n_refs: int) -> str:
     if n_refs <= 0:
         return IMAGE_TEXT_MODEL
-    if n_refs == 1:
-        return IMAGE_ONE_REF_MODEL
+    # Any reference image (1–14) → Seedream 4.5 edit (image-to-image).
     return IMAGE_MULTI_REF_MODEL
 
 
@@ -186,13 +194,13 @@ def _video_extras(model: str, payload: dict, inp: dict) -> None:
 
 
 def _styled(prompt: str, payload: dict) -> str:
-    """Same style wording as the regular Photos page (STYLE_PRESETS in app.py)."""
+    """Same style wording as the regular Photos page (STYLE_PRESETS / _apply_style)."""
     style = str(payload.get("style") or "").strip()
     if not style or style.lower() == "none":
         return prompt
     try:
-        
-        return a._apply_style(prompt, style)
+        import arena
+        return arena._apply_style(prompt, style)
     except Exception:
         log.exception("style wrap failed")
         return prompt
@@ -403,32 +411,56 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
 
 # —— handlers (dispatch calls fn(user_id, payload)) ————————————————
 
+SEEDREAM_ASPECTS = ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9")
+
+
 def run_spicy_image(user_id, payload: dict) -> dict:
+    """Spicy picture generation.
+
+      references → bytedance/seedream-4.5/edit  (image-to-image, 1–14 refs)
+      none       → alibaba/z-image-spicy/text-to-image
+
+    Every reference is first resized and stored privately, then sent as a short-lived
+    signed URL (see _clean_refs / app._prepare_spicy_ref). If a reference is supplied but
+    can't be prepared, the job is refused before any credits are charged."""
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
         raise SpicyUserError("Write a prompt first.")
-    refs = _clean_refs(payload)[:IMAGE_MULTI_REF_MAX]
-    model = image_model_for(len(refs))
+
+    had_refs = bool(payload.get("image_url") or payload.get("image_urls"))
+    refs = _clean_refs(payload, user_id)[:IMAGE_MULTI_REF_MAX]
+    if had_refs and not refs:
+        raise SpicyUserError(
+            "Your reference image couldn't be read. Please re-add it and try again. "
+            "You were not charged."
+        )
+    # Carry the prepared (signed) refs on the payload so tracking stores those, not base64.
+    payload = {**payload, "image_urls": refs, "image_url": (refs[0] if refs else None)}
+
     prompt = _styled(prompt, payload)
     aspect = (payload.get("aspect_ratio") or "").strip()
-    seed = _seed(payload)
-    if model == IMAGE_TEXT_MODEL:
+
+    if refs:
+        model = IMAGE_MULTI_REF_MODEL
+        size = str(payload.get("image_size") or "2k").lower()
+        inp = {
+            "prompt": prompt,
+            "image_urls": refs,
+            "resolution": size if size in ("2k", "4k") else "2k",
+        }
+        if aspect in SEEDREAM_ASPECTS:
+            inp["aspect_ratio"] = aspect
+    else:
+        model = IMAGE_TEXT_MODEL
         inp = {"prompt": prompt}
         if aspect in IMAGE_SIZES:
             inp["width"], inp["height"] = IMAGE_SIZES[aspect]
+        seed = _seed(payload)
         if seed:
             inp["seed"] = seed
         if _truthy(payload.get("expand_prompt")):
             inp["enable_prompt_expansion"] = True
-    elif model == IMAGE_ONE_REF_MODEL:
-        inp = {"prompt": prompt, "image_url": refs[0]}  # keeps the photo's own shape
-        if seed:
-            inp["seed"] = seed
-    else:
-        size = str(payload.get("image_size") or "2k").lower()
-        inp = {"prompt": prompt, "image_urls": refs, "resolution": size if size in ("2k", "4k") else "2k"}
-        if aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
-            inp["aspect_ratio"] = aspect
+
     cost = usd_to_credits(IMAGE_RATES[model])
     result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)}, IMAGE_RATES[model])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held}
@@ -436,7 +468,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
 def run_spicy_video(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
-    refs = _clean_refs(payload)[:VIDEO_MULTI_REF_MAX]
+    refs = _clean_refs(payload, user_id)[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"))
