@@ -2122,5 +2122,49 @@ def admin_credits_migration():
     return jsonify(_credits_migration.status(supabase))
 
 
+# ── Share app-level helpers with the blueprint modules split out of app.py ──────
+# studios_hub, card_shop, character_shop, stripe_credits, arena, … reference shared
+# helpers (supabase, reset_daily_if_needed, _reclaim_pending_videos, requests, …) as
+# bare names. They are imported during startup (via studio_enqueue) BEFORE those
+# helpers are defined here, and there is no other import wiring, so at request time
+# those names would raise NameError (e.g. the /library gallery came up empty/500).
+# Bind them now, after everything in this module exists. setdefault only fills a name
+# the target module does not already define, so this never overrides a module's own
+# functions, imports or constants — it can only fix a missing reference.
+def _bind_shared_app_globals():
+    import importlib
+
+    # Build the shared pool from the modules that define the cross-module helpers
+    # (arena holds _reclaim_pending_videos / _apply_style / generate_image_xai, etc.),
+    # then let this module's own globals win on any name defined in both.
+    merged = {}
+    for _src in ("credit_wallet", "three_d_character_gen", "card_studio", "arena"):
+        try:
+            merged.update({k: v for k, v in vars(importlib.import_module(_src)).items()
+                           if not k.startswith("__")})
+        except Exception:
+            pass
+    merged.update({k: v for k, v in globals().items() if not k.startswith("__")})
+
+    for _name in (
+        "studios_hub", "card_shop", "character_shop", "stripe_credits",
+        "arena", "auth_routes", "account_settings", "promo_offers",
+        "percfect_characters",
+    ):
+        try:
+            _m = importlib.import_module(_name)
+        except Exception as _e:
+            app.logger.warning("shared-globals bind skipped %s: %s", _name, _e)
+            continue
+        for _k, _v in merged.items():
+            _m.__dict__.setdefault(_k, _v)
+
+
+try:
+    _bind_shared_app_globals()
+except Exception:
+    app.logger.exception("shared-globals bind failed")
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
