@@ -1,17 +1,45 @@
 """Auth routes — login, register, password reset, email verification."""
 from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
-from flask_login import login_required, current_user
+from flask_login import login_required, current_user, login_user, logout_user
+from werkzeug.security import generate_password_hash, check_password_hash
+from itsdangerous import URLSafeTimedSerializer
 import os
 import re
+import uuid
 import datetime
 import json
 import base64
 import requests
-bp = Blueprint("auth_routes", __name__)
+
+
+class _RouteRecorder:
+    """Collects @route(...) decorations so init_app can register them directly on
+    the Flask app with BARE endpoint names (login, register, logout, …). The whole
+    site refers to these as url_for("login") / url_for("register") and
+    login_manager.login_view = "login"; a real Blueprint would namespace them to
+    "auth_routes.login" and break every one of those references."""
+
+    def __init__(self):
+        self._rules = []
+
+    def route(self, rule, **options):
+        def deco(f):
+            self._rules.append((rule, f, options))
+            return f
+        return deco
+
+
+bp = _RouteRecorder()
+
 
 def init_app(app):
-    if bp.name not in getattr(app, "blueprints", {}):
-        app.register_blueprint(bp)
+    if getattr(app, "_auth_routes_wired", False):
+        return
+    for rule, view, options in bp._rules:
+        options = dict(options)
+        endpoint = options.pop("endpoint", view.__name__)
+        app.add_url_rule(rule, endpoint, view, **options)
+    app._auth_routes_wired = True
 
 # ── Auth Routes ───────────────────────────────────────────
 # Site minimum is 16 (owner's call, stricter than xAI's 13). DOB collected at sign-up only.
@@ -38,7 +66,16 @@ def _user_meets_min_age(birthday: str) -> bool:
 # ── Email: verification + opt-in news list ───────────────
 # Columns: migrations/20261003_email_list.sql. Sending needs RESEND_API_KEY on Render;
 # without it nothing is sent and sign-up still works.
-_email_tokens = URLSafeTimedSerializer(app.secret_key, salt="percfect-email")
+_email_tokens_obj = None
+
+
+def _email_tokens():
+    """Lazy token serializer, built on first use from the live app's secret key.
+    Must not run at import time: there is no module-level `app` here."""
+    global _email_tokens_obj
+    if _email_tokens_obj is None:
+        _email_tokens_obj = URLSafeTimedSerializer(current_app.secret_key, salt="percfect-email")
+    return _email_tokens_obj
 
 
 def _send_email(to: str, subject: str, html: str) -> bool:
@@ -70,7 +107,7 @@ def _site_base_url() -> str:
 
 
 def _send_verification_email(user_id, email: str, username: str) -> bool:
-    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "verify"})
+    token = _email_tokens().dumps({"uid": str(user_id), "email": email, "do": "verify"})
     link = f"{_site_base_url()}/verify-email/{token}"
     html = (
         f"<p>Hi {username},</p>"
@@ -84,7 +121,7 @@ def _send_verification_email(user_id, email: str, username: str) -> bool:
 
 def unsubscribe_link(user_id, email: str) -> str:
     """Put this in every news email (required by law)."""
-    token = _email_tokens.dumps({"uid": str(user_id), "email": email, "do": "unsub"})
+    token = _email_tokens().dumps({"uid": str(user_id), "email": email, "do": "unsub"})
     return f"{_site_base_url()}/unsubscribe/{token}"
 
 
@@ -271,7 +308,7 @@ def login():
 @bp.route("/verify-email/<token>")
 def verify_email(token):
     try:
-        data = _email_tokens.loads(token, max_age=7 * 24 * 3600)
+        data = _email_tokens().loads(token, max_age=7 * 24 * 3600)
         assert data.get("do") == "verify"
     except Exception:
         flash("That verification link is old or broken. Log in and send a new one from Settings.", "danger")
@@ -290,6 +327,7 @@ def verify_email(token):
 @bp.route("/settings/resend-verification", methods=["POST"])
 @login_required
 def settings_resend_verification():
+    from account_settings import _load_settings_user
     u = _load_settings_user(current_user.id)
     if u.get("email_verified"):
         flash("Your email is already verified.", "success")
@@ -305,7 +343,7 @@ def settings_resend_verification():
 @bp.route("/unsubscribe/<token>")
 def unsubscribe(token):
     try:
-        data = _email_tokens.loads(token)
+        data = _email_tokens().loads(token)
         assert data.get("do") == "unsub"
     except Exception:
         return "That unsubscribe link is broken. Email support@percfectai.com and we'll remove you.", 400

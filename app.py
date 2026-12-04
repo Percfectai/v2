@@ -260,6 +260,18 @@ except Exception as _spicy_init_err:
     except Exception:
         pass
 
+# Auth routes (login, register, logout, email verify) — registered with BARE endpoint
+# names so login_manager.login_view="login" and url_for("login")/("register") resolve.
+# Without this the /login and /register routes do not exist (they live only here).
+try:
+    import auth_routes
+    auth_routes.init_app(app)
+except Exception as _auth_init_err:
+    try:
+        app.logger.exception("auth_routes init failed: %s", _auth_init_err)
+    except Exception:
+        pass
+
 _SHOP_FALLBACK = str(Path(__file__).resolve().parent / "static" / "data" / "premade_shop.json")
 
 # ── xAI ───────────────────────────────────────────────────
