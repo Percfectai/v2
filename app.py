@@ -1264,6 +1264,76 @@ def _persist_data_uri(data_uri: str) -> str:
         return data_uri
 
 
+SPICY_REF_BUCKET = "private-library-media"  # private; references live under <user_id>/refs/
+
+
+def _spicy_signed_url(path: str, ttl: int = 6 * 3600) -> str:
+    """Signed, absolute HTTPS link to a PRIVATE bucket object — fetchable by SpicyAPI
+    without auth headers, and it expires. Returns '' on failure."""
+    try:
+        signed = supabase.storage.from_(SPICY_REF_BUCKET).create_signed_url(path, ttl)
+        url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+    except Exception as e:
+        print(f"[spicy_ref] sign failed: {e}", flush=True)
+        return ""
+    if url and not url.startswith("http"):
+        base = (SUPABASE_URL or "").rstrip("/")
+        url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+    return url or ""
+
+
+def _prepare_spicy_ref_bytes(raw: bytes, user_id=None, max_edge: int = 2048) -> str:
+    """Resize reference bytes and store them PRIVATELY, returning a short-lived signed
+    HTTPS URL for SpicyAPI. SpicyAPI downloads references itself and only accepts inline
+    base64 for tiny images, so a local file must become a fetchable URL; it must not be a
+    public link. Returns '' if the image can't be prepared (caller then does not charge)."""
+    try:
+        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
+        img.thumbnail((max_edge, max_edge), Image.LANCZOS)
+        out = BytesIO()
+        img.save(out, format="JPEG", quality=90, optimize=True)
+        data = out.getvalue()
+    except Exception as e:
+        print(f"[spicy_ref] resize failed: {e}", flush=True)
+        return ""
+    try:
+        folder = str(user_id or "anon")
+        path = f"{folder}/refs/{uuid.uuid4().hex}.jpg"
+        supabase.storage.from_(SPICY_REF_BUCKET).upload(
+            path, data, file_options={"content-type": "image/jpeg", "upsert": "true"},
+        )
+    except Exception as e:
+        print(f"[spicy_ref] private upload failed: {e}", flush=True)
+        return ""
+    return _spicy_signed_url(path)
+
+
+def _prepare_spicy_ref(u: str, user_id=None) -> str:
+    """Turn a data: URI (local-file upload) or a URL into a private, resized, signed HTTPS
+    URL SpicyAPI can fetch. Returns '' when it can't be prepared."""
+    u = (u or "").strip()
+    if not u:
+        return ""
+    # Already stored in our private bucket → just refresh the signed link (no re-upload).
+    marker = f"/object/sign/{SPICY_REF_BUCKET}/"
+    if marker in u:
+        path = u.split(marker, 1)[1].split("?", 1)[0]
+        return _spicy_signed_url(path) or u
+    try:
+        if u.startswith("data:") and "," in u:
+            raw = base64.b64decode(u.split(",", 1)[1])
+        elif u.startswith("http://") or u.startswith("https://"):
+            r = requests.get(u, timeout=25)
+            r.raise_for_status()
+            raw = r.content
+        else:
+            return ""
+    except Exception as e:
+        print(f"[spicy_ref] load failed: {e}", flush=True)
+        return ""
+    return _prepare_spicy_ref_bytes(raw, user_id=user_id)
+
+
 def _persist_video(src_url: str) -> str:
     """Download a (possibly ephemeral xAI) video and rehost it permanently in the
     public Supabase 'previews' bucket, returning an ABSOLUTE public URL — so a

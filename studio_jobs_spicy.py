@@ -2,14 +2,13 @@
 studio_jobs_spicy.py — Spicy generate, extend and their prices.
 
 Routing (picked automatically from how many reference images the user loaded):
-  Image  · no reference   → alibaba/z-image-spicy/text-to-image      (mature, uncensored)
+  Image  · no reference   → alibaba/z-image-spicy/text-to-image
   Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
-  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
-  Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
+  Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Site resolutions 480p/720p/1080p map onto each model's own tiers (VIDEO_MODELS["res"]).
-No provider offers a mature (adult-flagged) model that takes more than one reference,
-so the multi-reference routes use the closest "unrestricted" models.
+The multi-reference routes use the closest "unrestricted" models.
 
 Price: SPICY_MARKUP x the provider's USD price, converted at credit_wallet.CREDIT_USD
 (1 credit = 1 cent) and rounded up. Provider prices are copied from the live
@@ -104,39 +103,29 @@ def usd_to_credits(usd: float) -> int:
     return max(1, int(math.ceil(round(raw, 6))))
 
 
-def _fetchable_ref(u: str) -> str:
-    """SpicyAPI downloads each reference URL itself, so a reference that arrives as a
-    ``data:...;base64,...`` URI (a local file picked in the browser) can't be read — the
-    provider silently ignores it and renders from the prompt alone, yet the job is still
-    charged. Turn data: URIs (and ephemeral provider URLs) into a public HTTPS link in our
-    own Supabase storage first. Returns "" when a ref can't be made fetchable, so we never
-    send — or charge for — a reference the model will drop."""
-    u = (u or "").strip()
-    if not u or u.endswith("#"):
-        return ""
-    try:
-        import app as _app
-        if u.startswith("data:"):
-            u = _app._persist_data_uri(u) or ""
-        elif u.startswith("http://") or u.startswith("https://"):
-            u = _app._rehost_one_ref(u) or u
-    except Exception:
-        log.exception("spicy ref rehost failed")
-    return u if u.startswith("http://") or u.startswith("https://") else ""
-
-
-def _clean_refs(payload: dict) -> list:
+def _clean_refs(payload: dict, user_id=None) -> list:
+    """Normalise reference images into private, resized, signed HTTPS URLs SpicyAPI can
+    fetch. A local file arrives as a data: URI, which SpicyAPI can't read for anything but a
+    tiny image, so each ref is resized and stored privately and we send a short-lived signed
+    link. A ref that can't be prepared is dropped, so the caller never charges for one the
+    model would ignore."""
     refs = payload.get("image_urls") or []
     if isinstance(refs, str):
         refs = [refs]
     one = payload.get("image_url")
     if one and one not in refs:
         refs = [one] + list(refs)
+    import app as _app
     out = []
+    seen = set()
     for u in refs:
-        fu = _fetchable_ref(u)
-        if fu and fu not in out:
-            out.append(fu)
+        u = (u or "").strip()
+        if not u or u.endswith("#") or u in seen:
+            continue
+        seen.add(u)
+        signed = _app._prepare_spicy_ref(u, user_id=user_id)
+        if signed and signed not in out:
+            out.append(signed)
     return out
 
 
@@ -422,37 +411,56 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
 
 # —— handlers (dispatch calls fn(user_id, payload)) ————————————————
 
+SEEDREAM_ASPECTS = ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9")
+
+
 def run_spicy_image(user_id, payload: dict) -> dict:
+    """Spicy picture generation.
+
+      references → bytedance/seedream-4.5/edit  (image-to-image, 1–14 refs)
+      none       → alibaba/z-image-spicy/text-to-image
+
+    Every reference is first resized and stored privately, then sent as a short-lived
+    signed URL (see _clean_refs / app._prepare_spicy_ref). If a reference is supplied but
+    can't be prepared, the job is refused before any credits are charged."""
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
         raise SpicyUserError("Write a prompt first.")
+
     had_refs = bool(payload.get("image_url") or payload.get("image_urls"))
-    refs = _clean_refs(payload)[:IMAGE_MULTI_REF_MAX]
+    refs = _clean_refs(payload, user_id)[:IMAGE_MULTI_REF_MAX]
     if had_refs and not refs:
-        # A reference was supplied but none could be turned into a fetchable URL
-        # (e.g. a local file that stayed a data: URI). Fail before charging.
         raise SpicyUserError(
             "Your reference image couldn't be read. Please re-add it and try again. "
             "You were not charged."
         )
-    model = image_model_for(len(refs))
+    # Carry the prepared (signed) refs on the payload so tracking stores those, not base64.
+    payload = {**payload, "image_urls": refs, "image_url": (refs[0] if refs else None)}
+
     prompt = _styled(prompt, payload)
     aspect = (payload.get("aspect_ratio") or "").strip()
-    seed = _seed(payload)
-    if model == IMAGE_TEXT_MODEL:
+
+    if refs:
+        model = IMAGE_MULTI_REF_MODEL
+        size = str(payload.get("image_size") or "2k").lower()
+        inp = {
+            "prompt": prompt,
+            "image_urls": refs,
+            "resolution": size if size in ("2k", "4k") else "2k",
+        }
+        if aspect in SEEDREAM_ASPECTS:
+            inp["aspect_ratio"] = aspect
+    else:
+        model = IMAGE_TEXT_MODEL
         inp = {"prompt": prompt}
         if aspect in IMAGE_SIZES:
             inp["width"], inp["height"] = IMAGE_SIZES[aspect]
+        seed = _seed(payload)
         if seed:
             inp["seed"] = seed
         if _truthy(payload.get("expand_prompt")):
             inp["enable_prompt_expansion"] = True
-    else:
-        # Seedream 4.5 edit: 1–14 references, each a public URL it fetches itself.
-        size = str(payload.get("image_size") or "2k").lower()
-        inp = {"prompt": prompt, "image_urls": refs, "resolution": size if size in ("2k", "4k") else "2k"}
-        if aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
-            inp["aspect_ratio"] = aspect
+
     cost = usd_to_credits(IMAGE_RATES[model])
     result, held = _create(user_id, payload, "image", model, inp, cost, {"refs": len(refs)}, IMAGE_RATES[model])
     return {"task_id": result["task_id"], "status": "rendering", "credits": held}
@@ -460,7 +468,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
 def run_spicy_video(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
-    refs = _clean_refs(payload)[:VIDEO_MULTI_REF_MAX]
+    refs = _clean_refs(payload, user_id)[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"))

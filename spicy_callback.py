@@ -30,10 +30,9 @@ log = logging.getLogger("spicy_callback")
 
 cb = Blueprint("spicy_callback", __name__)
 
-VAULT_TABLE = "private_library_items"   # the vault; the mature site reads this table
+VAULT_TABLE = "private_library_items"   # the vault; the companion site reads this table
 VAULT_BUCKET = "private-library-media"  # private files, one folder per user id
 TASKS_TABLE = "spicy_tasks"             # pending/ready/failed + held credits
-MATURE_SITE = "https://pornvault.si"
 
 
 def _refund(user_id, amount: int) -> None:
