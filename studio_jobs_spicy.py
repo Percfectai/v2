@@ -3,8 +3,7 @@ studio_jobs_spicy.py — Spicy generate, extend and their prices.
 
 Routing (picked automatically from how many reference images the user loaded):
   Image  · no reference   → alibaba/z-image-spicy/text-to-image      (mature, uncensored)
-  Image  · 1 reference    → alibaba/qwen-image-spicy-edit/edit       (mature, uncensored)
-  Image  · 2+ references  → bytedance/seedream-4.5/edit              (policy "unrestricted", up to 14 refs)
+  Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
   Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
   Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)   (mature)
@@ -105,6 +104,27 @@ def usd_to_credits(usd: float) -> int:
     return max(1, int(math.ceil(round(raw, 6))))
 
 
+def _fetchable_ref(u: str) -> str:
+    """SpicyAPI downloads each reference URL itself, so a reference that arrives as a
+    ``data:...;base64,...`` URI (a local file picked in the browser) can't be read — the
+    provider silently ignores it and renders from the prompt alone, yet the job is still
+    charged. Turn data: URIs (and ephemeral provider URLs) into a public HTTPS link in our
+    own Supabase storage first. Returns "" when a ref can't be made fetchable, so we never
+    send — or charge for — a reference the model will drop."""
+    u = (u or "").strip()
+    if not u or u.endswith("#"):
+        return ""
+    try:
+        import app as _app
+        if u.startswith("data:"):
+            u = _app._persist_data_uri(u) or ""
+        elif u.startswith("http://") or u.startswith("https://"):
+            u = _app._rehost_one_ref(u) or u
+    except Exception:
+        log.exception("spicy ref rehost failed")
+    return u if u.startswith("http://") or u.startswith("https://") else ""
+
+
 def _clean_refs(payload: dict) -> list:
     refs = payload.get("image_urls") or []
     if isinstance(refs, str):
@@ -114,17 +134,16 @@ def _clean_refs(payload: dict) -> list:
         refs = [one] + list(refs)
     out = []
     for u in refs:
-        u = (u or "").strip()
-        if u and u not in out and not u.endswith("#"):
-            out.append(u)
+        fu = _fetchable_ref(u)
+        if fu and fu not in out:
+            out.append(fu)
     return out
 
 
 def image_model_for(n_refs: int) -> str:
     if n_refs <= 0:
         return IMAGE_TEXT_MODEL
-    if n_refs == 1:
-        return IMAGE_ONE_REF_MODEL
+    # Any reference image (1–14) → Seedream 4.5 edit (image-to-image).
     return IMAGE_MULTI_REF_MODEL
 
 
@@ -407,7 +426,15 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
         raise SpicyUserError("Write a prompt first.")
+    had_refs = bool(payload.get("image_url") or payload.get("image_urls"))
     refs = _clean_refs(payload)[:IMAGE_MULTI_REF_MAX]
+    if had_refs and not refs:
+        # A reference was supplied but none could be turned into a fetchable URL
+        # (e.g. a local file that stayed a data: URI). Fail before charging.
+        raise SpicyUserError(
+            "Your reference image couldn't be read. Please re-add it and try again. "
+            "You were not charged."
+        )
     model = image_model_for(len(refs))
     prompt = _styled(prompt, payload)
     aspect = (payload.get("aspect_ratio") or "").strip()
@@ -420,11 +447,8 @@ def run_spicy_image(user_id, payload: dict) -> dict:
             inp["seed"] = seed
         if _truthy(payload.get("expand_prompt")):
             inp["enable_prompt_expansion"] = True
-    elif model == IMAGE_ONE_REF_MODEL:
-        inp = {"prompt": prompt, "image_url": refs[0]}  # keeps the photo's own shape
-        if seed:
-            inp["seed"] = seed
     else:
+        # Seedream 4.5 edit: 1–14 references, each a public URL it fetches itself.
         size = str(payload.get("image_size") or "2k").lower()
         inp = {"prompt": prompt, "image_urls": refs, "resolution": size if size in ("2k", "4k") else "2k"}
         if aspect in ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"):
