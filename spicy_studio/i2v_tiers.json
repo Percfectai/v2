@@ -1,0 +1,64 @@
+{
+  "feature": "image-to-video",
+  "source": "SpicyAPI",
+  "moderation": 0,
+  "display_rule": "No real model names. Show only Tier + $ / $$.",
+  "billing": {
+    "formula": "customer_usd = spicyapi_price_per_sec × duration_seconds × 4",
+    "credit_rule": "$0.010 = 1 credit; always round UP to nearest cent before converting",
+    "credit_usd": 0.01,
+    "multiplier": 4
+  },
+  "tiers": [
+    {
+      "id": "t1_low",
+      "ui_label": "Tier 1 · $",
+      "internal_model": "alibaba/wan-3.0-spicy/image-to-video",
+      "spicyapi_price_per_sec_480p": 0.057,
+      "customer_rate_480p": 0.228,
+      "credits_5s_480p": 115
+    },
+    {
+      "id": "t1_high",
+      "ui_label": "Tier 1 · $$",
+      "internal_model": "minimax/h3-spicy/image-to-video",
+      "spicyapi_price_per_sec_480p": 0.038,
+      "customer_rate_480p": 0.152,
+      "credits_5s_480p": 76
+    },
+    {
+      "id": "t2_low",
+      "ui_label": "Tier 2 · $",
+      "internal_model": "lightricks/ltx-2.3-spicy/image-to-video",
+      "spicyapi_price_per_sec_480p": 0.019,
+      "customer_rate_480p": 0.076,
+      "credits_5s_480p": 38
+    },
+    {
+      "id": "t2_high",
+      "ui_label": "Tier 2 · $$",
+      "internal_model": "bytedance/seedance-2.5-spicy/image-to-video",
+      "spicyapi_price_per_sec_480p": 0.216,
+      "customer_rate_480p": 0.864,
+      "credits_5s_480p": 432
+    },
+    {
+      "id": "t3_low",
+      "ui_label": "Tier 3 · $",
+      "internal_model": "bytedance/seedance-2.0-mini-spicy/image-to-video",
+      "spicyapi_price_per_sec_480p": 0.0387,
+      "customer_rate_480p": 0.1548,
+      "credits_5s_480p": 78
+    },
+    {
+      "id": "t3_high",
+      "ui_label": "Tier 3 · $$",
+      "internal_model": "alibaba/wan-2.7-spicy/image-to-video",
+      "spicyapi_price_per_sec_720p": 0.1235,
+      "customer_rate_720p": 0.494,
+      "credits_5s_720p": 248
+    }
+  ],
+  "handler_file": "spicy_studio/i2v_handlers.py",
+  "updated": "2026-12-04"
+}
