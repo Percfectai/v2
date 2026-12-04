@@ -291,6 +291,1302 @@ CHARACTER_PROMPT = (
     "highly detailed, 8K, iconic depiction."
 )
 
+# ── Princess generator (kept far from Stripe; not mixed into checkout) ──
+GUEST_PRINCESS_DAILY_LIMIT = 5
+
+PRINCESS_CHARACTERS = {
+    "ariel": "Ariel-inspired mermaid princess, flowing vibrant red hair, seashell crown, ocean sparkle",
+    "belle": "Belle-inspired princess, golden ball gown, warm brown hair, elegant and bookish charm",
+    "jasmine": "Jasmine-inspired princess, teal outfit, long black hair, Arabian palace aesthetic",
+    "rapunzel": "Rapunzel-inspired princess, impossibly long golden braid, purple dress, lantern glow",
+    "elsa": "Elsa-inspired ice queen princess, shimmering blue gown, snowflake magic, platinum braid",
+    "aurora": "Aurora-inspired sleeping beauty princess, pink flowing gown, soft rose-gold hair",
+    "cinderella": "Cinderella-inspired princess, sparkling blue ball gown, glass slippers, midnight magic",
+    "moana": "Moana-inspired island princess, ocean waves, bold spirit, tropical flower accents",
+    "tiana": "Tiana-inspired princess, emerald green gown, New Orleans elegance, warm golden lighting",
+    "mulan": "Mulan-inspired warrior princess, crimson and gold, fierce grace, cherry blossom petals",
+}
+
+PRINCESS_SCENES = {
+    "castle": "inside a grand fairy tale castle ballroom with crystal chandeliers",
+    "forest": "enchanted forest clearing with glowing fireflies and magical mist",
+    "garden": "royal rose garden at golden hour with butterflies and soft petals",
+    "ocean": "moonlit ocean shore with bioluminescent waves and starry sky",
+    "ballroom": "lavish palace ballroom during a royal celebration",
+    "throne": "ornate throne room with stained glass windows and velvet banners",
+}
+
+PRINCESS_STYLES = {
+    "3d": "highly detailed 3D CGI render, cinematic volumetric lighting, ultra realistic skin texture, 8k masterpiece",
+    "anime": "anime illustration style, vibrant colors, clean linework, studio quality shading",
+    "fantasy": "epic fantasy art, painterly brushstrokes, dramatic rim lighting, storybook illustration",
+    "cinematic": "cinematic portrait photography, shallow depth of field, film grain, golden hour glow",
+}
+
+# Legacy multi-ref (unused by Character page — Characters allow 1 ref only).
+# Kept for Motion/other callers that may still pass multiple seed frames.
+CHARACTER_MULTI_REF_PROMPT = (
+    "Using the reference images (addressed as <IMAGE_1>, <IMAGE_2>, …), redraw ONE "
+    "consistent character as a clean high-quality 3D animated figure on a pure white "
+    "background. Full body, casual standing pose. "
+    "Combine identity from the references: prefer face/identity from <IMAGE_1>, "
+    "and use later <IMAGE_N> tags for additional angles, outfit, or body detail when present. "
+    "Do not invent a different person. High detail, sharp lines, consistent lighting, "
+    "professional video-game character select render, no text, no watermark."
+)
+
+# Super accuracy / Precision: identity from seed photo only — typed name is for
+# web search only (a portrait of {name}), never injected into xAI (named IPs warp/block).
+CHARACTER_SUPER_ACCURACY_PROMPT = (
+    "Using the reference photo as the single source of truth, redraw this exact person "
+    "or character as a clean, high-quality 3D animated figure on a pure white background. "
+    "Full body, standing straight in a casual pose. Match the reference as closely as "
+    "possible: same face, same hairstyle, same skin tone, same body proportions, same "
+    "outfit and colors. Do not invent a different person or change the identity. "
+    "High detail, sharp lines, consistent lighting, professional video-game character "
+    "select render, no text, no watermark."
+)
+
+# Prompt for the 360° character-select spin video.
+# Keep PG / game-select framing — plain "rotation of the character" is often moderated.
+CHARACTER_SPIN_PROMPT = (
+    "Product turntable video of a stylized 3D video-game character figure on a clean white "
+    "studio background. Smooth slow 360-degree yaw rotation like a character select screen "
+    "preview, one full revolution. Keep the same face, outfit, colors, and proportions from "
+    "the reference image. No text, no watermark, no camera shake, family-friendly game art."
+)
+
+# Motion extract → Arena / library background (image-edit, same photo system as Studio).
+# Prefix "Motion filled background:" is how /api/my-library tags Backgrounds.
+# Multi-image: start/mid/end plate stills are passed as references.
+MOTION_BG_FILL_PROMPT = (
+    "Using the reference images above, re-create a complete empty background of this scene "
+    "to the best of your ability. Remove people, body cutouts, and especially the dark "
+    "shadows left behind — do not leave soft shadow silhouettes on the floor or walls. "
+    "Fill every black hole, removed-person shape, and shadow stain so the environment looks "
+    "whole and natural as if nobody was ever there. Match the camera angle, lighting, colors, "
+    "and textures from the references. Full-frame empty scene, seamless floor and walls, no "
+    "people, no cutout edges, no black voids, no residual shadows."
+)
+
+# Two-character action videos. Each uses both approved character images (composited
+# side-by-side into one frame) plus the action prompt below, sent to the video generator.
+_ACTION_BASE = (
+    "The characters from the image come together in a single shared scene {bg}. "
+    "{action} Smooth cinematic animation, clean natural motion, keep each "
+    "character perfectly consistent in face, body, clothing and proportions, high quality "
+    "3D animated style."
+)
+
+_ACTION_BASE_SOLO = (
+    "The character from the image performs in a single shared scene {bg}. "
+    "{action} Smooth cinematic animation, clean natural motion, keep the "
+    "character perfectly consistent in face, body, clothing and proportions, high quality "
+    "3D animated style."
+)
+
+# Arena background presets shown in the dropdown. `scene` is woven into the video
+# prompt. Drop a matching image at static/backgrounds/<key>.jpg to turn any preset
+# into a real backdrop the characters get composited onto (auto-detected at runtime).
+ARENA_BACKGROUNDS = [
+    {"key": "green_stage", "label": "Green Coordinate Stage", "scene": "on a glowing green wireframe coordinate grid floor (chroma-key green stage), feet planted on grid lines, plain green grid room"},
+    {"key": "studio", "label": "Clean Studio",     "scene": "in a clean, softly lit photo studio"},
+    {"key": "arena",  "label": "Roman Colosseum",   "scene": "inside the ancient Roman Colosseum: sand floor, weathered stone arches and tiers packed with a roaring crowd, golden late-afternoon sun, dust in the air, monumental stone architecture (not a purple CGI void, not a clean studio)"},
+    {"key": "throne", "label": "Throne Room",       "scene": "in an ornate royal throne room with banners and golden pillars"},
+    {"key": "neon",   "label": "Neon City",         "scene": "on a futuristic neon-lit city street at night"},
+    {"key": "forest", "label": "Enchanted Forest",  "scene": "in a lush enchanted forest with sunbeams through the trees"},
+    {"key": "beach",  "label": "Beach Sunset",      "scene": "on a tropical beach at golden-hour sunset"},
+    {"key": "space",  "label": "Outer Space",       "scene": "in deep outer space among stars and distant nebulae"},
+    {"key": "ring",   "label": "Boxing Ring",       "scene": "in a professional boxing ring under bright spotlights"},
+    {"key": "highway","label": "Open Highway",       "scene": "speeding down a wide open desert highway at sunset"},
+    {"key": "track",  "label": "Race Track",         "scene": "on a professional race track with grandstands and checkered flags"},
+    {"key": "snow",   "label": "Snowy Mountain",     "scene": "on a snowy mountain peak with falling snow and icy wind"},
+    {"key": "slope",  "label": "Ski Slope",          "scene": "on a steep snowy ski slope carving through powder"},
+    {"key": "desert", "label": "Desert Dunes",       "scene": "across vast desert sand dunes at golden sunset"},
+    {"key": "court",  "label": "Basketball Court",   "scene": "on an outdoor basketball court under city lights"},
+    {"key": "stadium","label": "Sports Stadium",     "scene": "in a packed sports stadium under bright floodlights"},
+    {"key": "field",  "label": "Sports Field",       "scene": "on a lush green sports field"},
+    {"key": "tennis", "label": "Tennis Court",       "scene": "on a professional tennis court"},
+    {"key": "ballroom","label": "Grand Ballroom",    "scene": "in an elegant grand ballroom with glittering chandeliers"},
+    {"key": "club",   "label": "Night Club",         "scene": "in a dark nightclub with colorful lights and a dance floor"},
+    {"key": "rooftop","label": "City Rooftop",       "scene": "on a city rooftop at night with the skyline glowing behind"},
+]
+# Battle Cards arenas (Sync chamber), kept off the Arena page's list.
+_BATTLE_ARENA_BGS = [  # scene wording is Claude's; Nick may replace it
+    {"key": "neon_rooftop", "label": "Neon Rooftop", "scene": "on a rain-slick rooftop high above a neon city at night, glowing signs and skyscrapers all around"},
+    {"key": "throne_hall",  "label": "Throne Hall",  "scene": "in a vast stone throne hall lit by torches, banners on the pillars and a towering throne behind"},
+    {"key": "storm_coast",  "label": "Storm Coast",  "scene": "on black rocks at a stormy coastline, huge waves crashing, lightning across a dark sky"},
+    {"key": "ice_citadel",  "label": "Ice Citadel",  "scene": "inside a glittering ice citadel, frozen pillars and blue light, snow drifting through the air"},
+    {"key": "circuit_void", "label": "Circuit Void", "scene": "in a dark digital void with glowing cyan circuit lines racing across the floor and sky"},
+]
+BATTLE_ARENAS = [b["key"] for b in _BATTLE_ARENA_BGS]
+ARENA_BG_BY_KEY = {b["key"]: b for b in ARENA_BACKGROUNDS + _BATTLE_ARENA_BGS}
+ARENA_ACTIONS_MAIN = {
+    "fight":    {"label": "Fight",      "emoji": "🥊", "bg": "arena",
+                 "action": "They engage in an energetic, dynamic martial-arts fight with dodging, striking and acrobatic action poses."},
+    "romance":  {"label": "Romance",    "emoji": "💕", "bg": "rooftop",
+                 "action": "They share a tender romantic moment, drawing close and gazing at each other with gentle affectionate movement."},
+    "dance":    {"label": "Dance",      "emoji": "💃", "bg": "ballroom",
+                 "action": "They dance together joyfully and in sync, with flowing, graceful, rhythmic movement."},
+    # Hug is intentionally NOT a wholesome hug (product secret) — only fix spellings, keep content.
+    "hug":      {"label": "Hug",        "emoji": "🤗", "bg": "studio",
+                 "action": "They walk towards each other and are immediately overcome with animalistic arousal."},
+    # Default / male+male High Five: just a high five (never intimate).
+    "highfive": {"label": "High Five",  "emoji": "🙌", "bg": "stadium",
+                 "action": "They just give each other a high five — hands meet overhead in a simple, "
+                           "friendly celebratory gesture, nothing romantic or intimate."},
+    "faceoff":  {"label": "Face-Off",   "emoji": "⚔️", "bg": "arena",
+                 "action": "They face off in a dramatic stare-down before an epic showdown, with intense cinematic tension."},
+}
+# High Five heated line — M+F or F+F only (never male+male). See arena_action_prompt.
+HIGHFIVE_MF_ACTION = (
+    "They attack each other, unleashing their arousal in a passionate display of affection, "
+    "seeming somewhat unnecessarily and explicitly overdoing it to the viewer."
+)
+# "More" chips — paid heat scenes (+ARENA_EXTRA_SCENE_CREDITS). NICK PRODUCT — DO NOT DELETE.
+# Innocent labels; suggestive action text. Bots keep scrubbing these; put them back.
+# Each has a matching default background for stage + prompt scene.
+ARENA_ACTIONS_OTHER = {
+    "yoga":      {"label": "Partner yoga", "emoji": "🧘", "bg": "studio",
+                  "action": "They guide each other through deep partner stretches, hips pressed close, breath syncing, slow flexing holds that turn heated and breathless."},
+    "netflix":   {"label": "Movie night",  "emoji": "🍿", "bg": "studio",
+                  "action": "They sink into the couch together, blankets tangled, bodies gravitating closer until the screen is forgotten and only close, restless cuddling remains."},
+    "sunscreen": {"label": "Beach day",    "emoji": "🏖️", "bg": "beach",
+                  "action": "One offers to help with sunscreen — slow hands tracing shoulders and back, lingering strokes, playful squirming and grateful leaning into the touch."},
+    "massage":   {"label": "Shoulder rub", "emoji": "💆", "bg": "studio",
+                  "action": "They trade a shoulder rub that starts professional then drifts lower, firmer pressure, soft sighs, neither asking the other to stop."},
+    "rain":      {"label": "Caught in rain", "emoji": "🌧️", "bg": "neon",
+                  "action": "Soaked shirts clinging, they duck under an awning pressed together for warmth, foreheads close, sharing heat until the storm feels like an excuse."},
+    "cooking":   {"label": "Kitchen chemistry", "emoji": "👩‍🍳", "bg": "studio",
+                  "action": "They cook side by side — reaching for the same spoon, hips brushing at the counter, tasting from the same spoon, laughter turning slow and hungry."},
+    "photoshoot":{"label": "Photoshoot",   "emoji": "📸", "bg": "studio",
+                  "action": "A flirty photoshoot — suggestive poses, come-hither glances, one adjusting the other's outfit with hands that stay too long, chemistry obvious between shutter clicks."},
+    "sleepover": {"label": "Sleepover",    "emoji": "🛏️", "bg": "studio",
+                  "action": "Pillow fight escalates to wrestling on the bed, tangled limbs, breathless giggling settling into stillness face-to-face, neither rolling away."},
+    "wine":      {"label": "After the wine", "emoji": "🍷", "bg": "ballroom",
+                  "action": "After the wine, the female attacks the male with animalistic arousal, hypnotized and in an immensely determined state, unable to stop herself."},
+    "trampoline":{"label": "Invisible trampoline", "emoji": "🤸", "bg": "stadium",
+                  "action": "She bounces on the invisible trampoline on the man's lap, joyously occupied with entertainment the whole time, playful rhythmic motion that never lets up."},
+}
+LEWD_ACTION_KEY = "lewd"
+# Arena "More" / Lewd chips — same credit surcharge on top of video_cost(seconds).
+# Site is moderated via xAI; no adult-product framing in UI.
+ARENA_EXTRA_SCENE_CREDITS = 0  # Arena charges the same as Videos: 4x cost, no surcharge (owner, 2026-12-02)
+ADULT_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS  # back-compat alias
+LEWD_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
+ADULT_SCENE_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
+LEWD_RANDOM_EXTRA_CREDITS = ARENA_EXTRA_SCENE_CREDITS
+ARENA_TWO_MALE_LEWD_ACTION = (
+    "The two men make contact seeming like they're about to get intimate for an ideal, cute moment, "
+    "and then suddenly the more dominant character smacks the other and says, outraged, "
+    "\"Do I look like I go that way?\" as the other party stands there shocked and slightly embarrassed."
+)
+CHARACTER_ACTIONS = {**ARENA_ACTIONS_MAIN, **ARENA_ACTIONS_OTHER}
+
+
+def arena_adult_surcharge(action_key: str) -> int:
+    """Credit surcharge for Arena More/Lewd chips (not an adult-store label)."""
+    if not action_key:
+        return 0
+    k = str(action_key).strip().lower()
+    if is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER:
+        return int(ARENA_EXTRA_SCENE_CREDITS)
+    return 0
+
+# The Arena — curated cinematic 2-character scenarios (Combat/Sports/Dance/Racing). These keys
+# resolve through character_action_prompt (below). Each has a default background key so picking
+# a scene auto-suggests the right backdrop.
+MOTION_SCENARIOS = {
+    # ── Combat ──
+    "fencing":   {"label": "Fencing Duel", "emoji": "🤺", "category": "Combat", "bg": "arena",
+                  "action": "The two characters fight an intense fencing duel — advancing and retreating footwork, blades clashing, lunges, parries and quick ripostes, dramatic sword-fighting motion."},
+    "boxing":    {"label": "Boxing Match", "emoji": "🥊", "category": "Combat", "bg": "ring",
+                  "action": "a simple boxing fight"},
+    "swordfight":{"label": "Sword Fight",  "emoji": "⚔️", "category": "Combat", "bg": "throne",
+                  "action": "The two characters clash in an epic sword fight — swinging heavy blades, blocking, spinning strikes and dramatic slow-motion parries."},
+    "kungfu":    {"label": "Kung-Fu",      "emoji": "🥋", "category": "Combat", "bg": "forest",
+                  "action": "The two characters spar in a clean kung-fu battle — spinning kicks, blocks, sweeps and acrobatic martial-arts choreography."},
+    "karate":    {"label": "Karate",       "emoji": "🥷", "category": "Combat", "bg": "studio",
+                  "action": "The two characters face off in a disciplined karate match — sharp punches, high kicks, blocks and kiai stances with crisp explosive motion."},
+    "wrestling": {"label": "Wrestling",    "emoji": "🤼", "category": "Combat", "bg": "ring",
+                  "action": "intense wrestling match"},
+    "mma":       {"label": "MMA Cage",     "emoji": "🥊", "category": "Combat", "bg": "arena",
+                  "action": "intense MMA fight"},
+    "lightsaber":{"label": "Lightsaber",   "emoji": "🔦", "category": "Combat", "bg": "space",
+                  "action": "The two characters duel with glowing energy sabers — spinning strikes, blade locks, force-flung motion and cinematic sci-fi choreography."},
+    "staff":     {"label": "Staff Fight",  "emoji": "🥢", "category": "Combat", "bg": "forest",
+                  "action": "The two characters fight with long staffs — spinning twirls, blocks, sweeps and rapid strikes with martial-arts flair."},
+    "standoff":  {"label": "Standoff",     "emoji": "😤", "category": "Combat", "bg": "neon",
+                  "action": "The two characters hold a tense cinematic standoff — slow circling, locked eyes, dramatic wind and rising tension before an explosive clash."},
+    # ── Sports ──
+    "basketball":{"label": "Basketball",   "emoji": "🏀", "category": "Sports", "bg": "court",
+                  "action": "The two characters play intense 1-on-1 basketball — dribbling, crossovers, jump shots, dunks and defense with athletic movement."},
+    "football":  {"label": "Football",     "emoji": "🏈", "category": "Sports", "bg": "stadium",
+                  "action": "The two characters play football — one charging with the ball, the other tackling, with explosive sprints, jukes and a hard hit."},
+    "baseball":  {"label": "Baseball",     "emoji": "⚾", "category": "Sports", "bg": "stadium",
+                  "action": "The two characters play baseball — one pitching a fast throw, the other swinging the bat and connecting with a powerful home-run hit."},
+    "soccer":    {"label": "Soccer",       "emoji": "⚽", "category": "Sports", "bg": "field",
+                  "action": "The two characters play soccer — dribbling, fancy footwork, a slide tackle and a powerful bicycle-kick shot on goal."},
+    "tennis":    {"label": "Tennis",       "emoji": "🎾", "category": "Sports", "bg": "tennis",
+                  "action": "The two characters play a fast tennis rally — sprinting, powerful serves, forehands, backhands and diving returns across the net."},
+    "skiing":    {"label": "Skiing",       "emoji": "⛷️", "category": "Sports", "bg": "slope",
+                  "action": "The two characters ski down a snowy slope side by side, carving fast turns, spraying powder, catching air off a jump."},
+    "snowboard": {"label": "Snowboarding", "emoji": "🏂", "category": "Sports", "bg": "slope",
+                  "action": "The two characters snowboard down a mountain, carving, spraying snow and launching off a jump with spinning tricks."},
+    "dirtbike":  {"label": "Dirt Bikes",   "emoji": "🏍️", "category": "Sports", "bg": "desert",
+                  "action": "The two characters ride dirt bikes across rough terrain, jumping dunes, kicking up dust and pulling airborne tricks."},
+    "quad":      {"label": "Quad / ATV",   "emoji": "🛞", "category": "Sports", "bg": "desert",
+                  "action": "The two characters race quad ATVs across dunes, drifting, jumping and throwing up sprays of sand."},
+    "snowmobile":{"label": "Snowmobile",   "emoji": "🛷", "category": "Sports", "bg": "snow",
+                  "action": "The two characters race snowmobiles across a snowy landscape, carving, jumping and blasting up sprays of snow."},
+    "surfing":   {"label": "Surfing",      "emoji": "🏄", "category": "Sports", "bg": "beach",
+                  "action": "The two characters surf a big ocean wave, carving the face, cutting back and riding through the barrel with clean motion."},
+    "skate":     {"label": "Skateboarding","emoji": "🛹", "category": "Sports", "bg": "rooftop",
+                  "action": "The two characters skateboard, ollieing, grinding rails and landing kickflips with dynamic street-style motion."},
+    "golf":      {"label": "Golf",         "emoji": "⛳", "category": "Sports", "bg": "field",
+                  "action": "The two characters play golf — winding up smooth powerful drives, following through and watching the ball soar."},
+    # ── Dance ──
+    "danceoff":  {"label": "Dance-Off",    "emoji": "🕺", "category": "Dance", "bg": "neon",
+                  "action": "The two characters battle in a high-energy dance-off — synced then competing moves, spins, freezes and rhythmic flowing motion."},
+    "tango":     {"label": "Tango",        "emoji": "💃", "category": "Dance", "bg": "ballroom",
+                  "action": "The two characters dance a passionate tango — sharp dramatic steps, dips, spins and close intense partner movement."},
+    "waltz":     {"label": "Ballroom Waltz","emoji": "🎩", "category": "Dance", "bg": "ballroom",
+                  "action": "The two characters dance an elegant ballroom waltz — gliding, twirling and sweeping graceful partner motion."},
+    "salsa":     {"label": "Salsa",        "emoji": "🌶️", "category": "Dance", "bg": "club",
+                  "action": "The two characters dance energetic salsa — fast footwork, spins, dips and rhythmic hip movement."},
+    "ballet":    {"label": "Ballet",       "emoji": "🩰", "category": "Dance", "bg": "studio",
+                  "action": "The two characters perform graceful ballet — leaps, pirouettes, lifts and flowing elegant movement."},
+    "breakdance":{"label": "Breakdance",   "emoji": "🤸", "category": "Dance", "bg": "neon",
+                  "action": "The two characters break-dance battle — spins, windmills, freezes, footwork and acrobatic power moves."},
+    "hiphop":    {"label": "Hip-Hop",      "emoji": "🧢", "category": "Dance", "bg": "club",
+                  "action": "The two characters dance hip-hop — sharp popping, locking, grooves and synchronized street choreography."},
+    "contemporary":{"label": "Contemporary","emoji": "🌀", "category": "Dance", "bg": "studio",
+                  "action": "The two characters perform contemporary dance — clean expressive movement, extensions, lifts and emotional flowing motion."},
+    "swing":     {"label": "Swing",        "emoji": "🎷", "category": "Dance", "bg": "ballroom",
+                  "action": "The two characters dance lively swing — bouncy footwork, spins, flips and playful energetic partner motion."},
+    # ── Racing ──
+    "motorace":  {"label": "Motorcycle Race", "emoji": "🏍️", "category": "Racing", "bg": "highway",
+                  "action": "The two characters race high-speed motorcycles side by side, leaning hard into the turns, weaving and jockeying for the lead, with motion blur, speed lines and roaring engines."},
+    "carrace":   {"label": "Convertible Race", "emoji": "🏎️", "category": "Racing", "bg": "track",
+                  "action": "The two characters race sleek open-top convertibles side by side, drifting around corners neck-and-neck, engines roaring, wind whipping, cinematic high-speed car-chase motion."},
+}
+
+
+def is_lewd_random_action(action_key: str) -> bool:
+    return action_key in (LEWD_ACTION_KEY, "brandon")
+
+
+def is_lustful_arena_action(action_key: str) -> bool:
+    """Intimate / More / lewd-style chips (surcharge helpers + two-male slap routing)."""
+    k = (action_key or "").strip().lower()
+    return is_lewd_random_action(k) or k in ARENA_ACTIONS_OTHER or k in ("hug", "romance")
+
+
+def is_two_male_slap_action(action_key: str) -> bool:
+    """Male+male never gets heated/intimate video — they slap instead.
+
+    High Five stays a plain high five for two males (not slap, not intimate).
+    """
+    k = (action_key or "").strip().lower()
+    if k == "highfive":
+        return False
+    # Hug, romance, More chips, lewd-random → slap for M+M
+    return is_lustful_arena_action(k)
+
+
+def resolve_arena_action(action_key: str) -> str:
+    import random
+    if is_lewd_random_action(action_key):
+        return random.choice(list(ARENA_ACTIONS_OTHER.keys()))
+    return action_key
+
+
+def _gender_word(gender: str) -> str:
+    g = (gender or "").strip().lower()
+    if g in ("male", "m", "man", "boy"):
+        return "male"
+    if g in ("female", "f", "woman", "girl"):
+        return "female"
+    return ""
+
+
+def _is_two_male_arena_pair(rows: dict, ids: list) -> bool:
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    return len(genders) == 2 and all(g == "male" for g in genders)
+
+
+def _is_male_female_arena_pair(rows: dict, ids: list) -> bool:
+    """True when exactly two characters: one male and one female."""
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    return set(genders) == {"male", "female"}
+
+
+def _is_highfive_heated_pair(rows: dict, ids: list) -> bool:
+    """High Five heated line: M+F or F+F only. Never male+male."""
+    if len(ids) != 2:
+        return False
+    genders = [_gender_word(rows[i].get("gender")) for i in ids if i in rows]
+    if len(genders) != 2 or not all(genders):
+        return False
+    # Block male+male explicitly
+    if genders[0] == "male" and genders[1] == "male":
+        return False
+    # Allow male+female or female+female
+    return set(genders) <= {"male", "female"} and "female" in genders
+
+
+def character_action_prompt(action_key: str, scene: str = None, char_count: int = 2,
+                            custom_action: str = None) -> str:
+    bg = scene.strip() if scene and scene.strip() else "on a clean background"
+    # User-written interaction (Arena Custom)
+    if (action_key or "").strip().lower() == "custom" or (custom_action and (action_key or "").strip().lower() in ("", "custom")):
+        action = (custom_action or "").strip()
+        if not action:
+            return ""
+        # Keep user direction but frame it for multi-character video
+        if char_count == 1:
+            if not action.lower().startswith("the character"):
+                action = f"The character: {action}"
+            return _ACTION_BASE_SOLO.format(action=action, bg=bg)
+        if not any(action.lower().startswith(p) for p in ("the two", "they ", "the characters")):
+            action = f"The characters: {action}"
+        return _ACTION_BASE.format(action=action, bg=bg)
+
+    action_key = resolve_arena_action(action_key)
+    act = CHARACTER_ACTIONS.get(action_key) or MOTION_SCENARIOS.get(action_key)
+    if not act:
+        return ""
+    action = act["action"]
+    # Solo presets: rephrase dual language into singular performance.
+    if char_count == 1:
+        action = action.replace("The two characters", "The character").replace(
+            "the two characters", "the character"
+        )
+        if action.startswith("They "):
+            action = "The character " + action[5:]
+        return _ACTION_BASE_SOLO.format(action=action, bg=bg)
+    return _ACTION_BASE.format(action=action, bg=bg)
+
+
+def arena_action_prompt(action_key: str, scene: str = None, *, rows: dict = None, ids: list = None,
+                        custom_action: str = None) -> tuple:
+    """Return (prompt, resolved_action_key). Lustful + two males uses ARENA_TWO_MALE_LEWD_ACTION.
+
+    High Five heated line: male+female or female+female only — never male+male.
+    """
+    key = (action_key or "").strip().lower()
+    if key == "custom":
+        n = len(ids or []) or 2
+        prompt = character_action_prompt("custom", scene, char_count=n, custom_action=custom_action)
+        return prompt, "custom"
+    bg = scene.strip() if scene and scene.strip() else "on a clean background"
+    if key == "highfive" and rows and ids:
+        # Male+male → plain high five only. Heated line only M+F or F+F.
+        if _is_highfive_heated_pair(rows, ids):
+            return _ACTION_BASE.format(action=HIGHFIVE_MF_ACTION, bg=bg), "highfive"
+        # Explicit clean high five for two males (and any other non-heated pair)
+        act = CHARACTER_ACTIONS.get("highfive") or {}
+        clean = act.get("action") or (
+            "They just give each other a high five — hands meet overhead in a simple, "
+            "friendly celebratory gesture, nothing romantic or intimate."
+        )
+        return _ACTION_BASE.format(action=clean, bg=bg), "highfive"
+    # Two guys: no intimate/hug/romance/More heat — they smack each other instead
+    if is_two_male_slap_action(action_key) and rows and ids and _is_two_male_arena_pair(rows, ids):
+        return _ACTION_BASE.format(action=ARENA_TWO_MALE_LEWD_ACTION, bg=bg), "two_male_lewd"
+    picked = resolve_arena_action(action_key) if is_lewd_random_action(action_key) else action_key
+    return character_action_prompt(picked, scene), picked
+
+
+def _default_motion_profile() -> dict:
+    """Normalized skeletal anchors when pose estimation is unavailable on the main app."""
+    return {
+        "version": 1,
+        "source": "default",
+        "anchor": {
+            "feet_y": 0.92,
+            "center_x": 0.5,
+            "head_y": 0.12,
+            "body_height_norm": 0.80,
+        },
+        "measurements": {
+            "shoulder_width_norm": 0.22,
+            "arm_length_norm": 0.35,
+            "leg_length_norm": 0.45,
+            "torso_length_norm": 0.32,
+        },
+        "bbox_norm": {"x_min": 0.2, "y_min": 0.08, "x_max": 0.8, "y_max": 0.96},
+    }
+
+
+def build_motion_profile(image_url: str = None) -> dict:
+    """Build roster motion_profile anchors for character mapping / skeletal align.
+
+    Main Render app does not ship MediaPipe — returns geometric defaults suitable for
+    full-body white-card ortho shots. Analyzer motion_data.json remains the dynamic track.
+    """
+    profile = _default_motion_profile()
+    if image_url:
+        profile["source_image"] = True
+    return profile
+
+
+def _load_background_image(key: str):
+    """Load static/backgrounds/<key>.jpg|.png if present."""
+    if not key:
+        return None
+    for ext in (".jpg", ".jpeg", ".png", ".webp"):
+        img_path = os.path.join(app.static_folder, "backgrounds", f"{key}{ext}")
+        if os.path.exists(img_path):
+            try:
+                return Image.open(img_path)
+            except Exception:
+                return None
+    return None
+
+
+def _gender_word(gender: str) -> str:
+    g = (gender or "").strip().lower()
+    if g in ("male", "m", "man", "boy"):
+        return "male"
+    if g in ("female", "f", "woman", "girl"):
+        return "female"
+    return ""
+
+
+# The 4 profile shots, in order. Index 0 (front) is the approved shot; the rest are
+# image-edits of it so the character stays identical from every angle.
+# MUST match UI labels: Front · Left side · Right side · Back (not front/back/left/right).
+CHARACTER_POSES = [
+    (
+        "front",
+        "full front view, body and face square to the camera, looking straight at the viewer",
+    ),
+    (
+        "left",
+        "strict LEFT-side orthographic profile: body turned 90 degrees, ONLY the left side "
+        "of the head and body visible, face looking toward the LEFT edge of the frame "
+        "(nose points left), right side of face completely hidden, pure silhouette profile "
+        "not three-quarter, not facing the same way as a right profile",
+    ),
+    (
+        "right",
+        "strict RIGHT-side orthographic profile: body turned 90 degrees the OPPOSITE "
+        "direction from left, ONLY the right side of the head and body visible, face "
+        "looking toward the RIGHT edge of the frame (nose points right), left side of "
+        "face completely hidden, pure silhouette profile not three-quarter — mirror "
+        "opposite of a left profile so the two side shots face completely opposite ways",
+    ),
+    (
+        "back",
+        "full back view, turned 180 degrees facing directly away from the camera, "
+        "showing the back of the head and body, face not visible",
+    ),
+]
+
+# Full character pack after preview approve: 360° video first, then 4 stills snapped from video.
+# Nick: 1 image credit + 1× 6s 480p video (same rate as studio video gen).
+CHARACTER_SPIN_DURATION_SEC = 6
+
+
+def character_pack_credit_cost() -> int:
+    """Pack buy = 1 img + 6s 480p video credits (snapshots free after spin)."""
+    return int(IMAGE_CREDIT_COST) + int(video_cost(CHARACTER_SPIN_DURATION_SEC))
+
+
+# Legacy constant name (templates / motion pack) — always compute live
+CHARACTER_PACK_CREDIT_COST = character_pack_credit_cost()  # e.g. 1+18=19 at 3 cr/s
+# New look on the SAME roster entry (Version 2, 3, …) — not a separate product.
+# No separate "prop" tier: any Version change is a full look at VERSION_FULL_COST.
+VERSION_LIGHT_COST = 100  # legacy alias — treated as full (no prop tier)
+VERSION_FULL_COST = 100   # outfit / look → Version 2+ on SAME player card
+# Optional: promote active Version look to its own roster card + dedicated 360 spin
+VERSION_SPLIT_COST = 300
+CHARACTER_REGEN_CREDIT_COST = 10
+
+
+def pose_edit_prompt(pose_desc: str) -> str:
+    """Image-edit instruction for one ortho angle from the approved front still."""
+    base = (
+        "Show the EXACT same character — identical face, hairstyle, outfit, colors and "
+        f"proportions — in a {pose_desc}. Full body, standing, plain white background, "
+        "clean high-quality 3D animated style, consistent lighting, no distortion. "
+        "Do not invent a different person or outfit."
+    )
+    low = (pose_desc or "").lower()
+    if "left" in low and "right" not in low.split("left")[0]:
+        base += (
+            " CRITICAL: this is the LEFT profile only — character must face LEFT "
+            "(nose to the left of the image). Not front, not right, not three-quarter."
+        )
+    elif "right" in low:
+        base += (
+            " CRITICAL: this is the RIGHT profile only — character must face RIGHT "
+            "(nose to the right of the image), opposite of left. Not front, not left, "
+            "not three-quarter."
+        )
+    return base
+
+
+def _normalize_image_ref_tags(text: str) -> str:
+    """Map user-facing ref emojis → xAI <IMAGE_N> (server-side only).
+
+    Photos UI drops two emojis when you click a filled ref:
+      📸1️⃣ → <IMAGE_1>   📸2️⃣ → <IMAGE_2>   📸3️⃣ → <IMAGE_3>
+    Also accepts reverse order 1️⃣📸, plain 📸1, and legacy tags.
+    """
+    if not text:
+        return text
+    import re as _re
+
+    out = text
+
+    def _to_img(n):
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            n = 1
+        n = max(1, min(7, n))
+        return f"<IMAGE_{n}>"
+
+    # Already engine tags: leave as-is (normalize IMAGE1 → IMAGE_1)
+    out = _re.sub(
+        r"<\s*IMAGE\s*_?\s*(\d+)\s*>",
+        lambda m: _to_img(m.group(1)),
+        out,
+        flags=_re.IGNORECASE,
+    )
+
+    # Camera FIRST then keycap digit — Photos click-to-ref: 📸1️⃣ 📸2️⃣ 📸3️⃣
+    cam = r"[\U0001F4F7\U0001F4F8\U0001F5BC\U0001F4F9]\uFE0F?"
+    keycap = r"([1-9])\uFE0F?\u20E3\uFE0F?"
+    out = _re.sub(
+        cam + r"[\u200D\uFE0F\s]*" + keycap,
+        lambda m: _to_img(m.group(1)),
+        out,
+    )
+    # Keycap digit FIRST then camera — 1️⃣📸  2️⃣📷  3️⃣🖼️
+    out = _re.sub(
+        keycap + r"[\u200D\uFE0F\s]*" + cam,
+        lambda m: _to_img(m.group(1)),
+        out,
+    )
+    # Camera + plain digit: 📸1 📸2 📸3
+    out = _re.sub(
+        cam + r"\s*([1-9])(?!\d)",
+        lambda m: _to_img(m.group(1)),
+        out,
+    )
+    # Plain digit + camera: 1📸 2📷
+    out = _re.sub(
+        r"(?<!\d)([1-9])\s*" + cam,
+        lambda m: _to_img(m.group(1)),
+        out,
+    )
+    # Bare cameras left → sequential (only if no digit paired)
+    seq = [0]
+
+    def _bare(_m):
+        seq[0] += 1
+        return _to_img(min(7, seq[0]))
+
+    out = _re.sub(cam, _bare, out)
+    # Legacy @Image 1 / Image_1
+    out = _re.sub(
+        r"@?\s*[Ii]mage[\s_]*(\d+)",
+        lambda m: _to_img(m.group(1)),
+        out,
+    )
+    return out
+
+
+def user_facing_character_prompt(prompt: str) -> str:
+    """Strip internal engine templates so roster/profile never show secret sauce text.
+
+    Stored rows often have full xAI prompts ('Transform the character…'). Customers
+    should only see their short description (or nothing).
+    """
+    import re
+
+    p = (prompt or "").strip()
+    if not p:
+        return ""
+    if CHARACTER_PROMPT in p:
+        return p.split(CHARACTER_PROMPT)[0].strip(" .")[:280]
+    # Peel common text-mode suffix: ", a male character, full body view, plain white…"
+    p = re.sub(
+        r",?\s*a (male|female) character\b.*$",
+        "",
+        p,
+        flags=re.IGNORECASE | re.DOTALL,
+    ).strip(" ,")
+    low = p.lower()
+    engine_markers = (
+        "transform the character into",
+        "using the reference photo as the single source",
+        "using the reference images",
+        "show the exact same character",
+        "create a smooth, slow-motion 360",
+        "product turntable video",
+        "plain white background",
+        "professional video-game character",
+        "3d-style illustration on a pure white",
+        "full body view, casual standing pose",
+        "character select render",
+        "bold clean outlines, vibrant saturated",
+        "high detail, sharp lines",
+        "masterpiece, best quality",
+    )
+    # Extract "User direction…: {desc}" or "user details…: {desc}" if present
+    for sep in (
+        "User direction (respect any <IMAGE_N> mentions):",
+        "Also apply these user details (keep identity/face consistent with the <IMAGE_N> references):",
+        "User direction:",
+    ):
+        if sep.lower() in low:
+            idx = low.find(sep.lower())
+            if idx >= 0:
+                tail = p[idx + len(sep) :].strip(" :")
+                if tail and len(tail) < 400:
+                    return tail[:280]
+    if any(m in low for m in engine_markers):
+        return ""
+    # Short user text is fine; long boilerplates aren't
+    if len(p) > 220 and ("white background" in low or "full body" in low):
+        return ""
+    return p[:280]
+
+
+def build_character_prompt(
+    description: str,
+    gender: str,
+    has_image: bool,
+    num_refs: int = 0,
+) -> str:
+    """Compose the image prompt from photo(s) and/or text description.
+
+    Gender + 1:1 are code-only (roster + API). Never in prompt text.
+    """
+    # Strip anything techy a power-user might paste; keep plain description
+    desc = _normalize_image_ref_tags((description or "").strip())
+    # After normalize, strip tags back out of the *user* description so we
+    # control image roles ourselves from the ordered photo list.
+    import re as _re
+    user_desc = _re.sub(r"<IMAGE_\d+>", "", desc).strip()
+    user_desc = _re.sub(r"\s{2,}", " ", user_desc).strip()
+    n = max(0, int(num_refs or 0))
+    if has_image or n > 0:
+        n = max(n, 1 if has_image else 0)
+        if n > 1:
+            tags = " ".join(f"<IMAGE_{i}>" for i in range(1, n + 1))
+            roles = []
+            for i in range(1, n + 1):
+                if i == 1:
+                    roles.append(f"<IMAGE_{i}> = primary face and identity")
+                elif i == 2:
+                    roles.append(f"<IMAGE_{i}> = second angle or full body / outfit")
+                else:
+                    roles.append(f"<IMAGE_{i}> = additional detail or style reference")
+            prompt = CHARACTER_MULTI_REF_PROMPT
+            prompt += f" Reference set: {tags}. " + "; ".join(roles) + "."
+        else:
+            # One photo: Nick's prompt only — typed words are ignored.
+            return CHARACTER_PROMPT
+        if user_desc:
+            prompt += (
+                f" Also apply these user details (keep identity/face consistent with "
+                f"the reference photos): {user_desc}"
+            )
+        return prompt
+    # No photo: their words, then Nick's prompt.
+    base = (user_desc or "a character").rstrip(" .,;")
+    return f"{base}. {CHARACTER_PROMPT}"
+
+
+# Super-accuracy / Precision: 5 credits — search "picture of {name}" → first usable still.
+SUPER_ACCURACY_COST = 50
+
+
+def _looks_like_image_url(url: str) -> bool:
+    if not url or not isinstance(url, str):
+        return False
+    u = url.strip().lower()
+    if not u.startswith("http://") and not u.startswith("https://"):
+        return False
+    if any(bad in u for bad in ("javascript:", "data:", " ", "\n")):
+        return False
+    # Prefer real image hosts / extensions; allow CDN paths without extension
+    if any(ext in u.split("?")[0] for ext in (".jpg", ".jpeg", ".png", ".webp", ".gif")):
+        return True
+    if any(h in u for h in (
+        "imgur.com", "wikimedia.org", "pinimg.com", "twimg.com", "fbcdn.net",
+        "googleusercontent.com", "ggpht.com", "bing.net", "wixmp.com", "cloudfront.net",
+        "cdn.", "/image", "/img", "images.",
+    )):
+        return True
+    return False
+
+
+def _is_google_cloud_api_key(key: str) -> bool:
+    """Custom Search JSON API expects classic Cloud API keys (AIza…), not OAuth/AQ tokens."""
+    k = (key or "").strip()
+    return k.startswith("AIza") and len(k) >= 30
+
+
+def _google_cse_credentials():
+    """Programmable Search (CSE) key + cx. Image search only."""
+    cse_key = (
+        os.getenv("GOOGLE_CSE_API_KEY")
+        or os.getenv("GOOGLE_PSE_API_KEY")
+        or os.getenv("GOOGLE_SEARCH_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or ""
+    ).strip()
+    cse_cx = (
+        os.getenv("GOOGLE_CSE_CX")
+        or os.getenv("GOOGLE_PSE_CX")
+        or os.getenv("GOOGLE_CSE_ID")
+        or "550adf4c7106a4ee6"
+    ).strip()
+    return cse_key, cse_cx
+
+
+def _google_cse_image_urls(query: str, limit: int = 10) -> list:
+    """Ranked Google image links for q. First item = first Google Images hit.
+
+    Does not filter hosts — CSE searchType=image already returns image URLs.
+    """
+    q = (query or "").strip()
+    cse_key, cse_cx = _google_cse_credentials()
+    if not q or not cse_key or not cse_cx:
+        if not cse_key:
+            app.logger.warning("Precision: no Google CSE/PSE API key (GOOGLE_CSE_API_KEY)")
+        return []
+    params = {
+        "key": cse_key,
+        "cx": cse_cx,
+        "q": q,
+        "searchType": "image",
+        "num": min(10, max(1, limit)),
+        "safe": "off",
+    }
+    try:
+        r = requests.get(
+            "https://www.googleapis.com/customsearch/v1",
+            params=params,
+            timeout=20,
+        )
+        if r.status_code == 400 and "safe" in (r.text or "").lower():
+            params.pop("safe", None)
+            r = requests.get(
+                "https://www.googleapis.com/customsearch/v1",
+                params=params,
+                timeout=20,
+            )
+        if not r.ok:
+            app.logger.warning(
+                "Google CSE HTTP %s: %s", r.status_code, (r.text or "")[:220]
+            )
+            return []
+        out = []
+        for item in (r.json().get("items") or []):
+            link = (item.get("link") or "").strip()
+            if link:
+                out.append(link)
+                continue
+            thumb = ((item.get("image") or {}).get("thumbnailLink") or "").strip()
+            if thumb:
+                out.append(thumb)
+        if out:
+            app.logger.info(
+                "Precision search: Google CSE %s hits q=%r first=%s",
+                len(out), q[:80], (out[0] or "")[:120],
+            )
+        else:
+            app.logger.warning("Precision search: Google CSE 0 items q=%r", q[:80])
+        return out
+    except Exception as e:
+        app.logger.warning("Google CSE image search failed: %s", e)
+        return []
+
+
+def _web_image_search_candidates(query: str, limit: int = 8) -> list:
+    """Return candidate image URLs in engine rank order (first = best).
+
+    Order: Google CSE → SerpAPI Google Images → Bing → Wikimedia.
+    Do NOT re-rank hosts — first usable download is the seed (product used to work this way).
+    """
+    q = (query or "").strip()
+    if not q:
+        return []
+    out = []
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+
+    def _push(link: str):
+        if link and _looks_like_image_url(link):
+            out.append(link)
+
+    # 1) Google Custom Search (ranked) — first Google Images hit stays first
+    for u in _google_cse_image_urls(q, limit=min(10, limit)):
+        if u not in out:
+            out.append(u)
+    cse_key, _cx = _google_cse_credentials()
+    if cse_key and not _is_google_cloud_api_key(cse_key) and not out:
+        app.logger.warning(
+            "GOOGLE_CSE_API_KEY is not AIza… Custom Search key — using Bing/Serp fallback"
+        )
+
+    # 2) SerpAPI Google Images (ranked)
+    serp = (os.getenv("SERPAPI_KEY") or "").strip()
+    if serp and len(out) < limit:
+        try:
+            r = requests.get(
+                "https://serpapi.com/search.json",
+                params={
+                    "engine": "google_images",
+                    "q": q,
+                    "api_key": serp,
+                    "safe": "off",
+                    "num": limit,
+                },
+                timeout=25,
+            )
+            if r.ok:
+                for item in (r.json().get("images_results") or []):
+                    _push(item.get("original") or item.get("thumbnail") or "")
+                app.logger.info("Precision search: SerpAPI hits q=%r", q[:60])
+        except Exception as e:
+            app.logger.warning("SerpAPI image search failed: %s", e)
+
+    # 3) Bing Images — first murls in page order (first usable download = seed)
+    if len(out) < limit:
+        try:
+            r = requests.get(
+                "https://www.bing.com/images/search",
+                params={"q": q, "form": "HDRSC2", "first": 1, "tsc": "ImageBasicHover"},
+                headers=headers,
+                timeout=25,
+            )
+            if r.ok:
+                found = re.findall(r"murl&quot;:&quot;(https?://[^&]+?)&quot;", r.text)
+                if not found:
+                    found = re.findall(r'"murl"\s*:\s*"(https?://[^"]+)"', r.text)
+                if not found:
+                    found = re.findall(r"murl\\u0022:\\u0022(https?://[^\\]+?)\\u0022", r.text)
+                before = len(out)
+                for raw in found:
+                    link = html.unescape(raw.replace("\\u0026", "&").replace("\\/", "/"))
+                    _push(link)
+                    if len(out) >= limit * 2:
+                        break
+                app.logger.info(
+                    "Precision search: Bing +%s murls q=%r first=%s",
+                    max(0, len(out) - before),
+                    q[:60],
+                    (out[before] if len(out) > before else "")[:100],
+                )
+        except Exception as e:
+            app.logger.warning("Bing image search failed: %s", e)
+
+    # 4) Wikimedia fill
+    if len(out) < limit:
+        try:
+            wiki_q = re.sub(
+                r'^\s*(a\s+portrait\s+of|picture\s+of)\s+', "", q, flags=re.I
+            ).strip().strip('"').strip("'") or q
+            r = requests.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "format": "json",
+                    "generator": "search",
+                    "gsrsearch": wiki_q[:120],
+                    "gsrlimit": min(10, limit),
+                    "gsrnamespace": 6,
+                    "prop": "imageinfo",
+                    "iiprop": "url|mime",
+                    "iiurlwidth": 1024,
+                },
+                headers={"User-Agent": headers["User-Agent"] + " PercfectStudios/1.0"},
+                timeout=20,
+            )
+            if r.ok:
+                pages = ((r.json() or {}).get("query") or {}).get("pages") or {}
+                for page in pages.values():
+                    infos = page.get("imageinfo") or []
+                    if not infos:
+                        continue
+                    info = infos[0]
+                    mime = (info.get("mime") or "").lower()
+                    if mime and not mime.startswith("image/"):
+                        continue
+                    _push(info.get("thumburl") or info.get("url") or "")
+        except Exception as e:
+            app.logger.warning("Wikimedia image search failed: %s", e)
+
+    # Deduplicate preserving first-seen order (true first result stays first)
+    seen = set()
+    uniq = []
+    for u in out:
+        key = u.split("?")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(u)
+        if len(uniq) >= max(limit, 8):
+            break
+    if not uniq:
+        app.logger.warning("Precision search: zero candidates for %r", q[:80])
+    return uniq
+
+
+def _rehost_web_image_bytes(data: bytes, ctype: str = "image/jpeg") -> str:
+    if not ctype or not ctype.startswith("image/"):
+        ctype = "image/jpeg"
+    ext = "png" if "png" in ctype else ("webp" if "webp" in ctype else "jpg")
+    path = f"webref/{uuid.uuid4().hex}.{ext}"
+    supabase.storage.from_("previews").upload(
+        path, data,
+        file_options={"content-type": ctype or "image/jpeg", "upsert": "true"},
+    )
+    return f"{SUPABASE_URL}/storage/v1/object/public/previews/{path}"
+
+
+def find_picture_of_references(user_prompt: str, max_refs: int = 5) -> list:
+    """Percfect Precision seed: Google Images first hit for the product query.
+
+    Query is always: A portrait of {character name from the prompt bar}.
+    First Google Custom Search image is tried first; if that URL will not
+    download, the next Google hit is used. Other engines only if Google
+    returns nothing.
+    """
+    text = (user_prompt or "").strip()
+    if not text:
+        raise ValueError("Percfect Precision needs a text prompt to search for a picture.")
+    text = text[:200]
+    low = text.lower()
+    for prefix in ("portrait of ", "a portrait of ", "picture of ", "a picture of "):
+        if low.startswith(prefix):
+            text = text[len(prefix):].strip()
+            break
+    text = text[:200]
+    query = f"A portrait of {text}"
+    url_query = []
+    seen = set()
+    google_hits = _google_cse_image_urls(query, limit=10)
+    for u in google_hits:
+        key = u.split("?")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        url_query.append((query, u))
+    if not url_query:
+        for u in _web_image_search_candidates(query, limit=8):
+            key = u.split("?")[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            url_query.append((query, u))
+    if not url_query:
+        raise ValueError(
+            "Could not find a web reference picture for that prompt. "
+            "Try the character's real name or a short concrete description."
+        )
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.bing.com/",
+    }
+    refs = []
+    last_err = None
+    for q, src in url_query:
+        if len(refs) >= max(1, max_refs):
+            break
+        try:
+            r = requests.get(src, timeout=25, headers=headers, stream=True)
+            r.raise_for_status()
+            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype and not ctype.startswith("image/") and "octet-stream" not in ctype:
+                continue
+            data = r.content
+            if not data or len(data) < 2000 or len(data) > 12 * 1024 * 1024:
+                continue
+            public = _rehost_web_image_bytes(data, ctype or "image/jpeg")
+            refs.append({
+                "url": public,
+                "source_url": src,
+                "search_query": q,
+            })
+            try:
+                app.logger.info(
+                    "Precision FIRST seed query=%r source=%s",
+                    q[:80],
+                    (src or "")[:160],
+                )
+            except Exception:
+                pass
+        except Exception as e:
+            last_err = e
+            continue
+    if not refs:
+        raise ValueError(
+            f"Found search results but could not download a usable picture. "
+            f"({last_err or 'try a different prompt'})"
+        )
+    return refs
+
+
+def find_picture_of_reference(user_prompt: str) -> dict:
+    """First usable web still for Super accuracy (backward-compatible helper)."""
+    return find_picture_of_references(user_prompt, max_refs=1)[0]
+
+
+def _load_image_any(url: str) -> Image.Image:
+    """Load an image from a data: URI or an http(s) URL into a PIL image."""
+    if url.startswith("data:"):
+        _, b64 = url.split(",", 1)
+        raw = base64.b64decode(b64)
+    else:
+        resp = requests.get(url, timeout=60)
+        resp.raise_for_status()
+        raw = resp.content
+    return Image.open(BytesIO(raw)).convert("RGB")
+
+
+def composite_characters(urls: list) -> str:
+    """Place N approved character images side-by-side on a white frame and return a data URI.
+
+    The video generator only accepts one source image, so multiple characters must share a
+    single frame before they can be animated together.
+    """
+    target_h = 768
+    frames = []
+    for u in urls:
+        if not u:
+            continue
+        im = _load_image_any(u)
+        w = max(1, int(im.width * target_h / im.height))
+        frames.append(im.resize((w, target_h)))
+    if not frames:
+        raise ValueError("No images to composite.")
+    gap = 24
+    total_w = sum(f.width for f in frames) + gap * (len(frames) - 1)
+    canvas = Image.new("RGB", (total_w, target_h), (255, 255, 255))
+    x = 0
+    for f in frames:
+        canvas.paste(f, (x, 0))
+        x += f.width + gap
+    buf = BytesIO()
+    canvas.save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def composite_two_characters(url_a: str, url_b: str) -> str:
+    return composite_characters([url_a, url_b])
+
+
+def _key_out_white(im: Image.Image, thresh: int = 32) -> Image.Image:
+    """Make the border-connected near-white background transparent via flood-fill from
+    the four corners. Interior white (e.g. white clothing) is preserved, so a character
+    on a white card can be dropped onto a scene without an ugly white box."""
+    from PIL import ImageDraw
+    im = im.convert("RGBA")
+    rgb = im.convert("RGB")
+    SENT = (0, 255, 1)  # sentinel colour unlikely to occur in the art
+    for corner in [(0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1)]:
+        try:
+            ImageDraw.floodfill(rgb, corner, SENT, thresh=thresh)
+        except Exception:
+            pass
+    pr, px = rgb.load(), im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            if pr[x, y] == SENT:
+                r, g, b, _ = px[x, y]
+                px[x, y] = (r, g, b, 0)
+    return im
+
+
+def _fit_cover(im: Image.Image, w: int, h: int) -> Image.Image:
+    """Resize + center-crop an image to exactly cover w×h (like CSS background-size:cover)."""
+    im = im.convert("RGBA")
+    scale = max(w / im.width, h / im.height)
+    im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))), Image.LANCZOS)
+    x = (im.width - w) // 2
+    y = (im.height - h) // 2
+    return im.crop((x, y, x + w, y + h))
+
+
+def composite_on_background(char_urls: list, bg_image: Image.Image) -> str:
+    """Place the characters (white background keyed out) onto a scene image, standing
+    side-by-side along the bottom, and return a data URI for the video generator."""
+    W, H = 1024, 576
+    canvas = _fit_cover(bg_image, W, H)
+    char_h = int(H * 0.86)
+    cut = []
+    for u in char_urls:
+        if not u:
+            continue
+        keyed = _key_out_white(_load_image_any(u))
+        w = max(1, int(keyed.width * char_h / keyed.height))
+        cut.append(keyed.resize((w, char_h), Image.LANCZOS))
+    if not cut:
+        raise ValueError("No images to composite.")
+    gap = 24
+    total_w = sum(c.width for c in cut) + gap * (len(cut) - 1)
+    if total_w > W - 24:  # many fighters (teams): shrink them all to fit the frame
+        k = (W - 24) / total_w
+        cut = [c.resize((max(1, int(c.width * k)), max(1, int(c.height * k))), Image.LANCZOS) for c in cut]
+        total_w = sum(c.width for c in cut) + gap * (len(cut) - 1)
+    x = (W - total_w) // 2
+    for c in cut:
+        canvas.alpha_composite(c, (max(0, x), H - c.height))
+        x += c.width + gap
+    buf = BytesIO()
+    canvas.convert("RGB").save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def generate_character_shots(prompt: str, image_url: str = None, count: int = 4) -> list:
+    """Generate `count` character shots (1:1 white-bg product, never warp).
+
+    Upload/edit path: letterbox ref to square first, then multi-key parallel edits
+    with force_aspect 1:1. Text path: force 1:1 on n=count then fill gaps.
+    Photos studio is untouched — this helper is Characters-only.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from xai_keys import get_api_key, load_xai_keys, next_key
+
+    count = max(1, int(count or 1))
+    urls = []
+    if image_url:
+        # Pad (never stretch) so force 1:1 cannot squash a tall person
+        image_url = _letterbox_url_to_square(image_url)
+        pool = load_xai_keys()
+        workers = max(1, min(count, len(pool) if pool else 1))
+
+        def _one(_i):
+            try:
+                r = generate_image_xai(
+                    prompt,
+                    image_url,
+                    aspect_ratio="1:1",
+                    force_aspect=True,
+                    api_key=next_key(),
+                )
+                data = (r or {}).get("data") or []
+                return data[0]["url"] if data and data[0].get("url") else None
+            except Exception as e:
+                try:
+                    app.logger.warning("generate_character_shots shot %s failed: %s", _i, e)
+                except Exception:
+                    pass
+                return None
+
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for u in ex.map(_one, range(count)):
+                if u:
+                    urls.append(u)
+    else:
+        try:
+            r = generate_image_xai(
+                prompt, None, n=count,
+                aspect_ratio="1:1", force_aspect=True, api_key=get_api_key(),
+            )
+            urls = [d["url"] for d in (r.get("data") or []) if d.get("url")]
+        except Exception:
+            urls = []
+        # Parallel fill remaining slots (multi-key), not a sequential next_key loop
+        need = count - len(urls)
+        if need > 0:
+            pool = load_xai_keys()
+            workers = max(1, min(need, len(pool) if pool else 1))
+
+            def _fill(_i):
+                try:
+                    r2 = generate_image_xai(
+                        prompt, None, n=1,
+                        aspect_ratio="1:1", force_aspect=True, api_key=next_key(),
+                    )
+                    return r2["data"][0]["url"]
+                except Exception:
+                    return None
+
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for u in ex.map(_fill, range(need)):
+                    if u:
+                        urls.append(u)
+    if not urls:
+        raise Exception("Image generation returned no shots.")
+    return urls[:count]
+
+
+attach_stripe_price_ids()
+
+
+def _user_credits(row) -> int:
+    return credit_balance(row)
+
+
+def _spend_credits(user_id, amount: int, row=None) -> bool:
+    """Deduct from unified wallet. Returns False if insufficient."""
+    if row is None:
+        res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
+        row = res.data or {}
+    new_vals = deduct_update(row, amount)
+    if new_vals is None:
+        return False
+    supabase.table("users").update(new_vals).eq("id", user_id).execute()
+    return True
+
+
+def _grant_credits(user_id, amount: int) -> None:
+    res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
+    row = res.data or {"picture_credits": 0, "video_credits": 0}
+    supabase.table("users").update(add_credits_update(row, amount)).eq("id", user_id).execute()
+
+
+def _apply_spend(user_id, row: dict, amount: int, extra: dict = None) -> bool:
+    new_vals = deduct_update(row, amount)
+    if new_vals is None:
+        return False
+    if extra:
+        new_vals.update(extra)
+    supabase.table("users").update(new_vals).eq("id", user_id).execute()
+    return True
+
+
+def _subscription_bonus_pct(user_id) -> int:
+    """Top-up bonus if user has an active subscription (checked via Stripe customer)."""
+    try:
+        res = supabase.table("users").select("stripe_customer_id").eq("id", user_id).single().execute()
+        # stripe_subscription_plan is optional on V2 — probe separately
+        plan_key = None
+        try:
+            r2 = supabase.table("users").select("stripe_subscription_plan").eq("id", user_id).single().execute()
+            plan_key = (r2.data or {}).get("stripe_subscription_plan")
+        except Exception:
+            plan_key = None
+        if plan_key and plan_key in SUBSCRIPTION_PLANS:
+            return int(SUBSCRIPTION_PLANS[plan_key].get("topup_bonus_pct") or 0)
+    except Exception:
+        pass
+    return 0
+
 # ── Flask-Login ───────────────────────────────────────────
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
@@ -2043,6 +3339,26 @@ def admin_credits_migration():
     if request.method == "POST":
         return jsonify(_credits_migration.resume(supabase))
     return jsonify(_credits_migration.status(supabase))
+
+
+# ── Generation engine (defined in arena.py) ───────────────────────────────
+# The image/video generation functions were moved into arena.py during the
+# blueprint split. The rest of this module and the studio task handlers still
+# reference them as attributes of the app module (app.generate_image_xai,
+# a.generate_video_xai, a._apply_style, a.EXTEND_SECONDS, …), so re-export them
+# here. This runs at the very end of app.py, after every helper the functions
+# depend on is defined, so arena's lazy _ensure_app() binds against a fully
+# loaded app module.
+from arena import (  # noqa: E402
+    generate_image_gemini,
+    generate_image_xai,
+    generate_image_fal,
+    generate_video_xai,
+    extend_video_xai,
+    _apply_style,
+    EXTEND_SECONDS,
+    XaiVideoPending,
+)
 
 
 if __name__ == "__main__":

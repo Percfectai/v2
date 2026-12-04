@@ -1,6 +1,43 @@
 """Arena blueprint — hidden prompt engine and secret sauce."""
+import os
+import json
+import datetime
+
+import requests
 from flask import Blueprint
+
+from credit_wallet import MAX_REFERENCE_PHOTOS
+
 bp = Blueprint("arena", __name__)
+
+# App-level dependencies (the Flask app/logger, the Supabase client, shared
+# constants and helper functions) are defined in app.py. This module is imported
+# very early during app.py's own startup — before those names exist — so importing
+# them at module load would crash with a circular import. They are bound lazily on
+# first use instead, by which point app.py has finished loading. Every generation
+# entry point below calls _ensure_app() before it touches these names.
+_APP_BOUND = False
+
+
+def _ensure_app() -> None:
+    global _APP_BOUND, supabase, app
+    global XAI_BASE_URL, FAL_KEY, FAL_MODEL
+    global _align_photo_prompt_and_refs, _public_image_url_for_xai
+    global _persist_video, _apply_spend
+    if _APP_BOUND:
+        return
+    import app as _a
+    supabase = _a.supabase
+    app = _a.app
+    XAI_BASE_URL = _a.XAI_BASE_URL
+    FAL_KEY = _a.FAL_KEY
+    FAL_MODEL = _a.FAL_MODEL
+    _align_photo_prompt_and_refs = _a._align_photo_prompt_and_refs
+    _public_image_url_for_xai = _a._public_image_url_for_xai
+    _persist_video = _a._persist_video
+    _apply_spend = _a._apply_spend
+    _APP_BOUND = True
+
 
 def init_app(app):
     if bp.name not in getattr(app, "blueprints", {}):
@@ -92,6 +129,7 @@ def generate_image_gemini(
     aspect_ratio: str = None,
 ) -> dict:
     """Generate image via Google Gemini 2.5 Flash Image with the exact unedited prompt."""
+    _ensure_app()
     import base64
     import urllib.request
     key = os.getenv("GEMINI_API_KEY")
@@ -146,6 +184,7 @@ def generate_image_xai(
     provider: str = None,
 ) -> dict:
     """Generate or edit via Grok Imagine (fast path first, fail fast), with Gemini fallback."""
+    _ensure_app()
     if provider == "gemini":
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     if provider == "fal":
@@ -381,6 +420,7 @@ def generate_image_xai(
 
 def generate_image_fal(prompt: str, num_images: int = 10) -> list:
     """Generate images via fal.ai FLUX Schnell. Returns list of image URLs."""
+    _ensure_app()
     if not FAL_KEY:
         raise Exception("FAL_KEY not configured on server")
     num_images = max(1, min(10, int(num_images)))
@@ -462,6 +502,7 @@ def _record_pending_video(user_id: int, prompt: str, job_id: str, key: str, cost
     """Save a timed-out-but-still-rendering xAI video job so the Library reclaim
     sweep can finish it later. Row is type=video_pending; output_url packs the
     xAI job id, key tail (to re-poll with the same key), and unpaid cost."""
+    _ensure_app()
     tail = (key or "")[-8:]
     supabase.table("generations").insert({
         "user_id": user_id,
@@ -483,6 +524,7 @@ def _reclaim_pending_videos(user_id: int) -> int:
     (every failure path just leaves the row for the next sweep)."""
     from xai_keys import load_xai_keys
 
+    _ensure_app()
     recovered = 0
     try:
         res = (
@@ -763,6 +805,7 @@ def generate_video_xai(
     """
     from xai_keys import get_api_key, video_model_ids
 
+    _ensure_app()
     key = (api_key or get_api_key() or "").strip()
     if not key:
         raise Exception("No xAI API key available for video generation.")
@@ -918,6 +961,7 @@ def extend_video_xai(
     """
     from xai_keys import get_api_key, video_model_ids
 
+    _ensure_app()
     key = (api_key or get_api_key() or "").strip()
     if not key:
         raise Exception("No xAI API key available for video extend.")
