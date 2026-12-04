@@ -1,25 +1,15 @@
 """
 Spicy Studio – Image-to-Video task handlers (v2)
 ================================================
-6 anonymized tiers for percfectai.com Advanced settings.
-0 moderation. Real model IDs stay server-side only.
+6 anonymized tiers. 0 moderation. Real model IDs server-side only.
 
-Billing rules (locked):
-  - SpicyAPI charges per second of output
-  - Customer rate = spicyapi_price_per_sec × 4
-  - $0.010 = 1 credit
-  - Always round UP to nearest cent before converting to credits
+Billing (locked):
+  customer_usd = spicyapi_price_per_sec × duration × 4
+  $0.010 = 1 credit; always round UP to nearest cent
 
-Usage:
-  from spicy_studio.i2v_handlers import create_i2v_task, estimate_credits
-
-  result = create_i2v_task(
-      tier_id="t1_low",
-      image_url="https://...",
-      prompt="slow turn toward camera, soft smile",
-      duration_seconds=5,
-      resolution="720p",
-  )
+Core settings mapped per model:
+  image_url, prompt, duration_seconds, resolution,
+  last_image_url (if supported), generate_audio (if supported), seed
 """
 
 from __future__ import annotations
@@ -47,7 +37,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (2, 30),
         "supports_audio": True,
         "supports_last_frame": True,
-        "required": ["image_url"],
+        "requires_prompt": False,
     },
     "t1_high": {
         "ui_label": "Tier 1 · $$",
@@ -58,7 +48,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (3, 15),
         "supports_audio": False,
         "supports_last_frame": True,
-        "required": ["image_url"],
+        "requires_prompt": False,
     },
     "t2_low": {
         "ui_label": "Tier 2 · $",
@@ -69,7 +59,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (3, 20),
         "supports_audio": False,
         "supports_last_frame": False,
-        "required": ["image_url"],
+        "requires_prompt": False,
     },
     "t2_high": {
         "ui_label": "Tier 2 · $$",
@@ -80,7 +70,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (4, 30),
         "supports_audio": True,
         "supports_last_frame": True,
-        "required": ["image_url"],
+        "requires_prompt": False,
     },
     "t3_low": {
         "ui_label": "Tier 3 · $",
@@ -91,7 +81,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (4, 15),
         "supports_audio": True,
         "supports_last_frame": True,
-        "required": ["image_url"],
+        "requires_prompt": False,
     },
     "t3_high": {
         "ui_label": "Tier 3 · $$",
@@ -102,7 +92,7 @@ TIERS: Dict[str, Dict[str, Any]] = {
         "duration_range": (5, 15),
         "supports_audio": True,
         "supports_last_frame": False,
-        "required": ["image_url", "prompt"],
+        "requires_prompt": True,
     },
 }
 
@@ -122,8 +112,60 @@ def estimate_usd(tier_id: str, duration_seconds: int, resolution: Optional[str] 
 
 def estimate_credits(tier_id: str, duration_seconds: int, resolution: Optional[str] = None) -> int:
     usd = estimate_usd(tier_id, duration_seconds, resolution)
-    rounded = round_up_cents(usd)
-    return max(1, math.ceil(rounded / CREDIT_USD))
+    return max(1, math.ceil(round_up_cents(usd) / CREDIT_USD))
+
+
+def get_ui_options() -> list:
+    return [{"id": tid, "label": TIERS[tid]["ui_label"]} for tid in UI_ORDER]
+
+
+def build_input(
+    tier_id: str,
+    image_url: str,
+    prompt: str = "",
+    duration_seconds: int = 5,
+    resolution: Optional[str] = None,
+    last_image_url: Optional[str] = None,
+    generate_audio: Optional[bool] = None,
+    seed: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Map core UI settings to fields the chosen model accepts. Drop unsupported ones."""
+    if tier_id not in TIERS:
+        raise ValueError(f"Unknown tier_id: {tier_id}")
+
+    tier = TIERS[tier_id]
+    res = resolution or tier["default_resolution"]
+    if res not in tier["resolutions"]:
+        res = tier["default_resolution"]
+
+    lo, hi = tier["duration_range"]
+    duration_seconds = max(lo, min(hi, int(duration_seconds)))
+
+    if tier["requires_prompt"] and not (prompt or "").strip():
+        raise ValueError(f"{tier['ui_label']} requires a prompt")
+
+    inp: Dict[str, Any] = {
+        "image_url": image_url,
+        "duration_seconds": duration_seconds,
+        "resolution": res,
+    }
+
+    if prompt and prompt.strip():
+        inp["prompt"] = prompt.strip()
+
+    if last_image_url and tier["supports_last_frame"]:
+        inp["last_image_url"] = last_image_url
+
+    if generate_audio is not None and tier["supports_audio"]:
+        inp["generate_audio"] = bool(generate_audio)
+
+    if seed is not None:
+        try:
+            inp["seed"] = int(seed)
+        except (TypeError, ValueError):
+            pass
+
+    return inp
 
 
 def _headers(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
@@ -142,10 +184,6 @@ def _call(method: str, path: str, **kwargs) -> Dict[str, Any]:
     return body["data"]
 
 
-def get_ui_options() -> list:
-    return [{"id": tid, "label": TIERS[tid]["ui_label"]} for tid in UI_ORDER]
-
-
 def create_i2v_task(
     tier_id: str,
     image_url: str,
@@ -158,38 +196,25 @@ def create_i2v_task(
     poll: bool = True,
     timeout_sec: int = 600,
 ) -> Dict[str, Any]:
-    if tier_id not in TIERS:
-        raise ValueError(f"Unknown tier_id: {tier_id}")
     if not API_KEY:
         raise RuntimeError("SPICY_API_KEY not set")
 
     tier = TIERS[tier_id]
-    res = resolution or tier["default_resolution"]
-    if res not in tier["resolutions"]:
-        raise ValueError(f"Resolution {res} not supported for {tier_id}")
+    inp = build_input(
+        tier_id=tier_id,
+        image_url=image_url,
+        prompt=prompt,
+        duration_seconds=duration_seconds,
+        resolution=resolution,
+        last_image_url=last_image_url,
+        generate_audio=generate_audio,
+        seed=seed,
+    )
 
-    lo, hi = tier["duration_range"]
-    if not (lo <= duration_seconds <= hi):
-        raise ValueError(f"duration_seconds must be {lo}–{hi} for this tier")
+    res = inp["resolution"]
+    dur = inp["duration_seconds"]
+    credits = estimate_credits(tier_id, dur, res)
 
-    inp: Dict[str, Any] = {
-        "image_url": image_url,
-        "duration_seconds": duration_seconds,
-        "resolution": res,
-    }
-    if prompt:
-        inp["prompt"] = prompt
-    if last_image_url and tier["supports_last_frame"]:
-        inp["last_image_url"] = last_image_url
-    if generate_audio is not None and tier["supports_audio"]:
-        inp["generate_audio"] = generate_audio
-    if seed is not None:
-        inp["seed"] = seed
-
-    if "prompt" in tier["required"] and not prompt:
-        raise ValueError(f"{tier_id} requires a prompt")
-
-    credits = estimate_credits(tier_id, duration_seconds, res)
     idem = str(uuid.uuid4())
     data = _call(
         "POST",
@@ -204,6 +229,7 @@ def create_i2v_task(
         "tier_id": tier_id,
         "ui_label": tier["ui_label"],
         "credits_estimated": credits,
+        "input_sent": inp,
         "status": "queued",
     }
 
@@ -218,7 +244,7 @@ def create_i2v_task(
         out["status"] = state
         if state in ("succeeded", "completed", "success"):
             out["result"] = task
-            actual_dur = task.get("durationSeconds") or duration_seconds
+            actual_dur = task.get("durationSeconds") or dur
             out["credits_charged"] = estimate_credits(tier_id, int(actual_dur), res)
             return out
         if state in ("failed", "error", "cancelled"):
@@ -236,22 +262,28 @@ def quote_i2v(
     prompt: str = "",
     duration_seconds: int = 5,
     resolution: Optional[str] = None,
+    last_image_url: Optional[str] = None,
+    generate_audio: Optional[bool] = None,
+    seed: Optional[int] = None,
 ) -> Dict[str, Any]:
     tier = TIERS[tier_id]
-    res = resolution or tier["default_resolution"]
-    inp = {
-        "image_url": image_url,
-        "duration_seconds": duration_seconds,
-        "resolution": res,
-    }
-    if prompt:
-        inp["prompt"] = prompt
-
+    inp = build_input(
+        tier_id=tier_id,
+        image_url=image_url,
+        prompt=prompt,
+        duration_seconds=duration_seconds,
+        resolution=resolution,
+        last_image_url=last_image_url,
+        generate_audio=generate_audio,
+        seed=seed,
+    )
     quote = _call("POST", "/jobs/quote", json={"model": tier["model"], "input": inp})
-    credits = estimate_credits(tier_id, duration_seconds, res)
+    res = inp["resolution"]
+    dur = inp["duration_seconds"]
     return {
         "spicyapi_estimated_cost": quote.get("estimatedCost"),
         "spicyapi_max_charge": quote.get("maxCharge"),
-        "our_credits": credits,
-        "our_usd_rounded": round_up_cents(estimate_usd(tier_id, duration_seconds, res)),
+        "our_credits": estimate_credits(tier_id, dur, res),
+        "our_usd_rounded": round_up_cents(estimate_usd(tier_id, dur, res)),
+        "input_sent": inp,
     }
