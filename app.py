@@ -1294,25 +1294,13 @@ def _spicy_signed_url(path: str, ttl: int = 6 * 3600) -> str:
     return url or ""
 
 
-def _prepare_spicy_ref_bytes(raw: bytes, user_id=None, max_edge: int = 2048) -> str:
-    """Resize reference bytes and store them PRIVATELY, returning a short-lived signed
-    HTTPS URL for SpicyAPI. SpicyAPI downloads references itself and only accepts inline
-    base64 for tiny images, so a local file must become a fetchable URL; it must not be a
-    public link. Returns '' if the image can't be prepared (caller then does not charge)."""
+def _store_spicy_ref_bytes(data: bytes, ext: str, content_type: str, user_id=None) -> str:
+    """Put reference bytes in the private bucket and return a short-lived signed HTTPS URL."""
+    folder = str(user_id or "anon")
+    path = f"{folder}/refs/{uuid.uuid4().hex}.{ext}"
     try:
-        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
-        img.thumbnail((max_edge, max_edge), Image.LANCZOS)
-        out = BytesIO()
-        img.save(out, format="JPEG", quality=90, optimize=True)
-        data = out.getvalue()
-    except Exception as e:
-        print(f"[spicy_ref] resize failed: {e}", flush=True)
-        return ""
-    try:
-        folder = str(user_id or "anon")
-        path = f"{folder}/refs/{uuid.uuid4().hex}.jpg"
         supabase.storage.from_(SPICY_REF_BUCKET).upload(
-            path, data, file_options={"content-type": "image/jpeg", "upsert": "true"},
+            path, data, file_options={"content-type": content_type, "upsert": "true"},
         )
     except Exception as e:
         print(f"[spicy_ref] private upload failed: {e}", flush=True)
@@ -1320,17 +1308,89 @@ def _prepare_spicy_ref_bytes(raw: bytes, user_id=None, max_edge: int = 2048) -> 
     return _spicy_signed_url(path)
 
 
-def _prepare_spicy_ref(u: str, user_id=None) -> str:
-    """Turn a data: URI (local-file upload) or a URL into a private, resized, signed HTTPS
-    URL SpicyAPI can fetch. Returns '' when it can't be prepared."""
-    u = (u or "").strip()
-    if not u:
+def _spicy_ref_orientation(img) -> int:
+    try:
+        ex = img.getexif() if hasattr(img, "getexif") else None
+        return int(ex.get(0x0112) or 1) if ex else 1
+    except Exception:
+        return 1
+
+
+def _prepare_spicy_ref_bytes(raw: bytes, user_id=None, max_edge: int = 4096) -> str:
+    """Turn uploaded reference bytes into a private signed HTTPS URL.
+
+    JPEG, PNG and WebP that are already upright and not huge are stored unchanged.
+    Re-encoding was stretching phone photos (canvas resize) and quietly rewriting
+    every reference. We only re-encode when we have to: HEIC and other formats,
+    an EXIF orientation that would show the picture sideways, or a long edge past
+    max_edge. That path applies the orientation once and scales with thumbnail(),
+    which keeps the aspect ratio. It never stretches and never letterboxes.
+    Returns '' if the image can't be prepared (caller then does not charge)."""
+    if not raw:
         return ""
-    # Already stored in our private bucket → just refresh the signed link (no re-upload).
-    marker = f"/object/sign/{SPICY_REF_BUCKET}/"
-    if marker in u:
-        path = u.split(marker, 1)[1].split("?", 1)[0]
-        return _spicy_signed_url(path) or u
+    try:
+        img = Image.open(BytesIO(raw))
+        img.load()
+    except Exception as e:
+        print(f"[spicy_ref] open failed: {e}", flush=True)
+        return ""
+    fmt = (getattr(img, "format", None) or "").upper()
+    safe = {
+        "JPEG": ("jpg", "image/jpeg"),
+        "JPG": ("jpg", "image/jpeg"),
+        "PNG": ("png", "image/png"),
+        "WEBP": ("webp", "image/webp"),
+    }
+    w, h = img.size
+    upright = _spicy_ref_orientation(img) in (0, 1)
+    if fmt in safe and upright and max(int(w or 0), int(h or 0)) <= max_edge and len(raw) <= 25 * 1024 * 1024:
+        ext, ctype = safe[fmt]
+        return _store_spicy_ref_bytes(raw, ext, ctype, user_id)
+    try:
+        img = ImageOps.exif_transpose(img)
+        has_alpha = (
+            img.mode in ("RGBA", "LA")
+            or (img.mode == "P" and "transparency" in getattr(img, "info", {}))
+        )
+        img = img.convert("RGBA" if has_alpha else "RGB")
+        if max(img.size) > max_edge:
+            img.thumbnail((max_edge, max_edge), Image.LANCZOS)
+        out = BytesIO()
+        if has_alpha:
+            img.save(out, format="PNG", optimize=True)
+            ext, ctype = "png", "image/png"
+        else:
+            img.save(out, format="JPEG", quality=92, optimize=True)
+            ext, ctype = "jpg", "image/jpeg"
+        return _store_spicy_ref_bytes(out.getvalue(), ext, ctype, user_id)
+    except Exception as e:
+        print(f"[spicy_ref] convert failed: {e}", flush=True)
+        return ""
+
+
+def _own_spicy_ref_path(u: str) -> str:
+    """Object path when this URL already points at our private reference bucket."""
+    from urllib.parse import unquote
+    for kind in ("sign", "authenticated", "public"):
+        marker = f"/object/{kind}/{SPICY_REF_BUCKET}/"
+        if marker in u:
+            return unquote(u.split(marker, 1)[1].split("?", 1)[0])
+    return ""
+
+
+def _prepare_spicy_ref(u: str, user_id=None) -> str:
+    """Turn a data: URI or a remote URL into a signed HTTPS URL for the model.
+
+    A reference we already stored is not downloaded and not re-encoded — that second
+    pass was rewriting the photo. Only a fresh signature is returned. Anything that
+    is not http(s) or a data URI (blob URLs, bare base64, file objects) is refused.
+    """
+    u = (u or "").strip()
+    if not u or u.startswith("blob:"):
+        return ""
+    own = _own_spicy_ref_path(u)
+    if own:
+        return _spicy_signed_url(own) or (u if u.startswith("https://") else "")
     try:
         if u.startswith("data:") and "," in u:
             raw = base64.b64decode(u.split(",", 1)[1])

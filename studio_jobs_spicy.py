@@ -124,6 +124,21 @@ def usd_to_credits(usd: float) -> int:
     return max(1, int(math.ceil(round(raw, 6))))
 
 
+def _model_https(urls) -> list:
+    """The only thing a Spicy model input may contain for a reference photo: an https URL.
+
+    Data URIs, blob links and raw uploads are converted earlier (_prepare_spicy_ref).
+    If one still slips through, it is dropped here so it is never written into the
+    model script.
+    """
+    out = []
+    for u in urls or []:
+        u = str(u or "").strip()
+        if u.startswith("https://"):
+            out.append(u)
+    return out
+
+
 def _clean_refs(payload: dict, user_id=None) -> list:
     """Normalise reference images into private, resized, signed HTTPS URLs SpicyAPI can
     fetch. A local file arrives as a data: URI, which SpicyAPI can't read for anything but a
@@ -477,15 +492,16 @@ def run_spicy_image(user_id, payload: dict) -> dict:
       references → bytedance/seedream-4.5/edit  (image-to-image, 1–14 refs)
       none       → alibaba/z-image-spicy-pro/text-to-image
 
-    Every reference is first resized and stored privately, then sent as a short-lived
-    signed URL (see _clean_refs / app._prepare_spicy_ref). If a reference is supplied but
-    can't be prepared, the job is refused before any credits are charged."""
+    Every reference is stored as a signed HTTPS URL first (original pixels when the
+    file is already a normal upright JPEG, PNG or WebP). Only that URL is placed in
+    the model input. If a reference is supplied but can't be prepared, the job is
+    refused before any credits are charged."""
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
         raise SpicyUserError("Write a prompt first.")
 
     had_refs = bool(payload.get("image_url") or payload.get("image_urls"))
-    refs = _clean_refs(payload, user_id)[:IMAGE_MULTI_REF_MAX]
+    refs = _model_https(_clean_refs(payload, user_id))[:IMAGE_MULTI_REF_MAX]
     if had_refs and not refs:
         raise SpicyUserError(
             "Your reference image couldn't be read. Please re-add it and try again. "
@@ -525,7 +541,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
 def run_spicy_video(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
-    refs = _clean_refs(payload, user_id)[:VIDEO_MULTI_REF_MAX]
+    refs = _model_https(_clean_refs(payload, user_id))[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"),
