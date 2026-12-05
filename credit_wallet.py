@@ -396,7 +396,7 @@ def subscription_line_item(plan: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ── Shared wallet helpers (restored; removed from app.py in 39f2dd9 / 613b807) ──
-# stripe_credits, percfect_characters, character_shop and percfect_comics call these
+# stripe_credits, character_shop and percfect_comics call these
 # by bare name; they now live here and are imported explicitly by those modules.
 def _user_credits(row) -> int:
     return credit_balance(row)

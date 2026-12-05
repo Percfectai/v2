@@ -2156,11 +2156,6 @@ try:
 except Exception as _comics_err:
     app.logger.exception("percfect_comics init failed: %s", _comics_err)
 try:
-    import percfect_characters as _chars
-    _chars.init_app(app)
-except Exception as _chars_err:
-    app.logger.exception("percfect_characters init failed: %s", _chars_err)
-try:
     import arena as _arena
     _arena.init_app(app)
 except Exception as _arena_err:
@@ -2258,7 +2253,6 @@ def _bind_shared_app_globals():
     for _name in (
         "studios_hub", "card_shop", "character_shop", "stripe_credits",
         "arena", "auth_routes", "account_settings", "promo_offers",
-        "percfect_characters",
     ):
         try:
             _m = importlib.import_module(_name)
