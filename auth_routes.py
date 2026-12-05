@@ -1,5 +1,5 @@
 """Auth routes — login, register, password reset, email verification."""
-from flask import Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
+from flask import render_template_string, Blueprint, request, jsonify, redirect, url_for, flash, render_template, current_app, session, Response, send_file, abort
 from flask_login import login_required, current_user, login_user, logout_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from itsdangerous import URLSafeTimedSerializer
@@ -10,6 +10,8 @@ import datetime
 import json
 import base64
 import requests
+import hmac
+import hashlib
 
 
 class _RouteRecorder:
@@ -136,6 +138,69 @@ def _set_marketing_opt_in(user_id, on: bool) -> None:
         current_app.logger.exception("marketing_opt_in update failed (migration run?)")
 
 
+def _track_email(email, username=None, opt_in=False, verified=False, user_id=None):
+    """Mailing list: remember every email address typed into sign-up. Never blocks sign-up.
+    marketing_opt_in is only ever turned ON here (the checkbox), never back off."""
+    try:
+        row = {"email": email, "username": username}
+        if opt_in:
+            row["marketing_opt_in"] = True
+        if verified:
+            row["verified"] = True
+            row["user_id"] = user_id
+            row["verified_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        current_app.supabase.table("email_leads").upsert(row, on_conflict="email").execute()
+    except Exception:
+        current_app.logger.exception("email_leads upsert failed")
+
+
+_CODE_FAILS: dict = {}
+_CODE_MAX_FAILS = 5
+_CODE_TTL = 3600
+
+
+_SIGNUP_CODES: dict = {}
+
+
+def _new_signup_code(pid: str) -> str:
+    """A fresh random 5-digit code for this signup. Only the email has it; each send
+    replaces the last one, so an older code stops working."""
+    import secrets, time
+    code = str(10000 + secrets.randbelow(90000))
+    _SIGNUP_CODES[hashlib.sha256(pid.encode()).hexdigest()] = (code, time.time() + _CODE_TTL)
+    if len(_SIGNUP_CODES) > 5000:
+        now = time.time()
+        for k in [k for k, v in _SIGNUP_CODES.items() if v[1] < now]:
+            _SIGNUP_CODES.pop(k, None)
+    return code
+
+
+def _code_matches(pid: str, code: str) -> bool:
+    import time
+    item = _SIGNUP_CODES.get(hashlib.sha256(pid.encode()).hexdigest())
+    return bool(item) and item[1] >= time.time() and hmac.compare_digest(code, item[0])
+
+
+def _send_signup_email(token: str, pending: dict) -> bool:
+    code = _new_signup_code(token)
+    link = f"{_site_base_url()}/verify-signup/{token}"
+    html = (
+        f"<p>Hi {pending['username']},</p>"
+        f"<p>Your verification code is:</p>"
+        f'<p style="font-size:32px;letter-spacing:8px;font-weight:800">{code}</p>'
+        f"<p>Enter it on the sign-up page, or just tap the button:</p>"
+        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify and create my account</a></p>'
+        f"<p style=\"color:#888;font-size:12px\">The code works for 1 hour, the link for 24 hours. If you didn't sign up, ignore this email.</p>"
+    )
+    return _send_email(pending["email"], "Verify your PercfectAI email", html)
+
+
+_RESENDS: dict = {}
+_RESEND_MAX = 5
+_RESEND_GAP = 30
+
+
 def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
     """Step 1 of sign-up. Checks everything and emails a link. NO account row is
     created here; it is created when the link is clicked (_finish_signup)."""
@@ -148,6 +213,7 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register."
     if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
         return None, "Enter a valid email address."
+    _track_email(email, username, opt_in=marketing_opt_in)
     if not re.match(r'^[a-zA-Z0-9_]{3,24}$', username):
         return None, "Username must be 3–24 characters: letters, numbers or underscore."
     from password_reset import _password_errors
@@ -168,17 +234,9 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         "ip": ip, "mkt": bool(marketing_opt_in),
     }
     token = _email_tokens().dumps(pending)
-    link = f"{_site_base_url()}/verify-signup/{token}"
-    html = (
-        f"<p>Hi {username},</p>"
-        f"<p>Tap the button to confirm your email and create your PercfectAI account.</p>"
-        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
-        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify and create my account</a></p>'
-        f"<p style=\"color:#888;font-size:12px\">This link works for 24 hours. If you didn't sign up, ignore this email.</p>"
-    )
-    if not _send_email(email, "Verify your PercfectAI email", html):
+    if not _send_signup_email(token, pending):
         return None, "We couldn't send the verification email. Please try again in a few minutes."
-    return "pending", None
+    return token, None
 
 
 def _finish_signup(data):
@@ -210,6 +268,7 @@ def _finish_signup(data):
     new_user = User(result.data[0])
     if data.get("mkt"):
         _set_marketing_opt_in(new_user.id, True)
+    _track_email(email, username, opt_in=bool(data.get("mkt")), verified=True, user_id=new_user.id)
     return new_user, None
 
 
@@ -274,6 +333,23 @@ def legal_pages():
     return render_template("legal.html", page=page, page_title=titles[page], user=None)
 
 
+_CODE_PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>
+<body style='font-family:sans-serif;background:#0b1220;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0'>
+<form id=f style='text-align:center;padding:24px;max-width:340px'>
+<h2>Check your email</h2><p>We sent a 5-digit code and a link. Enter the code or tap the link.</p>
+<input id=c inputmode=numeric maxlength=5 autocomplete=one-time-code placeholder='00000' style='font-size:28px;letter-spacing:10px;text-align:center;width:200px;padding:10px;border-radius:10px;border:1px solid #345;background:#111b2e;color:#fff'>
+<p id=e style='color:#ff7a7a;min-height:1.2em'></p>
+<button style='padding:12px 22px;border:0;border-radius:10px;background:#2b7fd4;color:#fff;font-weight:700'>Verify</button>
+<p style='margin-top:18px'><a href=# id=rs style='color:#7cb8ff'>Resend email</a> &middot; <a href='/register' style='color:#7cb8ff'>Change email</a></p></form>
+<script>document.getElementById('f').onsubmit=async function(ev){ev.preventDefault();
+var r=await fetch('/auth/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }},code:document.getElementById('c').value})});
+var d=await r.json();if(r.ok){location.href='/studios'}else{document.getElementById('e').textContent=d.error||'Wrong code.'}};
+document.getElementById('rs').onclick=async function(ev){ev.preventDefault();
+var r=await fetch('/auth/resend-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }}})});
+var d=await r.json();document.getElementById('e').style.color=r.ok?'#4cd08a':'#ff7a7a';
+document.getElementById('e').textContent=r.ok?('Sent again. '+d.left+' resend'+(d.left==1?'':'s')+' left.'):(d.error||'Could not resend.')};</script>"""
+
+
 @bp.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -294,8 +370,7 @@ def register():
         if err:
             flash(err, "danger")
             return redirect(url_for("register"))
-        flash("Check your email: click the link we sent to finish creating your account.", "success")
-        return redirect(url_for("login"))
+        return render_template_string(_CODE_PAGE, pid=user)
     return render_template("register.html")
 
 
@@ -319,6 +394,58 @@ def login():
             login_user(user, remember=True)
             return redirect(next_url or url_for("studios_hub.percfectstudios"))
     return render_template("login.html", next_url=next_url)
+
+
+@bp.route("/auth/resend-code", methods=["POST"])
+def auth_resend_code():
+    import time
+    pid = str((request.get_json(silent=True) or {}).get("pid") or "")
+    try:
+        pending = _email_tokens().loads(pid, max_age=_CODE_TTL)
+        assert pending.get("do") == "signup"
+    except Exception:
+        return jsonify({"error": "That sign-up expired. Please start again."}), 400
+    key = hashlib.sha256(pid.encode()).hexdigest()
+    n, last = _RESENDS.get(key, (0, 0.0))
+    if n >= _RESEND_MAX:
+        return jsonify({"error": "No more resends. Change your email or start again.", "left": 0}), 429
+    wait = int(_RESEND_GAP - (time.time() - last))
+    if wait > 0:
+        return jsonify({"error": f"Please wait {wait}s before resending.", "left": _RESEND_MAX - n}), 429
+    if not _send_signup_email(pid, pending):
+        return jsonify({"error": "We couldn't send the email. Try again shortly.", "left": _RESEND_MAX - n}), 502
+    _RESENDS[key] = (n + 1, time.time())
+    _CODE_FAILS.pop(key, None)
+    return jsonify({"ok": True, "left": _RESEND_MAX - n - 1, "email": pending["email"]})
+
+
+@bp.route("/auth/verify-code", methods=["POST"])
+def auth_verify_code():
+    data = request.get_json(silent=True) or {}
+    pid = str(data.get("pid") or "")
+    code = str(data.get("code") or "").strip()
+    fkey = hashlib.sha256(pid.encode()).hexdigest()
+    pid_key = fkey
+    if _CODE_FAILS.get(fkey, 0) >= _CODE_MAX_FAILS:
+        return jsonify({"error": "Too many wrong codes. Please sign up again."}), 429
+    try:
+        pending = _email_tokens().loads(pid, max_age=_CODE_TTL)
+        assert pending.get("do") == "signup"
+    except Exception:
+        return jsonify({"error": "That code has expired. Please sign up again."}), 400
+    if pid_key not in _SIGNUP_CODES:
+        return jsonify({"error": "That code expired. Tap Resend email for a new one."}), 400
+    if not _code_matches(pid, code):
+        _CODE_FAILS[fkey] = _CODE_FAILS.get(fkey, 0) + 1
+        return jsonify({"error": "That code isn't right."}), 400
+    _CODE_FAILS.pop(fkey, None)
+    user, err = _finish_signup(pending)
+    if err:
+        return jsonify({"error": err}), 400
+    login_user(user, remember=True)
+    total = int(user.picture_credits or 0) + int(user.video_credits or 0)
+    return jsonify({"ok": True, "username": user.username, "credits": total,
+                    "picture_credits": total, "video_credits": 0, "tickets": 0})
 
 
 @bp.route("/verify-signup/<token>")
@@ -413,7 +540,7 @@ def auth_register_ajax():
     )
     if err:
         return jsonify({"error": err}), 400
-    return jsonify({"ok": True, "pending": True,
+    return jsonify({"ok": True, "pending": True, "pid": user,
                     "message": "Check your email and click the link to finish creating your account."})
 
 

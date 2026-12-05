@@ -597,8 +597,28 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       }
       if (data.pending) {
         const el = document.getElementById('su-error');
-        el.textContent = 'Check your email and click the link to finish creating your account.';
+        el.textContent = 'We emailed you a 5-digit code and a link. Enter the code below, or tap the link.';
         el.style.display = ''; el.style.color = '#4cd08a';
+        if (!document.getElementById('su-code')) {
+          const box = document.createElement('div');
+          box.innerHTML = '<input id="su-code" inputmode="numeric" maxlength="5" autocomplete="one-time-code" placeholder="00000" style="font-size:24px;letter-spacing:8px;text-align:center;width:150px;margin:10px auto;display:block"><button type="button" id="su-code-btn" class="btn btn-primary">Verify</button><div style="margin-top:10px"><a href="#" id="su-resend">Resend email</a> &middot; <a href="#" id="su-change">Change email</a></div>';
+          el.after(box);
+          document.getElementById('su-code-btn').onclick = async () => {
+            const r2 = await fetch('/auth/verify-code', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pid: data.pid, code: document.getElementById('su-code').value})});
+            const d2 = await r2.json();
+            if (!r2.ok) { el.textContent = d2.error || "That code isn't right."; el.style.color = '#ff7a7a'; return; }
+            bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+            if (typeof onAuthSuccess === 'function') onAuthSuccess(d2); else location.reload();
+          };
+        }
+        document.getElementById('su-resend').onclick = async (ev) => {
+          ev.preventDefault();
+          const r3 = await fetch('/auth/resend-code', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pid: data.pid})});
+          const d3 = await r3.json();
+          el.textContent = r3.ok ? ('Sent again. ' + d3.left + ' resend' + (d3.left == 1 ? '' : 's') + ' left.') : (d3.error || 'Could not resend.');
+          el.style.color = r3.ok ? '#4cd08a' : '#ff7a7a';
+        };
+        document.getElementById('su-change').onclick = (ev) => { ev.preventDefault(); location.reload(); };
         btn.textContent = 'Email sent'; return;
       }
       bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
