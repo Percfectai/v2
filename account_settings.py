@@ -7,6 +7,14 @@ import datetime
 import json
 import base64
 import requests
+from credit_wallet import CREDIT_PACKAGES, SUBSCRIPTION_PLANS
+from werkzeug.security import check_password_hash
+from werkzeug.security import generate_password_hash
+import stripe
+from promo_offers import _redeem_promo
+from support_keys import _support_agent_key
+from app_shared import _site_base_url, _twitter_handle, supabase
+import auth_routes as _auth_routes  # module ref: avoids circular from-import
 bp = Blueprint("account_settings", __name__)
 
 def init_app(app):
@@ -239,7 +247,7 @@ def account_settings():
                 user_data.update(updates)
                 success = "Account details saved."
                 if email_changed:
-                    _send_verification_email(current_user.id, updates["email"], user_data.get("username") or "")
+                    _auth_routes._send_verification_email(current_user.id, updates["email"], user_data.get("username") or "")
                     success += " We sent a verification link to your new email."
 
         elif action == "social":
