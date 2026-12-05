@@ -2131,6 +2131,13 @@ def reup_hub_page():
     """Re-Up hub."""
     return render_template("reup.html")
 
+@app.route("/credits")
+def credits_page():
+    """Credits — send logged-out users to register, logged-in to buy-credits."""
+    if not current_user.is_authenticated:
+        return redirect(url_for("register", next="/credits"))
+    return redirect(url_for("stripe_credits.buy_credits"))
+
 # Page blueprints — app.py only registers; each page lives in its own .py
 try:
     import percfect_pics as _pics
