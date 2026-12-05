@@ -93,6 +93,8 @@ def _send_email(to: str, subject: str, html: str) -> bool:
                 "to": [to],
                 "subject": subject,
                 "html": html,
+                **({"reply_to": os.environ["EMAIL_REPLY_TO"].strip()}
+                   if (os.getenv("EMAIL_REPLY_TO") or "").strip() else {}),
             },
             timeout=15,
         )

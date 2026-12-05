@@ -68,7 +68,9 @@ def _send_reset_email(to_email: str, reset_url: str) -> bool:
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             json={
-                "from": "PercfectAI <noreply@percfectai.com>",
+                "from": os.environ.get("EMAIL_FROM") or "PercfectAI <noreply@percfectai.com>",
+                **({"reply_to": os.environ["EMAIL_REPLY_TO"].strip()}
+                   if (os.environ.get("EMAIL_REPLY_TO") or "").strip() else {}),
                 "to": [to_email],
                 "subject": "Reset your PercfectAI password",
                 "html": (
