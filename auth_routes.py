@@ -394,7 +394,7 @@ def login():
             flash(err, "danger")
         else:
             login_user(user, remember=True)
-            return redirect(next_url or url_for("studios_hub.percfectstudios"))
+            return redirect(next_url or "/")
     return render_template("login.html", next_url=next_url)
 
 
