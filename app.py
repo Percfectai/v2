@@ -2232,7 +2232,7 @@ def admin_credits_migration():
 
 
 # ── Share app-level helpers with the blueprint modules split out of app.py ──────
-# studios_hub, card_shop, character_shop, stripe_credits, arena, … reference shared
+# studios_hub, card_shop, stripe_credits, arena, … reference shared
 # helpers (supabase, reset_daily_if_needed, _reclaim_pending_videos, requests, …) as
 # bare names. They are imported during startup (via studio_enqueue) BEFORE those
 # helpers are defined here, and there is no other import wiring, so at request time
