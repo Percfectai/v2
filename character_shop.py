@@ -1532,7 +1532,7 @@ def percfect_globe_snap_hidden(_unused=None):
 @bp.route("/studios/take-it-to-the-streets/<path:_unused>")
 def take_it_to_the_streets_redirect(_unused=None):
     """Retired — Globe Select lives on The Arena."""
-    return redirect(url_for("percfect_arena"))
+    return redirect(url_for("character_shop.percfect_arena"))
 
 
 @bp.route("/studios/percfectcharacter/arena/street-picker")

@@ -29,7 +29,9 @@ from credit_wallet import CREDIT_USD, credit_balance, deduct_update, add_credits
 
 log = logging.getLogger("studio_jobs_spicy")
 
-SPICY_MARKUP = 10
+# Owner rule (2026-12-05): credits = provider USD/sec x this markup x duration,
+# rounded up to the nearest cent (1 credit = 1 cent). Was 10x; lowered to 4x.
+SPICY_MARKUP = 4
 
 IMAGE_TEXT_MODEL = "alibaba/z-image-spicy/text-to-image"
 IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
@@ -61,6 +63,25 @@ VIDEO_MODELS = {
         "secs": (4, 30), "kind": "i2v",
         "usd": {"480p": 0.216, "720p": 0.432, "1080p": 1.08},
         "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    # Extra user-selectable spicy i2v models (verified on SpicyAPI 2026-12-05,
+    # all policyTier "unrestricted"). Prices are per second, USD.
+    "alibaba/wan-3.0-spicy/image-to-video": {
+        "secs": (2, 30), "kind": "i2v",
+        "usd": {"480p": 0.057, "720p": 0.114, "1080p": 0.228},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    "alibaba/wan-2.7-spicy/image-to-video": {
+        "secs": (2, 15), "kind": "i2v", "requires_prompt": True,
+        "usd": {"720p": 0.1235, "1080p": 0.19},
+        # no 480p tier on this model → 480p requests render at 720p
+        "res": {"480p": "720p", "720p": "720p", "1080p": "1080p"},
+    },
+    "bytedance/seedance-2.0-mini-spicy/image-to-video": {
+        "secs": (4, 15), "kind": "i2v",
+        "usd": {"480p": 0.0387, "720p": 0.0821},
+        # no 1080p tier on this model → 1080p requests render at 720p
+        "res": {"480p": "480p", "720p": "720p", "1080p": "720p"},
     },
     "minimax/h3-lite/reference-to-video": {
         "secs": (4, 15), "kind": "r2v",
@@ -152,6 +173,37 @@ IMAGE_SIZES = {
 }
 LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend")
 SEEDANCE_VIDEO_MODELS = ("bytedance/seedance-2.5-spicy/image-to-video", "bytedance/seedance-2.5-spicy/video-extend")
+# Models that accept a generate_audio flag.
+AUDIO_VIDEO_MODELS = (
+    "bytedance/seedance-2.5-spicy/image-to-video", "bytedance/seedance-2.5-spicy/video-extend",
+    "bytedance/seedance-2.0-mini-spicy/image-to-video",
+    "alibaba/wan-3.0-spicy/image-to-video",
+    "alibaba/wan-2.7-spicy/image-to-video",
+)
+# Models with NO closing-frame (last_image_url) field — sending one would be rejected.
+NO_LAST_FRAME_MODELS = (
+    "lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend",
+    "alibaba/wan-2.7-spicy/image-to-video",
+)
+
+# —— The six spicy video models the user can pick (single reference → video) ——
+# The front end shows ONLY an anonymized label ("Tier 1 · $" … "Tier 3 · $$");
+# the tier is cosmetic, this id just chooses the model. Within a tier, "_low" is the
+# cheaper "$" and "_high" the pricier "$$". Ordered priciest→cheapest across tiers.
+# If the user picks nothing, DEFAULT_VIDEO_TIER (the cheapest, LTX) is used.
+VIDEO_TIER_MODELS = {
+    "t1_high": "bytedance/seedance-2.5-spicy/image-to-video",       # Tier 1 · $$  (0.216/s)
+    "t1_low":  "alibaba/wan-2.7-spicy/image-to-video",              # Tier 1 · $   (0.1235/s, 720p+)
+    "t2_high": "alibaba/wan-3.0-spicy/image-to-video",              # Tier 2 · $$  (0.057/s)
+    "t2_low":  "bytedance/seedance-2.0-mini-spicy/image-to-video",  # Tier 2 · $   (0.0387/s)
+    "t3_high": "minimax/h3-spicy/image-to-video",                   # Tier 3 · $$  (0.038/s)
+    "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)  DEFAULT
+}
+DEFAULT_VIDEO_TIER = "t3_low"
+
+def tier_model(tier_id: str | None) -> str:
+    """Resolve a front-end tier id to a real model; default to LTX when unset/unknown."""
+    return VIDEO_TIER_MODELS.get((tier_id or "").strip(), VIDEO_TIER_MODELS[DEFAULT_VIDEO_TIER])
 
 
 def _seed(payload: dict):
@@ -182,11 +234,11 @@ def _video_extras(model: str, payload: dict, inp: dict) -> None:
     if seed:
         inp["seed"] = seed
     closing = _https_url(payload.get("last_image_url"))
-    if closing and model not in LTX_VIDEO_MODELS:  # the 16 to 20 second model has no closing frame
+    if closing and model not in NO_LAST_FRAME_MODELS:
         inp["last_image_url"] = closing
     if model in LTX_VIDEO_MODELS and str(payload.get("look") or "").lower() in ("tuned", "original"):
         inp["preset"] = str(payload["look"]).lower()
-    if model in SEEDANCE_VIDEO_MODELS:
+    if model in AUDIO_VIDEO_MODELS:
         if _falsy(payload.get("sound")):
             inp["generate_audio"] = False
         elif _truthy(payload.get("sound")):
@@ -229,9 +281,14 @@ def image_quote(n_refs: int) -> dict:
     return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model]), "usd": IMAGE_RATES[model]}
 
 
-def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False) -> dict:
+def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, tier_id=None) -> dict:
     secs = _secs(duration)
-    model = extend_model_for(secs) if extend else video_model_for(n_refs, secs)
+    if extend:
+        model = extend_model_for(secs)
+    elif n_refs >= 2:
+        model = video_model_for(n_refs, secs)   # 2+ references → reference-to-video (auto)
+    else:
+        model = tier_model(tier_id)              # single image → user-picked model (default LTX)
     spec = VIDEO_MODELS[model]
     lo, hi = spec["secs"]
     secs = max(lo, min(hi, secs))
@@ -471,7 +528,10 @@ def run_spicy_video(user_id, payload: dict) -> dict:
     refs = _clean_refs(payload, user_id)[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
-    q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"))
+    q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"),
+                    tier_id=payload.get("tier_id"))
+    if VIDEO_MODELS[q["model"]].get("requires_prompt") and not prompt:
+        raise SpicyUserError("This video option needs a prompt — describe the motion you want, then try again.")
     if q["model"] == "minimax/h3-lite/reference-to-video" and len(refs) > 5:
         refs = refs[:5]  # images past the fifth carry an extra charge the price table doesn't include
     if q["kind"] == "i2v":

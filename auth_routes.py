@@ -317,7 +317,7 @@ def login():
             flash(err, "danger")
         else:
             login_user(user, remember=True)
-            return redirect(next_url or url_for("percfectstudios"))
+            return redirect(next_url or url_for("studios_hub.percfectstudios"))
     return render_template("login.html", next_url=next_url)
 
 
@@ -335,7 +335,7 @@ def verify_signup(token):
         return redirect(url_for("login"))
     login_user(user, remember=True)
     flash("Email verified. Your account is ready.", "success")
-    return redirect(url_for("percfectstudios"))
+    return redirect(url_for("studios_hub.percfectstudios"))
 
 
 @bp.route("/verify-email/<token>")
@@ -354,7 +354,7 @@ def verify_email(token):
     except Exception:
         current_app.logger.exception("email verify update failed")
     flash("Email verified. Thanks!", "success")
-    return redirect(url_for("account_settings") if current_user.is_authenticated else url_for("login"))
+    return redirect(url_for("account_settings.account_settings") if current_user.is_authenticated else url_for("login"))
 
 
 @bp.route("/settings/resend-verification", methods=["POST"])
@@ -370,7 +370,7 @@ def settings_resend_verification():
         flash("Verification email sent to " + u["email"] + ". Check your inbox and spam folder.", "success")
     else:
         flash("We couldn't send the email right now. Try again in a few minutes.", "danger")
-    return redirect(url_for("account_settings", tab="account"))
+    return redirect(url_for("account_settings.account_settings", tab="account"))
 
 
 @bp.route("/unsubscribe/<token>")

@@ -167,7 +167,7 @@ def settings_billing_portal():
     customer_id = _ensure_stripe_customer(user_data)
     if not customer_id:
         flash("Billing is not available right now. Please try again later.", "danger")
-        return redirect(url_for("account_settings") + "#billing")
+        return redirect(url_for("account_settings.account_settings") + "#billing")
 
     base_url = _site_base_url()
     try:
@@ -178,7 +178,7 @@ def settings_billing_portal():
         return redirect(portal.url, code=303)
     except Exception:
         flash("Could not open billing portal. Enable Stripe Customer Portal in your Stripe dashboard.", "danger")
-        return redirect(url_for("account_settings") + "#billing")
+        return redirect(url_for("account_settings.account_settings") + "#billing")
 
 
 @bp.route("/settings", methods=["GET", "POST"])

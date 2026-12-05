@@ -29,8 +29,9 @@ from typing import Any, Dict, Optional
 CREDIT_USD = 0.01
 
 # —— Rate card ——
-# Every generation = 10x what it costs us, in cents (owner rule, 2026-12-03).
-GENERATION_MARKUP = 10
+# Every generation = 4x what it costs us, in cents (owner rule, 2026-12-05;
+# lowered from 10x). Credits round up to the nearest cent.
+GENERATION_MARKUP = 4
 # xAI list prices (docs.grok.com/docs/pricing, 2026-12-02):
 #   grok-imagine-image $0.02/image; grok-imagine-video-1.5-lite $0.02/s (same at 480p and 720p)
 #   grok-imagine-video (the only one that can extend) $0.05/s
@@ -47,16 +48,16 @@ XAI_IMAGE_USD = 0.02
 XAI_VIDEO_USD_PER_SEC = 0.02          # one reference or none
 XAI_VIDEO_MULTIREF_USD_PER_SEC = 0.08  # two or more references
 XAI_EXTEND_USD_PER_SEC = 0.05
-STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 20
-STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 20
-MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 80
-EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 50
-# Spicy image: Z-Image Spicy ~1.2 cents/image → 12 credits base (10x).
-# First reference included in base; each additional ref +2 cents → +20 credits.
-SPICY_IMAGE_CREDITS = 12
-SPICY_IMAGE_EXTRA_REF_CREDITS = 20
-# Spicy video: set from studio_jobs_spicy.py live provider rate × 10.
-SPICY_VIDEO_CREDITS_PER_SEC = 150
+STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 8
+STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 8
+MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 32
+EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 20
+# Spicy image: Z-Image Spicy ~1.2 cents/image → 5 credits base (4x).
+# First reference included in base; each additional ref +2 cents → +8 credits.
+SPICY_IMAGE_CREDITS = 5
+SPICY_IMAGE_EXTRA_REF_CREDITS = 8
+# Spicy video: set from studio_jobs_spicy.py live provider rate × 4.
+SPICY_VIDEO_CREDITS_PER_SEC = 60
 TRADING_CARD_CREDITS = 200
 BUILD_YOUR_CHARACTER_CREDITS = 500
 PERCFECT_PRECISION_COST = BUILD_YOUR_CHARACTER_CREDITS

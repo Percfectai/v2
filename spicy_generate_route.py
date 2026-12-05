@@ -123,7 +123,30 @@ def _sniff_ref(data: bytes, kind: str):
         return "webp", "image/webp"
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "gif", "image/gif"
-    return None
+    # iPhone HEIC/HEIF (and AVIF): ISO-BMFF with "ftyp" at bytes 4-8, brand at 8-12.
+    # These are what the iOS camera/Photos share by default, so they must be accepted;
+    # the image path re-encodes every reference to JPEG, so the input format is fine.
+    if data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis",
+                     b"hevm", b"hevs", b"mif1", b"msf1"):
+            return "heic", "image/heic"
+        if brand in (b"avif", b"avis"):
+            return "avif", "image/avif"
+    if data[:2] == b"BM":
+        return "bmp", "image/bmp"
+    if data[:4] in (b"II*\x00", b"MM\x00*"):
+        return "tiff", "image/tiff"
+    # Last resort: accept anything Pillow can actually decode. The reference is
+    # re-encoded to JPEG downstream, so the exact format does not matter as long as
+    # it opens — this makes the uploader accept "all image files" rather than a list.
+    try:
+        from PIL import Image as _Img
+        from io import BytesIO as _BIO
+        _Img.open(_BIO(data)).verify()
+        return "img", "image/*"
+    except Exception:
+        return None
 
 
 def _save_ref(user_id, kind, f):
@@ -142,7 +165,7 @@ def _save_ref(user_id, kind, f):
         return {"ok": False, "error": "That file is too big."}, 413
     sniffed = _sniff_ref(data, kind)
     if not sniffed:
-        return {"ok": False, "error": {"image": "Use a JPG, PNG, WEBP or GIF picture.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
+        return {"ok": False, "error": {"image": "That doesn't look like an image file. Try a JPG, PNG, HEIC, WEBP or GIF.", "audio": "Use an MP3 or WAV file.", "video": "Use an MP4, MOV or WEBM video."}[kind]}, 400
     ext, ctype = sniffed
     # Store PRIVATELY and hand back a short-lived signed URL SpicyAPI can fetch.
     # (A base64 data: URI only works for tiny images, so a real photo was silently
@@ -300,7 +323,8 @@ def spicy_vault_generate():
         q = image_quote(len(refs))
         q.setdefault("duration", 0)
     else:
-        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"))
+        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"),
+                        tier_id=d.get("tier_id"))
     if d.get("quote_only"):
         return {"ok": True, "credits": q["credits"], "balance": balance,
                 "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}
@@ -310,6 +334,7 @@ def spicy_vault_generate():
 
     payload = {
         "user_id": user_id, "is_admin": False,
+        "tier_id": d.get("tier_id"),
         "prompt": str(d.get("prompt") or "")[:4000],
         "image_url": refs[0] if refs else None, "image_urls": refs,
         "duration_seconds": d.get("duration_seconds") or 6,
@@ -454,9 +479,10 @@ def spicy_vault_make_video():
     if err:
         return err
     d = ctx["d"]
-    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"))
+    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"), tier_id=d.get("tier_id"))
     return _vault_run(ctx, q, "video_spicy", {
         "_url_key": "image_url", "prompt": d.get("prompt") or "",
+        "tier_id": d.get("tier_id"),
         "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
         "aspect_ratio": d.get("aspect_ratio") or "", "seed": d.get("seed"),
         "look": d.get("look") or "", "sound": d.get("sound"),
@@ -499,6 +525,7 @@ def generate_spicy():
         "sound": d.get("sound"),
         "last_image_url": d.get("last_image_url") or "",
         "reference_audio_urls": d.get("reference_audio_urls") or [],
+        "tier_id": d.get("tier_id"),
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
@@ -531,7 +558,8 @@ def price_all():
     dur = _int("duration", 6) or 6
     ext = _int("ext_duration", 6) or 6
     vid_url_refs = _int("vid_url_refs")
-    spicy_vid = video_quote(max(1, vid_url_refs), dur, res)
+    _tier = (request.args.get("tier_id") or request.args.get("model_tier") or "").strip() or None
+    spicy_vid = video_quote(max(1, vid_url_refs), dur, res, tier_id=_tier)
     spicy_ext = video_quote(0, ext, res, extend=True)
     img_url_refs = _int("img_url_refs")
     img_notes = []
@@ -566,7 +594,7 @@ def spicy_quote():
         q = image_quote(refs)
     else:
         q = video_quote(refs, request.args.get("duration") or 6, request.args.get("resolution"),
-                        extend=(kind == "extend"))
+                        extend=(kind == "extend"), tier_id=request.args.get("tier_id"))
     return {"ok": True, "credits": q["credits"], "duration": q.get("duration")}
 
 
