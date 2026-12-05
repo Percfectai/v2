@@ -92,8 +92,9 @@ def _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, 
 
 
 @bp.route("/buy-credits")
-@login_required
 def buy_credits():
+    if not current_user.is_authenticated:
+        return redirect(url_for("register", next="/buy-credits"))
     # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
     for code in _CANONICAL_PROMO_CODES:
         try:
