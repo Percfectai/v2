@@ -283,8 +283,10 @@ def _finish_signup(data):
         signup_bonus = 100
     row = {
         "username": username, "email": email, "password": data["pw"],
-        "birthday": data.get("birthday"), "picture_credits": signup_bonus,
-        "video_credits": 0, "signup_ip": data.get("ip"),
+        "birthday": data.get("birthday"),
+        "picture_credits": signup_bonus, "video_credits": 0,
+        "credits": signup_bonus,
+        "signup_ip": data.get("ip"),
         "images_today": 0, "videos_today": 0, "last_reset": now,
         "api_key1": str(uuid.uuid4()), "api_key2": str(uuid.uuid4()),
         "is_adult": True, "email_verified": True, "email_verified_at": now,
