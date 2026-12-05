@@ -12,6 +12,7 @@ import base64
 import requests
 import hmac
 import hashlib
+from app_shared import User, _user_tickets, reset_daily_if_needed, supabase
 
 
 class _RouteRecorder:
