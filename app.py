@@ -2180,10 +2180,10 @@ try:
 except Exception as _promo_err:
     app.logger.exception("promo_offers init failed: %s", _promo_err)
 try:
-    import shop as _shop
-    _shop.init_app(app)
+    import card_shop as _card_shop
+    _card_shop.init_app(app)
 except Exception as _shop_err:
-    app.logger.exception("shop init failed: %s", _shop_err)
+    app.logger.exception("card_shop init failed: %s", _shop_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
