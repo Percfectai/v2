@@ -1756,7 +1756,7 @@ def reup_hub_page():
 @login_required
 def credits_page():
     """Credits purchase UI (was Re-Up /buy-credits)."""
-    return buy_credits()
+    return redirect(url_for("stripe_credits.buy_credits"))
 
 
 @app.route("/welcome")
