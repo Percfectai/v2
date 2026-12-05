@@ -93,8 +93,12 @@ def _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, 
 
 @bp.route("/buy-credits")
 def buy_credits():
-    if not current_user.is_authenticated:
-        return redirect(url_for("register", next="/buy-credits"))
+    try:
+        if not current_user.is_authenticated:
+            return redirect(url_for("register", next="/buy-credits"))
+    except Exception as e:
+        return f"auth check error: {e}", 500
+    try:
     # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
     for code in _CANONICAL_PROMO_CODES:
         try:
@@ -115,6 +119,9 @@ def buy_credits():
         custom_min=CUSTOM_MIN_USD,
         custom_max=CUSTOM_MAX_USD,
     )
+    except Exception as e:
+        import traceback
+        return f"buy_credits error: {e}\n{traceback.format_exc()}", 500
 
 
 @bp.route("/create-checkout-session", methods=["POST"])
