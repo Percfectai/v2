@@ -564,7 +564,8 @@ def run_spicy_video(user_id, payload: dict) -> dict:
             "resolution": q["resolution"],
         }
         aspect = (payload.get("aspect_ratio") or "").strip()
-        if aspect in ASPECT_RATIOS:
+        # "auto" is a page choice, not a model value: the model only accepts real ratios.
+        if aspect in ASPECT_RATIOS and aspect != "auto":
             inp["aspect_ratio"] = aspect
         audio = payload.get("reference_audio_urls") or []
         if isinstance(audio, str):
