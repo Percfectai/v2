@@ -2099,12 +2099,32 @@ def picture_percfect_generate_logo():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "picture_logo", payload)))
 
 
-# Main navigation hubs — each page is a separate blueprint route
+# Page blueprints — app.py only registers; each page lives in its own .py
 try:
     import hub_pages as _hub_pages
     _hub_pages.init_app(app)
 except Exception as _hub_err:
     app.logger.exception("hub_pages init failed: %s", _hub_err)
+try:
+    import percfect_pics as _pics
+    _pics.init_app(app)
+except Exception as _pics_err:
+    app.logger.exception("percfect_pics init failed: %s", _pics_err)
+try:
+    import percfect_vids as _vids
+    _vids.init_app(app)
+except Exception as _vids_err:
+    app.logger.exception("percfect_vids init failed: %s", _vids_err)
+try:
+    import studios_hub as _studios
+    _studios.init_app(app)
+except Exception as _studios_err:
+    app.logger.exception("studios_hub init failed: %s", _studios_err)
+try:
+    import stripe_credits as _stripe_credits
+    _stripe_credits.init_app(app)
+except Exception as _stripe_err:
+    app.logger.exception("stripe_credits init failed: %s", _stripe_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
