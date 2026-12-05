@@ -137,6 +137,8 @@ def _set_marketing_opt_in(user_id, on: bool) -> None:
 
 
 def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
+    """Step 1 of sign-up. Checks everything and emails a link. NO account row is
+    created here; it is created when the link is clicked (_finish_signup)."""
     import re
     if not username or not password or not email:
         return None, "All fields are required."
@@ -152,37 +154,52 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     pw_errors = _password_errors(password)
     if pw_errors:
         return None, "Password needs " + ", ".join(pw_errors) + "."
-    exists = supabase.table("users").select("id").eq("username", username).execute()
-    if exists.data:
+    if supabase.table("users").select("id").eq("username", username).execute().data:
         return None, "Username already taken."
-    email_exists = supabase.table("users").select("id").eq("email", email).execute()
-    if email_exists.data:
+    if supabase.table("users").select("id").eq("email", email).execute().data:
         return None, "An account with that email already exists."
     if ip:
         ip_exists = supabase.table("users").select("id").eq("signup_ip", ip).execute()
         if len(ip_exists.data or []) >= 3:
             return None, "Too many accounts from this network. Please log in to an existing account."
-    hashed = generate_password_hash(password)
+    pending = {
+        "do": "signup", "username": username, "email": email,
+        "pw": generate_password_hash(password), "birthday": birthday or None,
+        "ip": ip, "mkt": bool(marketing_opt_in),
+    }
+    token = _email_tokens().dumps(pending)
+    link = f"{_site_base_url()}/verify-signup/{token}"
+    html = (
+        f"<p>Hi {username},</p>"
+        f"<p>Tap the button to confirm your email and create your PercfectAI account.</p>"
+        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify and create my account</a></p>'
+        f"<p style=\"color:#888;font-size:12px\">This link works for 24 hours. If you didn't sign up, ignore this email.</p>"
+    )
+    if not _send_email(email, "Verify your PercfectAI email", html):
+        return None, "We couldn't send the verification email. Please try again in a few minutes."
+    return "pending", None
+
+
+def _finish_signup(data):
+    """Step 2: the emailed link was clicked. Create the row (email already proven)."""
+    username, email = data["username"], data["email"]
+    if supabase.table("users").select("id").eq("username", username).execute().data:
+        return None, "That username was taken while you were verifying. Please sign up again."
+    if supabase.table("users").select("id").eq("email", email).execute().data:
+        return None, "An account with that email already exists. Please log in."
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    # Welcome bonus: every new account starts with free credits (no card required).
     try:
         signup_bonus = max(0, int(os.environ.get("SIGNUP_BONUS_CREDITS", "100")))
     except (TypeError, ValueError):
         signup_bonus = 100
     row = {
-        "username": username,
-        "email": email,
-        "password": hashed,
-        "birthday": birthday or None,
-        "picture_credits": signup_bonus,
-        "video_credits": 0,
-        "signup_ip": ip,
-        "images_today": 0,
-        "videos_today": 0,
-        "last_reset": now,
-        "api_key1": str(uuid.uuid4()),
-        "api_key2": str(uuid.uuid4()),
-        "is_adult": True,
+        "username": username, "email": email, "password": data["pw"],
+        "birthday": data.get("birthday"), "picture_credits": signup_bonus,
+        "video_credits": 0, "signup_ip": data.get("ip"),
+        "images_today": 0, "videos_today": 0, "last_reset": now,
+        "api_key1": str(uuid.uuid4()), "api_key2": str(uuid.uuid4()),
+        "is_adult": True, "email_verified": True, "email_verified_at": now,
     }
     try:
         result = supabase.table("users").insert(row).execute()
@@ -191,9 +208,8 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     if not result.data:
         return None, "Registration failed. Please try again."
     new_user = User(result.data[0])
-    if marketing_opt_in:
+    if data.get("mkt"):
         _set_marketing_opt_in(new_user.id, True)
-    _send_verification_email(new_user.id, email, username)
     return new_user, None
 
 
@@ -278,8 +294,8 @@ def register():
         if err:
             flash(err, "danger")
             return redirect(url_for("register"))
-        login_user(user, remember=True)
-        return redirect(url_for("studios_hub.percfectstudios"))
+        flash("Check your email: click the link we sent to finish creating your account.", "success")
+        return redirect(url_for("login"))
     return render_template("register.html")
 
 
@@ -303,6 +319,23 @@ def login():
             login_user(user, remember=True)
             return redirect(next_url or url_for("studios_hub.percfectstudios"))
     return render_template("login.html", next_url=next_url)
+
+
+@bp.route("/verify-signup/<token>")
+def verify_signup(token):
+    try:
+        data = _email_tokens().loads(token, max_age=24 * 3600)
+        assert data.get("do") == "signup"
+    except Exception:
+        flash("That sign-up link is old or broken. Please sign up again.", "danger")
+        return redirect(url_for("register"))
+    user, err = _finish_signup(data)
+    if err:
+        flash(err, "danger")
+        return redirect(url_for("login"))
+    login_user(user, remember=True)
+    flash("Email verified. Your account is ready.", "success")
+    return redirect(url_for("studios_hub.percfectstudios"))
 
 
 @bp.route("/verify-email/<token>")
@@ -380,21 +413,8 @@ def auth_register_ajax():
     )
     if err:
         return jsonify({"error": err}), 400
-    login_user(user, remember=True)
-    try:
-        reset_daily_if_needed(user.id)
-    except Exception:
-        pass
-    tix = 0
-    try:
-        tr = supabase.table("users").select("tickets").eq("id", user.id).single().execute()
-        tix = _user_tickets(tr.data)
-    except Exception:
-        pass
-    return jsonify({"ok": True, "username": user.username,
-                    "picture_credits": user.picture_credits,
-                    "video_credits": user.video_credits,
-                    "tickets": tix})
+    return jsonify({"ok": True, "pending": True,
+                    "message": "Check your email and click the link to finish creating your account."})
 
 
 @bp.route("/auth/login", methods=["POST"])
@@ -418,8 +438,9 @@ def auth_login_ajax():
     except Exception:
         pass
     return jsonify({"ok": True, "username": user.username,
-                    "picture_credits": user.picture_credits,
-                    "video_credits": user.video_credits,
+                    "credits": int(user.picture_credits or 0) + int(user.video_credits or 0),
+                    "picture_credits": int(user.picture_credits or 0) + int(user.video_credits or 0),
+                    "video_credits": 0,
                     "tickets": tix})
 
 
