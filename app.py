@@ -45,6 +45,7 @@ except Exception:
 
 load_dotenv()
 
+from credit_wallet import _user_credits, _grant_credits  # noqa: F401 (percfect_comics uses app._grant_credits)
 from credit_wallet import (
     CREDIT_PACKAGES,
     CUSTOM_MAX_USD,

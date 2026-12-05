@@ -39,6 +39,22 @@ _PROMO_ALIASES = {
 # One unified wallet: image_credits = total credits granted (video_credits always 0).
 # 1 credit = 1 cent. Image 50 credits, video 100 credits/s.
 _CANONICAL_PROMO_CODES = {
+    "300": {
+        "description": "Test code — 300 wallet credits ($3.00)",
+        "image_credits": 300,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "300TEST": {
+        "description": "Test code — 300 wallet credits ($3.00)",
+        "image_credits": 300,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
     "LAUNCH": {
         "description": "Launch welcome — 250 wallet credits",
         "image_credits": 250,  # ~1/3 of Try pack

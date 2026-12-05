@@ -7,6 +7,7 @@ import datetime
 import json
 import base64
 import requests
+from credit_wallet import _user_credits
 bp = Blueprint("percfect_characters", __name__)
 
 def init_app(app):

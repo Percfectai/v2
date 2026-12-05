@@ -393,3 +393,18 @@ def subscription_line_item(plan: Dict[str, Any]) -> Dict[str, Any]:
         },
         "quantity": 1,
     }
+
+
+# ── Shared wallet helpers (restored; removed from app.py in 39f2dd9 / 613b807) ──
+# stripe_credits, percfect_characters, character_shop and percfect_comics call these
+# by bare name; they now live here and are imported explicitly by those modules.
+def _user_credits(row) -> int:
+    return credit_balance(row)
+
+
+def _grant_credits(user_id, amount: int) -> None:
+    from flask import current_app
+    sb = current_app.supabase
+    res = sb.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
+    row = res.data or {"picture_credits": 0, "video_credits": 0}
+    sb.table("users").update(add_credits_update(row, int(amount))).eq("id", user_id).execute()

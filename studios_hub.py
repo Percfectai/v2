@@ -7,6 +7,7 @@ import datetime
 import json
 import base64
 import requests
+from image_ref_tags import _normalize_image_ref_tags
 bp = Blueprint("studios_hub", __name__)
 
 def init_app(app):

@@ -295,19 +295,54 @@ def _login_failed(key: str) -> None:
     _LOGIN_FAILS[key] = (fails + 1, first)
 
 
+def _find_login_row(ident: str) -> dict:
+    """Look up a user by email (if it has @) or username. Exact match first, then a
+    case-insensitive match so older accounts saved as "Nick" / "Founder@Site.com"
+    still log in when typed in a different case."""
+    col = "email" if "@" in ident else "username"
+    val = ident.lower() if col == "email" else ident
+    try:
+        rows = supabase.table("users").select("*").eq(col, val).limit(2).execute().data or []
+        if len(rows) == 1:
+            return rows[0]
+        if not rows:
+            pat = ident.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            rows = supabase.table("users").select("*").ilike(col, pat).limit(2).execute().data or []
+            if len(rows) == 1:
+                return rows[0]
+    except Exception:
+        current_app.logger.exception("login lookup failed (%s)", col)
+    return {}
+
+
+def _password_ok(stored, password: str) -> bool:
+    if not stored:
+        return False
+    try:
+        return check_password_hash(stored, password)
+    except Exception:
+        # Unknown hash format (e.g. bcrypt from the old site) — log the scheme only.
+        current_app.logger.error("login: unsupported password hash scheme %r", str(stored).split("$")[0][:20])
+        try:
+            import bcrypt  # optional
+            return bcrypt.checkpw(password.encode(), str(stored).encode())
+        except Exception:
+            return False
+
+
 def _do_login(username, password):
     ident = (username or "").strip()
     key = ident.lower()
+    if not ident or not password:
+        return None, "Enter your username or email and password."
     if _login_locked(key):
         return None, "Too many wrong passwords. Wait 10 minutes or reset your password."
-    if "@" in ident:
-        res = supabase.table("users").select("*").eq("email", ident.lower()).maybe_single().execute()
-    else:
-        res = supabase.table("users").select("*").eq("username", ident).maybe_single().execute()
-    data = _sb_row(res)
-    if data and check_password_hash(data["password"], password):
+    data = _find_login_row(ident)
+    if data and _password_ok(data.get("password"), password):
         _LOGIN_FAILS.pop(key, None)
         return User(data), None
+    if not data:
+        current_app.logger.info("login: no user row for %s", "email" if "@" in ident else "username")
     _login_failed(key)
     return None, "Wrong username or password."
 
