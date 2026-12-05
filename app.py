@@ -1706,58 +1706,7 @@ def _layout_page_html(folder: str) -> str:
     return html
 
 
-@app.route("/")
-def index():
-    """Homepage = new Percfect World diner hub (from site layouts). Old hub at /homebase-legacy."""
-    return Response(_layout_page_html("home"), mimetype="text/html")
-
-
-@app.route("/build")
-def build_hub_page():
-    """Build hub: Cards, Comics, Character."""
-    return Response(_layout_page_html("build-hub"), mimetype="text/html")
-
-
-@app.route("/studios/build")
-def studios_build_redirect():
-    return redirect("/build")
-
-
-@app.route("/create")
-@app.route("/studios/create")
-def create_hub_page():
-    """Create hub: Pictures · Productions · Videos."""
-    return Response(_layout_page_html("create"), mimetype="text/html")
-
-
-@app.route("/play")
-@app.route("/studios/play")
-def play_hub_page():
-    """Play hub: Arena (live) · 3-D (under construction)."""
-    return Response(_layout_page_html("play"), mimetype="text/html")
-
-
-@app.route("/cards")
-@app.route("/studios/cards")
-def cards_hub_page():
-    """Cards hub: Card Studio · Battle Cards · Card Shop."""
-    return Response(_layout_page_html("cards"), mimetype="text/html")
-
-
-@app.route("/re-up")
-@app.route("/reup")
-@app.route("/studios/re-up")
-def reup_hub_page():
-    """Re-Up hub: credits, library, profile, password, billing, API keys, support."""
-    return render_template("reup.html")
-
-
-@app.route("/credits")
-def credits_page():
-    """Credits purchase UI — send logged-out visitors to create an account first."""
-    if not current_user.is_authenticated:
-        return redirect(url_for("register", next="/credits"))
-    return redirect(url_for("stripe_credits.buy_credits"))
+# Hub pages (/ , /create, /build, /play, /re-up, /credits) live in hub_pages.py
 
 
 @app.route("/welcome")
@@ -2149,6 +2098,13 @@ def picture_percfect_generate_logo():
     payload = {"prompt": prompt, "is_admin": current_user.is_admin}
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "picture_logo", payload)))
 
+
+# Main navigation hubs — each page is a separate blueprint route
+try:
+    import hub_pages as _hub_pages
+    _hub_pages.init_app(app)
+except Exception as _hub_err:
+    app.logger.exception("hub_pages init failed: %s", _hub_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
