@@ -110,7 +110,10 @@ VIDEO_MODELS = {
     },
 }
 SITE_RESOLUTIONS = ("480p", "720p", "1080p")
-ASPECT_RATIOS = ("auto","16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+# Reference-to-video models (minimax h3 / h3-lite) accept only these fixed ratios
+# and have no "auto" (they default to 16:9). "auto" is resolved to the nearest of
+# these from the reference image's own shape (see _nearest_aspect).
+R2V_ASPECTS = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
 MAX_SECONDS = 30
 
 
@@ -122,6 +125,39 @@ def usd_to_credits(usd: float) -> int:
     """SPICY_MARKUP x cost, in credits, rounded up. Never less than 1."""
     raw = usd * SPICY_MARKUP / CREDIT_USD
     return max(1, int(math.ceil(round(raw, 6))))
+
+
+def _aspect_value(a: str) -> float:
+    """Numeric width/height for a "w:h" ratio string."""
+    w, h = a.split(":")
+    return int(w) / int(h)
+
+
+def _nearest_aspect(url: str, allowed):
+    """The ratio in `allowed` closest to the reference image's own shape.
+
+    The spicy edit and reference-to-video models have no "auto" aspect ratio — they
+    default to a fixed shape (1:1 or 16:9) and reject unknown values. So when the user
+    picks "auto" we read the uploaded reference image and return whichever supported
+    ratio is nearest, keeping the picture's shape. Returns None if the image can't be
+    measured, and the caller then sends no ratio (model default) rather than a wrong or
+    rejected one. Compared in log space so 4:3 vs 3:2 is judged perceptually, not by
+    raw difference."""
+    try:
+        import io
+        import requests
+        from PIL import Image
+        r = requests.get(url, timeout=15, stream=True)
+        r.raise_for_status()
+        data = r.raw.read(5_000_000, decode_content=True)  # a resized ref is small
+        w, h = Image.open(io.BytesIO(data)).size
+        if not w or not h:
+            return None
+        target = math.log(w / h)
+        return min(allowed, key=lambda a: abs(math.log(_aspect_value(a)) - target))
+    except Exception:
+        log.exception("auto aspect measure failed url=%s", (url or "")[:120])
+        return None
 
 
 def _model_https(urls) -> list:
@@ -521,7 +557,13 @@ def run_spicy_image(user_id, payload: dict) -> dict:
             "image_urls": refs,
             "resolution": size if size in ("2k", "4k") else "2k",
         }
-        if aspect in SEEDREAM_ASPECTS:
+        # Seedream edit has no "auto" (it defaults to 1:1). On "auto" we match the
+        # uploaded image's shape by sending the nearest ratio it does support.
+        if aspect == "auto":
+            auto = _nearest_aspect(refs[0], SEEDREAM_ASPECTS)
+            if auto:
+                inp["aspect_ratio"] = auto
+        elif aspect in SEEDREAM_ASPECTS:
             inp["aspect_ratio"] = aspect
     else:
         model = IMAGE_TEXT_MODEL
@@ -563,9 +605,14 @@ def run_spicy_video(user_id, payload: dict) -> dict:
             "duration_seconds": q["duration"],
             "resolution": q["resolution"],
         }
+        # reference-to-video has no "auto" (it defaults to 16:9). On "auto" we match
+        # the first reference image's shape with the nearest ratio it does support.
         aspect = (payload.get("aspect_ratio") or "").strip()
-        # "auto" is a page choice, not a model value: the model only accepts real ratios.
-        if aspect in ASPECT_RATIOS and aspect != "auto":
+        if aspect == "auto":
+            auto = _nearest_aspect(refs[0], R2V_ASPECTS)
+            if auto:
+                inp["aspect_ratio"] = auto
+        elif aspect in R2V_ASPECTS:
             inp["aspect_ratio"] = aspect
         audio = payload.get("reference_audio_urls") or []
         if isinstance(audio, str):
