@@ -1300,11 +1300,20 @@ def _prepare_spicy_ref_bytes(raw: bytes, user_id=None, max_edge: int = 2048) -> 
     base64 for tiny images, so a local file must become a fetchable URL; it must not be a
     public link. Returns '' if the image can't be prepared (caller then does not charge)."""
     try:
-        img = ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
-        img.thumbnail((max_edge, max_edge), Image.LANCZOS)
-        out = BytesIO()
-        img.save(out, format="JPEG", quality=90, optimize=True)
-        data = out.getvalue()
+        src = Image.open(BytesIO(raw))
+        # Already a plain upright RGB JPEG that fits the size limit: keep the bytes exactly as
+        # they are, so the picture isn't compressed a second time.
+        if (src.format == "JPEG" and src.mode == "RGB" and max(src.size) <= max_edge
+                and len(raw) <= 8 * 1024 * 1024
+                and (src.getexif().get(0x0112) or 1) == 1):
+            src.load()
+            data = raw
+        else:
+            img = ImageOps.exif_transpose(src).convert("RGB")
+            img.thumbnail((max_edge, max_edge), Image.LANCZOS)
+            out = BytesIO()
+            img.save(out, format="JPEG", quality=90, optimize=True)
+            data = out.getvalue()
     except Exception as e:
         print(f"[spicy_ref] resize failed: {e}", flush=True)
         return ""
