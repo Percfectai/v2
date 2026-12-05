@@ -323,7 +323,8 @@ def spicy_vault_generate():
         q = image_quote(len(refs))
         q.setdefault("duration", 0)
     else:
-        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"))
+        q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"),
+                        tier_id=d.get("tier_id"))
     if d.get("quote_only"):
         return {"ok": True, "credits": q["credits"], "balance": balance,
                 "enough": balance is None or balance >= q["credits"], "notes": q.get("notes", [])}
@@ -333,6 +334,7 @@ def spicy_vault_generate():
 
     payload = {
         "user_id": user_id, "is_admin": False,
+        "tier_id": d.get("tier_id"),
         "prompt": str(d.get("prompt") or "")[:4000],
         "image_url": refs[0] if refs else None, "image_urls": refs,
         "duration_seconds": d.get("duration_seconds") or 6,
@@ -477,9 +479,10 @@ def spicy_vault_make_video():
     if err:
         return err
     d = ctx["d"]
-    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"))
+    q = video_quote(1, d.get("duration_seconds"), d.get("resolution"), tier_id=d.get("tier_id"))
     return _vault_run(ctx, q, "video_spicy", {
         "_url_key": "image_url", "prompt": d.get("prompt") or "",
+        "tier_id": d.get("tier_id"),
         "duration_seconds": d.get("duration_seconds") or 6, "resolution": d.get("resolution") or "",
         "aspect_ratio": d.get("aspect_ratio") or "", "seed": d.get("seed"),
         "look": d.get("look") or "", "sound": d.get("sound"),
@@ -522,6 +525,7 @@ def generate_spicy():
         "sound": d.get("sound"),
         "last_image_url": d.get("last_image_url") or "",
         "reference_audio_urls": d.get("reference_audio_urls") or [],
+        "tier_id": d.get("tier_id"),
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
@@ -554,7 +558,8 @@ def price_all():
     dur = _int("duration", 6) or 6
     ext = _int("ext_duration", 6) or 6
     vid_url_refs = _int("vid_url_refs")
-    spicy_vid = video_quote(max(1, vid_url_refs), dur, res)
+    _tier = (request.args.get("tier_id") or request.args.get("model_tier") or "").strip() or None
+    spicy_vid = video_quote(max(1, vid_url_refs), dur, res, tier_id=_tier)
     spicy_ext = video_quote(0, ext, res, extend=True)
     img_url_refs = _int("img_url_refs")
     img_notes = []
@@ -589,7 +594,7 @@ def spicy_quote():
         q = image_quote(refs)
     else:
         q = video_quote(refs, request.args.get("duration") or 6, request.args.get("resolution"),
-                        extend=(kind == "extend"))
+                        extend=(kind == "extend"), tier_id=request.args.get("tier_id"))
     return {"ok": True, "credits": q["credits"], "duration": q.get("duration")}
 
 

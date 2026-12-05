@@ -31,7 +31,8 @@ def api_price():
     resolution = (request.args.get("resolution") or "480p").strip()
 
     img_q = image_quote(img_refs)
-    vid_q = video_quote(vid_refs, duration, resolution)
+    tier_id = (request.args.get("tier_id") or request.args.get("model_tier") or "").strip() or None
+    vid_q = video_quote(vid_refs, duration, resolution, tier_id=tier_id)
     ext_q = video_quote(vid_refs, ext_duration, resolution, extend=True)
 
     return {
