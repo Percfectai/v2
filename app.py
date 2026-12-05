@@ -1942,8 +1942,9 @@ def chatroom_fight():
     bal = _user_credits(u)
     if not current_user.is_admin and bal < cost:
         return jsonify({
-            "error": f"A fight needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
+            "error": f"You're out of credits — a fight needs {cost}, you have {bal}.",
             "needed": cost,
+            "redirect": "/buy-credits",
         }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
@@ -2030,7 +2031,7 @@ def picture_percfect_process():
     user_data = res.data or {}
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < 1:
-        return jsonify({"error": f"No credits remaining (you have {bal}). Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": f"You're out of credits (you have {bal}).", "redirect": "/buy-credits"}), 402
 
     photo = request.files.get("photo")
     logo = request.files.get("logo")
