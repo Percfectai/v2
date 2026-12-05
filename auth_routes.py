@@ -162,30 +162,35 @@ _CODE_MAX_FAILS = 5
 _CODE_TTL = 3600
 
 
-_SIGNUP_CODES: dict = {}
+def _code_digest(code: str, nonce: str) -> str:
+    """Keyed hash of the 5-digit code. Only this goes in the token, never the code."""
+    key = str(current_app.secret_key or "").encode()
+    return hmac.new(key, f"{nonce}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def _new_signup_code(pid: str) -> str:
-    """A fresh random 5-digit code for this signup. Only the email has it; each send
-    replaces the last one, so an older code stops working."""
+def _issue_signup_token(pending: dict, resends: int = 0):
+    """Stateless sign-up: a fresh random 5-digit code whose keyed hash, expiry and
+    resend count ride inside the signed token, so ANY gunicorn worker can check it
+    (codes used to live in per-process memory and failed on the other worker)."""
     import secrets, time
     code = str(10000 + secrets.randbelow(90000))
-    _SIGNUP_CODES[hashlib.sha256(pid.encode()).hexdigest()] = (code, time.time() + _CODE_TTL)
-    if len(_SIGNUP_CODES) > 5000:
-        now = time.time()
-        for k in [k for k, v in _SIGNUP_CODES.items() if v[1] < now]:
-            _SIGNUP_CODES.pop(k, None)
-    return code
+    nonce = secrets.token_urlsafe(9)
+    now = int(time.time())
+    data = {k: v for k, v in pending.items() if k not in ("ch", "nonce", "exp", "n", "t")}
+    data.update({"ch": _code_digest(code, nonce), "nonce": nonce,
+                 "exp": now + _CODE_TTL, "n": int(resends), "t": now})
+    return _email_tokens().dumps(data), code
 
 
-def _code_matches(pid: str, code: str) -> bool:
+def _code_matches(pending: dict, code: str) -> bool:
     import time
-    item = _SIGNUP_CODES.get(hashlib.sha256(pid.encode()).hexdigest())
-    return bool(item) and item[1] >= time.time() and hmac.compare_digest(code, item[0])
+    ch, nonce = pending.get("ch"), pending.get("nonce")
+    if not ch or not nonce or int(pending.get("exp") or 0) < time.time():
+        return False
+    return hmac.compare_digest(_code_digest(code, nonce), str(ch))
 
 
-def _send_signup_email(token: str, pending: dict) -> bool:
-    code = _new_signup_code(token)
+def _send_signup_email(token: str, pending: dict, code: str) -> bool:
     link = f"{_site_base_url()}/verify-signup/{token}"
     html = (
         f"<p>Hi {pending['username']},</p>"
@@ -199,7 +204,6 @@ def _send_signup_email(token: str, pending: dict) -> bool:
     return _send_email(pending["email"], "Verify your PercfectAI email", html)
 
 
-_RESENDS: dict = {}
 _RESEND_MAX = 5
 _RESEND_GAP = 30
 
@@ -236,8 +240,8 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         "pw": generate_password_hash(password), "birthday": birthday or None,
         "ip": ip, "mkt": bool(marketing_opt_in),
     }
-    token = _email_tokens().dumps(pending)
-    if not _send_signup_email(token, pending):
+    token, code = _issue_signup_token(pending)
+    if not _send_signup_email(token, pending, code):
         return None, "We couldn't send the verification email. Please try again in a few minutes."
     return token, None
 
@@ -379,12 +383,13 @@ _CODE_PAGE = """<!doctype html><meta name=viewport content='width=device-width,i
 <p id=e style='color:#ff7a7a;min-height:1.2em'></p>
 <button style='padding:12px 22px;border:0;border-radius:10px;background:#2b7fd4;color:#fff;font-weight:700'>Verify</button>
 <p style='margin-top:18px'><a href=# id=rs style='color:#7cb8ff'>Resend email</a> &middot; <a href='/register' style='color:#7cb8ff'>Change email</a></p></form>
-<script>document.getElementById('f').onsubmit=async function(ev){ev.preventDefault();
-var r=await fetch('/auth/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }},code:document.getElementById('c').value})});
+<script>var pid={{ pid|tojson }};
+document.getElementById('f').onsubmit=async function(ev){ev.preventDefault();
+var r=await fetch('/auth/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:pid,code:document.getElementById('c').value})});
 var d=await r.json();if(r.ok){location.href='/studios'}else{document.getElementById('e').textContent=d.error||'Wrong code.'}};
 document.getElementById('rs').onclick=async function(ev){ev.preventDefault();
-var r=await fetch('/auth/resend-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }}})});
-var d=await r.json();document.getElementById('e').style.color=r.ok?'#4cd08a':'#ff7a7a';
+var r=await fetch('/auth/resend-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:pid})});
+var d=await r.json();if(r.ok&&d.pid){pid=d.pid}document.getElementById('e').style.color=r.ok?'#4cd08a':'#ff7a7a';
 document.getElementById('e').textContent=r.ok?('Sent again. '+d.left+' resend'+(d.left==1?'':'s')+' left.'):(d.error||'Could not resend.')};</script>"""
 
 
@@ -439,42 +444,44 @@ def auth_resend_code():
     import time
     pid = str((request.get_json(silent=True) or {}).get("pid") or "")
     try:
-        pending = _email_tokens().loads(pid, max_age=_CODE_TTL)
+        pending = _email_tokens().loads(pid, max_age=24 * 3600)
         assert pending.get("do") == "signup"
     except Exception:
         return jsonify({"error": "That sign-up expired. Please start again."}), 400
-    key = hashlib.sha256(pid.encode()).hexdigest()
-    n, last = _RESENDS.get(key, (0, 0.0))
+    n = int(pending.get("n") or 0)
     if n >= _RESEND_MAX:
         return jsonify({"error": "No more resends. Change your email or start again.", "left": 0}), 429
-    wait = int(_RESEND_GAP - (time.time() - last))
+    wait = int(_RESEND_GAP - (time.time() - float(pending.get("t") or 0)))
     if wait > 0:
         return jsonify({"error": f"Please wait {wait}s before resending.", "left": _RESEND_MAX - n}), 429
-    if not _send_signup_email(pid, pending):
+    new_pid, code = _issue_signup_token(pending, n + 1)
+    if not _send_signup_email(new_pid, pending, code):
         return jsonify({"error": "We couldn't send the email. Try again shortly.", "left": _RESEND_MAX - n}), 502
-    _RESENDS[key] = (n + 1, time.time())
-    _CODE_FAILS.pop(key, None)
-    return jsonify({"ok": True, "left": _RESEND_MAX - n - 1, "email": pending["email"]})
+    return jsonify({"ok": True, "left": _RESEND_MAX - n - 1, "email": pending["email"], "pid": new_pid})
 
 
 @bp.route("/auth/verify-code", methods=["POST"])
 def auth_verify_code():
+    import time
     data = request.get_json(silent=True) or {}
     pid = str(data.get("pid") or "")
     code = str(data.get("code") or "").strip()
-    fkey = hashlib.sha256(pid.encode()).hexdigest()
-    pid_key = fkey
-    if _CODE_FAILS.get(fkey, 0) >= _CODE_MAX_FAILS:
-        return jsonify({"error": "Too many wrong codes. Please sign up again."}), 429
     try:
-        pending = _email_tokens().loads(pid, max_age=_CODE_TTL)
+        pending = _email_tokens().loads(pid, max_age=24 * 3600)
         assert pending.get("do") == "signup"
     except Exception:
         return jsonify({"error": "That code has expired. Please sign up again."}), 400
-    if pid_key not in _SIGNUP_CODES:
+    # Best-effort per-worker brute-force guard (keyed by this code's nonce). A valid
+    # code is checked against the token itself, so it never depends on which worker.
+    fkey = str(pending.get("nonce") or hashlib.sha256(pid.encode()).hexdigest())
+    if _CODE_FAILS.get(fkey, 0) >= _CODE_MAX_FAILS:
+        return jsonify({"error": "Too many wrong codes. Tap Resend email for a new one."}), 429
+    if not pending.get("ch") or int(pending.get("exp") or 0) < time.time():
         return jsonify({"error": "That code expired. Tap Resend email for a new one."}), 400
-    if not _code_matches(pid, code):
+    if not _code_matches(pending, code):
         _CODE_FAILS[fkey] = _CODE_FAILS.get(fkey, 0) + 1
+        if len(_CODE_FAILS) > 5000:
+            _CODE_FAILS.clear()
         return jsonify({"error": "That code isn't right."}), 400
     _CODE_FAILS.pop(fkey, None)
     user, err = _finish_signup(pending)
@@ -568,6 +575,8 @@ def resend_verification():
 @bp.route("/auth/register", methods=["POST"])
 def auth_register_ajax():
     data = request.get_json() or {}
+    if "confirm_password" in data and data.get("confirm_password") != data.get("password", ""):
+        return jsonify({"error": "Passwords don't match."}), 400
     user, err = _do_register(
         data.get("username", "").strip(),
         data.get("password", ""),

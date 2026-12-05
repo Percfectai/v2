@@ -585,7 +585,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       const res = await fetch('/auth/register', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ email, username, password: pw, birthday: dob, marketing_opt_in: document.getElementById('su-news').checked })
+        body: JSON.stringify({ email, username, password: pw, confirm_password: confirm, birthday: dob, marketing_opt_in: document.getElementById('su-news').checked })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -615,6 +615,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
           ev.preventDefault();
           const r3 = await fetch('/auth/resend-code', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pid: data.pid})});
           const d3 = await r3.json();
+          if (r3.ok && d3.pid) data.pid = d3.pid;
           el.textContent = r3.ok ? ('Sent again. ' + d3.left + ' resend' + (d3.left == 1 ? '' : 's') + ' left.') : (d3.error || 'Could not resend.');
           el.style.color = r3.ok ? '#4cd08a' : '#ff7a7a';
         };
