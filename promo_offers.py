@@ -7,6 +7,8 @@ import datetime
 import json
 import base64
 import requests
+import stripe
+from app_shared import supabase
 from typing import Optional
 bp = Blueprint("promo_offers", __name__)
 
