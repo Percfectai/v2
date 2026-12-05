@@ -235,7 +235,10 @@ def _redeem_db_promo(user_id, code: str):
         return None, f"The code “{normalized}” doesn’t exist."
 
     try:
-        _grant_credits(user_id, img + vid)
+        from credit_wallet import add_credits_update
+        row = supabase.table("users").select("*").eq("id", user_id).single().execute()
+        update = add_credits_update(row.data or {}, img + vid)
+        supabase.table("users").update(update).eq("id", user_id).execute()
     except Exception as e:
         current_app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
         return None, "Could not add credits. Try again or email support@percfectai.com."
