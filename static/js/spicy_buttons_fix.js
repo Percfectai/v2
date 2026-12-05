@@ -310,7 +310,7 @@
       busy(imgBtn, 'Uploading…', resolveRefs(photoSlots())).then(function (urls) {
         var io = (window.pfSpicyOpts ? window.pfSpicyOpts('img') : {});
         try { io.style = photoActiveStyle(); } catch (e2) {}
-        try { var ar = photoAspectRatio(); if (ar && ar !== 'auto') io.aspect_ratio = 'auto'; } catch (e3) {}
+        try { var ar = photoAspectRatio(); if (ar) io.aspect_ratio = ar; } catch (e3) {}
         launch(imgBtn, 'image_spicy', 'Image', Object.assign({ prompt: prompt, image_urls: urls }, io));
       }).catch(fail);
     };
