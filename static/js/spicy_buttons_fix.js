@@ -74,8 +74,8 @@
 
   // The page keeps the chosen seconds in _duration (generate) and _extendSec (extend).
   function getDuration(prefix) {
-    try { if (prefix === 'extend') return parseInt(_extendSec, 10) || 6; } catch (e) {}
-    try { return parseInt(_duration, 10) || 6; } catch (e) {}
+    if (prefix === 'extend') { try { return parseInt(window._extendSec, 10) || 6; } catch (e) {} }
+    try { return parseInt(window._duration, 10) || 6; } catch (e) {}
     return 6;
   }
 

@@ -288,22 +288,22 @@ def _promo_return_url(*, ok: bool = False, message: str = "") -> str:
     dest = (request.form.get("redirect") or "").strip()
     # Settings offers tab
     if dest.startswith("/settings") or "settings" in (request.referrer or ""):
-        base = url_for("account_settings") + "#offers"
+        base = url_for("account_settings.account_settings") + "#offers"
         if message and not ok:
             # query before hash
             from urllib.parse import quote
-            return url_for("account_settings") + "?promo_error=" + quote(message[:240]) + "#offers"
+            return url_for("account_settings.account_settings") + "?promo_error=" + quote(message[:240]) + "#offers"
         if message and ok:
             from urllib.parse import quote
-            return url_for("account_settings") + "?promo_ok=" + quote(message[:240]) + "#offers"
+            return url_for("account_settings.account_settings") + "?promo_ok=" + quote(message[:240]) + "#offers"
         return base
     # Default: buy credits offers block
     from urllib.parse import quote
     if message and not ok:
-        return url_for("buy_credits") + "?promo_error=" + quote(message[:240])
+        return url_for("stripe_credits.buy_credits") + "?promo_error=" + quote(message[:240])
     if message and ok:
-        return url_for("buy_credits") + "?promo_ok=" + quote(message[:240])
-    return url_for("buy_credits")
+        return url_for("stripe_credits.buy_credits") + "?promo_ok=" + quote(message[:240])
+    return url_for("stripe_credits.buy_credits")
 
 
 @bp.route("/redeem-promo", methods=["POST"])

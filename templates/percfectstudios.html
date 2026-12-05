@@ -1479,6 +1479,12 @@ const VIDEO_DURATIONS = [6, 10, 15, 20, 30];
 // TDZ on `let _duration` was killing the whole script so Generate did nothing.
 let _duration = 6;
 let _extendSec = 6;
+// Mirror to window: the external scripts (price_labels.js, spicy_buttons_fix.js,
+// spicy_mode.js) read the chosen seconds as window globals when they build the
+// price label and the generate request. A bare script-scoped `let` is invisible
+// to them, which left the price and charge stuck at 6s regardless of the chip.
+window._duration = 6;
+window._extendSec = 6;
 function videoCreditCost(secs) {
   const s = VIDEO_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
   const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
@@ -3480,6 +3486,7 @@ function setDuration(chip, secs) {
   root.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
   if (chip) chip.classList.add('active');
   _duration = secs;
+  window._duration = secs;
   updateVidCostUI();
 }
 
@@ -4051,6 +4058,7 @@ function setExtend(chip, secs) {
   secs = parseInt(secs, 10);
   if (!EXTEND_DURATIONS.includes(secs)) secs = 6;
   _extendSec = secs;
+  window._extendSec = secs;
   studioExtend.setDuration(secs, chip);
   if (window.PercfectPrices) PercfectPrices.refresh();
 }
