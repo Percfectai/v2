@@ -2099,12 +2099,39 @@ def picture_percfect_generate_logo():
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "picture_logo", payload)))
 
 
+
+# ── Thin navigation hubs (buttons only — real work lives in blueprints) ──
+@app.route("/")
+def index():
+    """Homepage."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
+
+@app.route("/create")
+@app.route("/studios/create")
+def create_hub_page():
+    """Create buttons → Pics · Productions · Vids."""
+    return Response(_layout_page_html("create"), mimetype="text/html")
+
+@app.route("/build")
+@app.route("/studios/build")
+def build_hub_page():
+    """Build buttons → Cards · Comics · Character."""
+    return Response(_layout_page_html("build-hub"), mimetype="text/html")
+
+@app.route("/play")
+@app.route("/studios/play")
+def play_hub_page():
+    """Play buttons → Arena · 3-D."""
+    return Response(_layout_page_html("play"), mimetype="text/html")
+
+@app.route("/re-up")
+@app.route("/reup")
+@app.route("/studios/re-up")
+def reup_hub_page():
+    """Re-Up hub."""
+    return render_template("reup.html")
+
 # Page blueprints — app.py only registers; each page lives in its own .py
-try:
-    import hub_pages as _hub_pages
-    _hub_pages.init_app(app)
-except Exception as _hub_err:
-    app.logger.exception("hub_pages init failed: %s", _hub_err)
 try:
     import percfect_pics as _pics
     _pics.init_app(app)
@@ -2115,6 +2142,21 @@ try:
     _vids.init_app(app)
 except Exception as _vids_err:
     app.logger.exception("percfect_vids init failed: %s", _vids_err)
+try:
+    import percfect_comics as _comics
+    _comics.init_app(app)
+except Exception as _comics_err:
+    app.logger.exception("percfect_comics init failed: %s", _comics_err)
+try:
+    import percfect_characters as _chars
+    _chars.init_app(app)
+except Exception as _chars_err:
+    app.logger.exception("percfect_characters init failed: %s", _chars_err)
+try:
+    import arena as _arena
+    _arena.init_app(app)
+except Exception as _arena_err:
+    app.logger.exception("arena init failed: %s", _arena_err)
 try:
     import studios_hub as _studios
     _studios.init_app(app)
