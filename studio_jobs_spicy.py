@@ -110,7 +110,7 @@ VIDEO_MODELS = {
     },
 }
 SITE_RESOLUTIONS = ("480p", "720p", "1080p")
-ASPECT_RATIOS = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+ASPECT_RATIOS = ("auto","16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
 MAX_SECONDS = 30
 
 
