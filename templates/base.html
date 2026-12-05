@@ -597,8 +597,20 @@ textarea.form-control { resize: vertical; min-height: 96px; }
       }
       if (data.pending) {
         const el = document.getElementById('su-error');
-        el.textContent = 'Check your email and click the link to finish creating your account.';
+        el.textContent = 'We emailed you a 4-digit code and a link. Enter the code below, or tap the link.';
         el.style.display = ''; el.style.color = '#4cd08a';
+        if (!document.getElementById('su-code')) {
+          const box = document.createElement('div');
+          box.innerHTML = '<input id="su-code" inputmode="numeric" maxlength="4" autocomplete="one-time-code" placeholder="0000" style="font-size:24px;letter-spacing:8px;text-align:center;width:150px;margin:10px auto;display:block"><button type="button" id="su-code-btn" class="btn btn-primary">Verify</button>';
+          el.after(box);
+          document.getElementById('su-code-btn').onclick = async () => {
+            const r2 = await fetch('/auth/verify-code', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pid: data.pid, code: document.getElementById('su-code').value})});
+            const d2 = await r2.json();
+            if (!r2.ok) { el.textContent = d2.error || "That code isn't right."; el.style.color = '#ff7a7a'; return; }
+            bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+            if (typeof onAuthSuccess === 'function') onAuthSuccess(d2); else location.reload();
+          };
+        }
         btn.textContent = 'Email sent'; return;
       }
       bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
