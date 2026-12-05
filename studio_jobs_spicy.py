@@ -2,7 +2,7 @@
 studio_jobs_spicy.py — Spicy generate, extend and their prices.
 
 Routing (picked automatically from how many reference images the user loaded):
-  Image  · no reference   → alibaba/z-image-spicy/text-to-image
+  Image  · no reference   → alibaba/z-image-spicy-pro/text-to-image
   Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
   Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
@@ -33,14 +33,14 @@ log = logging.getLogger("studio_jobs_spicy")
 # rounded up to the nearest cent (1 credit = 1 cent). Was 10x; lowered to 4x.
 SPICY_MARKUP = 4
 
-IMAGE_TEXT_MODEL = "alibaba/z-image-spicy/text-to-image"
+IMAGE_TEXT_MODEL = "alibaba/z-image-spicy-pro/text-to-image"
 IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
 IMAGE_MULTI_REF_MODEL = "bytedance/seedream-4.5/edit"
 IMAGE_MULTI_REF_MAX = 14
 VIDEO_MULTI_REF_MAX = 9
 
 IMAGE_RATES = {
-    IMAGE_TEXT_MODEL: 0.01235,
+    IMAGE_TEXT_MODEL: 0.019,
     IMAGE_ONE_REF_MODEL: 0.038,
     IMAGE_MULTI_REF_MODEL: 0.04,
 }
@@ -475,7 +475,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     """Spicy picture generation.
 
       references → bytedance/seedream-4.5/edit  (image-to-image, 1–14 refs)
-      none       → alibaba/z-image-spicy/text-to-image
+      none       → alibaba/z-image-spicy-pro/text-to-image
 
     Every reference is first resized and stored privately, then sent as a short-lived
     signed URL (see _clean_refs / app._prepare_spicy_ref). If a reference is supplied but
