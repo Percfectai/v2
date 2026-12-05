@@ -2174,6 +2174,11 @@ try:
     _stripe_credits.init_app(app)
 except Exception as _stripe_err:
     app.logger.exception("stripe_credits init failed: %s", _stripe_err)
+try:
+    import promo_offers as _promo
+    _promo.init_app(app)
+except Exception as _promo_err:
+    app.logger.exception("promo_offers init failed: %s", _promo_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
