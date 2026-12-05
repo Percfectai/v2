@@ -149,7 +149,7 @@ def _track_email(email, username=None, opt_in=False, verified=False, user_id=Non
             row["verified"] = True
             row["user_id"] = user_id
             row["verified_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        supabase.table("email_leads").upsert(row, on_conflict="email").execute()
+        current_app.supabase.table("email_leads").upsert(row, on_conflict="email").execute()
     except Exception:
         current_app.logger.exception("email_leads upsert failed")
 
