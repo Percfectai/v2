@@ -2236,7 +2236,7 @@ def _bind_shared_app_globals():
     # (arena holds _reclaim_pending_videos / _apply_style / generate_image_xai, etc.),
     # then let this module's own globals win on any name defined in both.
     merged = {}
-    for _src in ("credit_wallet", "three_d_character_gen", "card_studio", "arena"):
+    for _src in ("credit_wallet", "three_d_character_gen", "card_studio", "arena", "promo_offers"):
         try:
             merged.update({k: v for k, v in vars(importlib.import_module(_src)).items()
                            if not k.startswith("__")})
