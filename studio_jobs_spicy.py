@@ -29,7 +29,9 @@ from credit_wallet import CREDIT_USD, credit_balance, deduct_update, add_credits
 
 log = logging.getLogger("studio_jobs_spicy")
 
-SPICY_MARKUP = 10
+# Owner rule (2026-12-05): credits = provider USD/sec x this markup x duration,
+# rounded up to the nearest cent (1 credit = 1 cent). Was 10x; lowered to 4x.
+SPICY_MARKUP = 4
 
 IMAGE_TEXT_MODEL = "alibaba/z-image-spicy/text-to-image"
 IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
