@@ -1757,7 +1757,7 @@ def credits_page():
     """Credits purchase UI — send logged-out visitors to create an account first."""
     if not current_user.is_authenticated:
         return redirect(url_for("register", next="/credits"))
-    return buy_credits()
+    return redirect(url_for("stripe_credits.buy_credits"))
 
 
 @app.route("/welcome")
