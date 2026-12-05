@@ -221,14 +221,19 @@ app.supabase = supabase
 
 from studio_jobs import StudioJobRunner
 from studio_enqueue import enqueue, async_payload
-try:
-    import character_shop as char_shop
-except Exception as _char_shop_err:
-    char_shop = None
-    try:
-        app.logger.warning("character_shop import failed (broken blueprint): %s", _char_shop_err)
-    except Exception:
-        pass
+from arena_helpers import _apply_spend
+from card_helpers import (
+    CARD_FRAMES, CARD_RARITIES, CARD_SPIN_CREDITS, CARD_STATIC_CREDITS,
+    CARD_THEMES, TRADING_CARD_BUY_CREDITS,
+)
+
+
+def _studio_user_credits(*args, **kwargs):
+    # lazy: studios_hub imports a lot; keep app.py importable if it ever breaks
+    from studios_hub import _studio_user_credits as _impl
+    return _impl(*args, **kwargs)
+
+
 studio_jobs = StudioJobRunner(supabase, app)
 
 # /3d Generate Character (PoYo Meshy-6 multi-image) — blueprint routes under /api/3d/*
@@ -2251,7 +2256,7 @@ def _bind_shared_app_globals():
     merged.update({k: v for k, v in globals().items() if not k.startswith("__")})
 
     for _name in (
-        "studios_hub", "card_shop", "character_shop", "stripe_credits",
+        "studios_hub", "card_shop", "stripe_credits",
         "arena", "auth_routes", "account_settings", "promo_offers",
     ):
         try:
