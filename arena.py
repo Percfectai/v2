@@ -1,5 +1,12 @@
 """Arena blueprint — hidden prompt engine and secret sauce."""
 from flask import Blueprint
+import datetime
+import json
+import os
+import requests
+from app_shared import FAL_KEY, FAL_MODEL, XAI_BASE_URL, _align_photo_prompt_and_refs, _persist_video, _public_image_url_for_xai, app, supabase
+from credit_wallet import MAX_REFERENCE_PHOTOS
+from arena_helpers import _apply_spend
 bp = Blueprint("arena", __name__)
 
 def init_app(app):
