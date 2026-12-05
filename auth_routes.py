@@ -260,13 +260,15 @@ def legal_pages():
 
 @bp.route("/register", methods=["GET", "POST"])
 def register():
+    next_url = _safe_next(request.values.get("next", ""))
+    _reg = url_for("register", next=next_url) if next_url else url_for("register")
     if request.method == "POST":
         if request.form.get("password", "") != request.form.get("confirm_password", request.form.get("password", "")):
             flash("Passwords don't match.", "danger")
-            return redirect(url_for("register"))
+            return redirect(_reg)
         if not request.form.get("confirm_18"):
             flash("You must be 18 or older and accept the Terms to create an account.", "danger")
-            return redirect(url_for("register"))
+            return redirect(_reg)
         user, err = _do_register(
             request.form.get("username", "").strip(),
             request.form.get("password", ""),
@@ -277,10 +279,10 @@ def register():
         )
         if err:
             flash(err, "danger")
-            return redirect(url_for("register"))
+            return redirect(_reg)
         login_user(user, remember=True)
-        return redirect(url_for("studios_hub.percfectstudios"))
-    return render_template("register.html")
+        return redirect(next_url or url_for("studios_hub.percfectstudios"))
+    return render_template("register.html", next_url=next_url)
 
 
 def _safe_next(url: str) -> str:

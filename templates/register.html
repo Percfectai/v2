@@ -5,6 +5,7 @@
   <h1>WELCOME TO PERCFECTAI</h1>
   <p class="sub">Sign up and start generating · 18+</p>
   <form class="panel" method="POST" action="/register">
+    <input type="hidden" name="next" value="{{ next_url or '' }}">
     <div class="field"><label for="username">Username</label>
       <input class="input" id="username" name="username" required pattern="[A-Za-z0-9_]{3,24}" title="3–24 letters, numbers or underscore" autocomplete="username"></div>
     <div class="field"><label for="email">Email</label>
