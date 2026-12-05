@@ -595,6 +595,12 @@ textarea.form-control { resize: vertical; min-height: 96px; }
         else { document.getElementById('su-error').textContent = msg; document.getElementById('su-error').style.display = ''; }
         btn.disabled = false; btn.textContent = 'Create account →'; return;
       }
+      if (data.pending) {
+        const el = document.getElementById('su-error');
+        el.textContent = 'Check your email and click the link to finish creating your account.';
+        el.style.display = ''; el.style.color = '#4cd08a';
+        btn.textContent = 'Email sent'; return;
+      }
       bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
       if (typeof onAuthSuccess === 'function') onAuthSuccess(data);
       else location.reload();
