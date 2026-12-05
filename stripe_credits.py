@@ -96,11 +96,15 @@ def buy_credits():
     if not current_user.is_authenticated:
         return redirect(url_for("register", next="/buy-credits"))
     # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
-    for code in _CANONICAL_PROMO_CODES:
-        try:
-            _ensure_canonical_promo(code)
-        except Exception:
-            pass
+    try:
+        from promo_offers import _CANONICAL_PROMO_CODES, _ensure_canonical_promo
+        for code in _CANONICAL_PROMO_CODES:
+            try:
+                _ensure_canonical_promo(code)
+            except Exception:
+                pass
+    except Exception:
+        pass
     return render_template(
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
