@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, current_app, redirect, request
 from flask_login import current_user, login_required
 from credit_wallet import credit_balance
 
@@ -231,6 +231,82 @@ def _vault_auth():
     if not ok:
         return {"ok": False, "error": "Could not generate (code VAULT-403)", "code": "VAULT-403"}, 403
     return None
+
+
+# ── One-click sign-in from percfectai.com to the vault ───────────────────────
+# The vault is a different site, so it cannot read percfectai.com cookies. Instead the
+# vault sends the browser here; if this browser is signed in we hand back a one-time,
+# 90-second token (in the URL #fragment, never logged). The vault trades it for a vault
+# session through spicy-actions, which asks /api/spicy/vault-sso-exchange to confirm the
+# SAME browser (user-agent) and network (IP) came back. Any mismatch = normal login form.
+_SSO_RETURN_OK = ("https://pornvault.si", "https://www.pornvault.si")
+_SSO_USED: dict = {}
+
+
+def _sso_ser():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(current_app.secret_key, salt="vault-sso-v1")
+
+
+def _sso_ip(raw: str = ""):
+    import ipaddress
+    ip = (raw or request.headers.get("X-Forwarded-For", request.remote_addr or "")).split(",")[0].strip()
+    try:
+        a = ipaddress.ip_address(ip)
+        return ipaddress.ip_network(f"{ip}/{24 if a.version == 4 else 64}", strict=False)
+    except ValueError:
+        return None
+
+
+def _sso_ua(raw: str = "") -> str:
+    import hashlib
+    return hashlib.sha256((raw or request.headers.get("User-Agent", "")).encode()).hexdigest()
+
+
+@spicy_gen.route("/vault-sso")
+def vault_sso():
+    ret = (request.args.get("return") or "").split("#")[0]
+    if not any(ret == b or ret.startswith(b + "/") for b in _SSO_RETURN_OK):
+        return "Not allowed", 400
+    if not current_user.is_authenticated:
+        return redirect(ret + "#sso=none")
+    import secrets
+    net = _sso_ip()
+    token = _sso_ser().dumps({
+        "uid": int(current_user.id), "ip": str(net) if net else "",
+        "ua": _sso_ua(), "n": secrets.token_urlsafe(12),
+    })
+    return redirect(ret + "#sso=" + token)
+
+
+@spicy_gen.route("/api/spicy/vault-sso-exchange", methods=["POST"])
+def vault_sso_exchange():
+    err = _vault_auth()
+    if err:
+        return err
+    import time
+    b = request.get_json(silent=True) or {}
+    try:
+        d = _sso_ser().loads(str(b.get("token") or ""), max_age=90)
+    except Exception:
+        return {"ok": False, "error": "expired"}, 400
+    now = time.time()
+    for k in [k for k, v in _SSO_USED.items() if v < now]:
+        _SSO_USED.pop(k, None)
+    if d.get("n") in _SSO_USED:
+        return {"ok": False, "error": "used"}, 400
+    _SSO_USED[d["n"]] = now + 180  # burn it even if the checks below fail
+    net = _sso_ip(str(b.get("ip") or ""))
+    if not net or str(net) != d.get("ip") or _sso_ua(str(b.get("ua") or "")) != d.get("ua"):
+        return {"ok": False, "error": "device_mismatch"}, 403
+    row = (current_app.supabase.table("users").select("id,username,display_name,is_admin")
+           .eq("id", d["uid"]).maybe_single().execute().data) or {}
+    if not row.get("id"):
+        return {"ok": False, "error": "no_user"}, 404
+    return {"ok": True, "user": {
+        "userId": int(row["id"]), "username": str(row["username"]),
+        "displayName": row.get("display_name") or None, "isAdmin": bool(row.get("is_admin")),
+    }}
 
 
 @spicy_gen.route("/api/spicy/vault-ping", methods=["POST"])
