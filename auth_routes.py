@@ -82,26 +82,49 @@ def _email_tokens():
 
 
 def _send_email(to: str, subject: str, html: str) -> bool:
+    """Send via Resend. Logs the real reason on failure.
+
+    From address: EMAIL_FROM if set, else hello@percfectai.com.
+    If that domain is not verified in Resend, retries once with
+    onboarding@resend.dev (works without a verified domain).
+    """
     key = (os.getenv("RESEND_API_KEY") or "").strip()
-    if not key or not to:
+    if not to:
+        current_app.logger.error("email send skipped: no recipient")
         return False
-    try:
-        r = requests.post(
+    if not key:
+        current_app.logger.error("email send skipped: RESEND_API_KEY is empty")
+        return False
+
+    primary = (os.getenv("EMAIL_FROM") or "PercfectAI <hello@percfectai.com>").strip()
+    fallback = "PercfectAI <onboarding@resend.dev>"
+    reply_to = (os.getenv("EMAIL_REPLY_TO") or "").strip()
+
+    def _post(from_addr: str):
+        payload = {"from": from_addr, "to": [to], "subject": subject, "html": html}
+        if reply_to:
+            payload["reply_to"] = reply_to
+        return requests.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {key}"},
-            json={
-                "from": os.getenv("EMAIL_FROM", "PercfectAI <hello@percfectai.com>"),
-                "to": [to],
-                "subject": subject,
-                "html": html,
-                **({"reply_to": os.environ["EMAIL_REPLY_TO"].strip()}
-                   if (os.getenv("EMAIL_REPLY_TO") or "").strip() else {}),
-            },
+            json=payload,
             timeout=15,
         )
-        if not r.ok:
-            current_app.logger.error("Resend send failed %s: %s", r.status_code, r.text[:300])
-        return r.ok
+
+    try:
+        r = _post(primary)
+        if r.ok:
+            return True
+        body = (r.text or "")[:400]
+        current_app.logger.error("Resend send failed %s from=%s: %s", r.status_code, primary, body)
+        # Domain / from-address not verified — retry with Resend onboarding sender.
+        if r.status_code in (403, 422) and fallback != primary:
+            r2 = _post(fallback)
+            if r2.ok:
+                current_app.logger.warning("Resend sent via fallback %s (primary domain not verified)", fallback)
+                return True
+            current_app.logger.error("Resend fallback failed %s: %s", r2.status_code, (r2.text or "")[:400])
+        return False
     except Exception:
         current_app.logger.exception("Resend send failed")
         return False
