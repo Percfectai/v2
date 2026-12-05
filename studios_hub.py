@@ -7,6 +7,14 @@ import datetime
 import json
 import base64
 import requests
+from urllib.parse import urlparse
+from credit_wallet import (_user_credits, MAX_REFERENCE_PHOTOS, extend_video_cost, photo_generate_cost, snap_extend_duration, snap_video_duration, video_cost, video_rate_for_refs, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_EXTEND_CREDITS_PER_SECOND, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_REF_CREDITS_PER_SECOND)
+from arena import EXTEND_SECONDS, _apply_split_screen_prompt, _apply_style, _parse_split_n, _photo_style_is_set, _reclaim_pending_videos
+from card_progress import _card_level_from_xp
+from media_store import _persist_image_bytes
+from percfect_characters import _serialize_character, _split_images_field
+from studio_enqueue import enqueue, async_payload
+from app_shared import (supabase, studio_jobs, reset_daily_if_needed, _align_photo_prompt_and_refs, _ensure_mp4_bytes, _ffmpeg_concat_mp4, _ffmpeg_still_jpg, _ffmpeg_trim_mp4, _get_form_image_url, _get_form_reference_slots, _layout_page_html, _persist_video_bytes, _rehost_ref_slots)
 from image_ref_tags import _normalize_image_ref_tags
 bp = Blueprint("studios_hub", __name__)
 

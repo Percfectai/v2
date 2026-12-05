@@ -71,13 +71,3 @@ def _normalize_image_ref_tags(text: str) -> str:
         out,
     )
     return out
-
-
-def _user_credits(row) -> int:
-    return credit_balance(row)
-
-
-def _grant_credits(user_id, amount: int) -> None:
-    res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
-    row = res.data or {"picture_credits": 0, "video_credits": 0}
-    supabase.table("users").update(add_credits_update(row, amount)).eq("id", user_id).execute()
