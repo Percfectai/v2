@@ -471,6 +471,29 @@ def _create(user_id, payload: dict, kind: str, model: str, input_payload: dict, 
 SEEDREAM_ASPECTS = ("1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9")
 
 
+def _closest_aspect(url: str) -> str:
+    """The Seedream shape closest to the reference photo's own shape ('' if it can't be read).
+    Seedream makes a 1:1 square when no ratio is sent, which squashes any photo that isn't square."""
+    try:
+        import requests
+        from io import BytesIO
+        from PIL import Image
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+        w, h = Image.open(BytesIO(r.content)).size
+        if not w or not h:
+            return ""
+
+        def gap(a):
+            x, y = a.split(":")
+            return abs(math.log((w / h) / (int(x) / int(y))))
+
+        return min(SEEDREAM_ASPECTS, key=gap)
+    except Exception:
+        log.exception("reference shape lookup failed")
+        return ""
+
+
 def run_spicy_image(user_id, payload: dict) -> dict:
     """Spicy picture generation.
 
@@ -505,6 +528,8 @@ def run_spicy_image(user_id, payload: dict) -> dict:
             "image_urls": refs,
             "resolution": size if size in ("2k", "4k") else "2k",
         }
+        if aspect not in SEEDREAM_ASPECTS:
+            aspect = _closest_aspect(refs[0])  # Auto: follow the photo, never the 1:1 default
         if aspect in SEEDREAM_ASPECTS:
             inp["aspect_ratio"] = aspect
     else:
