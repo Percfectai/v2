@@ -7,6 +7,7 @@ import datetime
 import json
 import base64
 import requests
+from typing import Optional
 bp = Blueprint("promo_offers", __name__)
 
 def init_app(app):
