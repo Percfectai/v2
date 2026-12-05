@@ -531,8 +531,8 @@ def verify_signup(token):
         flash(err, "danger")
         return redirect(url_for("login"))
     login_user(user, remember=True)
-    flash("Email verified. Your account is ready.", "success")
-    return redirect(url_for("studios_hub.percfectstudios"))
+    flash("Email verified. Grab some credits to start creating.", "success")
+    return redirect("/buy-credits")
 
 
 @bp.route("/verify-email/<token>")
