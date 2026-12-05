@@ -145,9 +145,10 @@ def _track_email(email, username=None, opt_in=False, verified=False, user_id=Non
         row = {"email": email, "username": username}
         if opt_in:
             row["marketing_opt_in"] = True
+        if user_id is not None:
+            row["user_id"] = user_id
         if verified:
             row["verified"] = True
-            row["user_id"] = user_id
             row["verified_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         current_app.supabase.table("email_leads").upsert(row, on_conflict="email").execute()
     except Exception:
@@ -235,11 +236,16 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
     }
     token = _email_tokens().dumps(pending)
     if not _send_signup_email(token, pending):
-        return None, "We couldn't send the verification email. Please try again in a few minutes."
+        # Mail is down or not set up. Don't lock people out: create the account now,
+        # flagged unverified. Set REQUIRE_EMAIL_VERIFY=1 on Render to refuse instead.
+        if (os.getenv("REQUIRE_EMAIL_VERIFY") or "").strip() in ("1", "true", "yes"):
+            return None, "We couldn't send the verification email. Please try again in a few minutes."
+        current_app.logger.warning("signup email could not be sent; created %s unverified", username)
+        return _finish_signup(pending, verified=False)
     return token, None
 
 
-def _finish_signup(data):
+def _finish_signup(data, verified=True):
     """Step 2: the emailed link was clicked. Create the row (email already proven)."""
     username, email = data["username"], data["email"]
     if supabase.table("users").select("id").eq("username", username).execute().data:
@@ -257,7 +263,8 @@ def _finish_signup(data):
         "video_credits": 0, "signup_ip": data.get("ip"),
         "images_today": 0, "videos_today": 0, "last_reset": now,
         "api_key1": str(uuid.uuid4()), "api_key2": str(uuid.uuid4()),
-        "is_adult": True, "email_verified": True, "email_verified_at": now,
+        "is_adult": True, "email_verified": bool(verified),
+        "email_verified_at": now if verified else None,
     }
     try:
         result = supabase.table("users").insert(row).execute()
@@ -268,7 +275,7 @@ def _finish_signup(data):
     new_user = User(result.data[0])
     if data.get("mkt"):
         _set_marketing_opt_in(new_user.id, True)
-    _track_email(email, username, opt_in=bool(data.get("mkt")), verified=True, user_id=new_user.id)
+    _track_email(email, username, opt_in=bool(data.get("mkt")), verified=bool(verified), user_id=new_user.id)
     return new_user, None
 
 
@@ -370,6 +377,9 @@ def register():
         if err:
             flash(err, "danger")
             return redirect(url_for("register"))
+        if not isinstance(user, str):
+            login_user(user, remember=True)
+            return redirect(url_for("studios_hub.percfectstudios"))
         return render_template_string(_CODE_PAGE, pid=user)
     return render_template("register.html")
 
@@ -540,6 +550,12 @@ def auth_register_ajax():
     )
     if err:
         return jsonify({"error": err}), 400
+    if not isinstance(user, str):
+        login_user(user, remember=True)
+        total = int(user.picture_credits or 0) + int(user.video_credits or 0)
+        return jsonify({"ok": True, "username": user.username, "credits": total,
+                        "picture_credits": total, "video_credits": 0, "tickets": 0,
+                        "email_verified": False})
     return jsonify({"ok": True, "pending": True, "pid": user,
                     "message": "Check your email and click the link to finish creating your account."})
 
