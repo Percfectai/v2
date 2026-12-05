@@ -138,6 +138,22 @@ def _set_marketing_opt_in(user_id, on: bool) -> None:
         current_app.logger.exception("marketing_opt_in update failed (migration run?)")
 
 
+def _track_email(email, username=None, opt_in=False, verified=False, user_id=None):
+    """Mailing list: remember every email address typed into sign-up. Never blocks sign-up.
+    marketing_opt_in is only ever turned ON here (the checkbox), never back off."""
+    try:
+        row = {"email": email, "username": username}
+        if opt_in:
+            row["marketing_opt_in"] = True
+        if verified:
+            row["verified"] = True
+            row["user_id"] = user_id
+            row["verified_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        supabase.table("email_leads").upsert(row, on_conflict="email").execute()
+    except Exception:
+        current_app.logger.exception("email_leads upsert failed")
+
+
 _CODE_FAILS: dict = {}
 _CODE_MAX_FAILS = 5
 _CODE_TTL = 3600
@@ -197,6 +213,7 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         return None, f"You must be at least {MIN_ACCOUNT_AGE_YEARS} to register."
     if not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
         return None, "Enter a valid email address."
+    _track_email(email, username, opt_in=marketing_opt_in)
     if not re.match(r'^[a-zA-Z0-9_]{3,24}$', username):
         return None, "Username must be 3–24 characters: letters, numbers or underscore."
     from password_reset import _password_errors
@@ -251,6 +268,7 @@ def _finish_signup(data):
     new_user = User(result.data[0])
     if data.get("mkt"):
         _set_marketing_opt_in(new_user.id, True)
+    _track_email(email, username, opt_in=bool(data.get("mkt")), verified=True, user_id=new_user.id)
     return new_user, None
 
 
