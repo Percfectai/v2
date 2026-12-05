@@ -173,6 +173,10 @@
           }
           throw new Error('Session expired — refresh the page and log in again.');
         }
+        if (res.status === 402 || /out of credits|buy credits/i.test(msg)) {
+          location.href = (data && data.redirect) || '/buy-credits';
+          return;
+        }
         throw new Error(msg || 'Log in to continue.');
       }
 
