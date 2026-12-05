@@ -1,5 +1,5 @@
 """
-studio_jobs_spicy.py — Spicy generate, extend and their prices.
+studio_jobs_spicy.py — Spicy generate, extend, and their prices.
 
 Routing (picked automatically from how many reference images the user loaded):
   Image  · no reference   → alibaba/z-image-spicy-pro/text-to-image
@@ -125,9 +125,9 @@ def usd_to_credits(usd: float) -> int:
 
 
 def _model_https(urls) -> list:
-    """The only thing a Spicy model input may contain for a reference photo: an https URL.
+    """The only thing a Spicy model input may contain for a reference photo: an HTTPS URL.
 
-    Data URIs, blob links and raw uploads are converted earlier (_prepare_spicy_ref).
+    Data URIs, blob links, and raw uploads are converted earlier (_prepare_spicy_ref).
     If one still slips through, it is dropped here so it is never written into the
     model script.
     """
@@ -142,7 +142,7 @@ def _model_https(urls) -> list:
 def _clean_refs(payload: dict, user_id=None) -> list:
     """Normalise reference images into private, resized, signed HTTPS URLs SpicyAPI can
     fetch. A local file arrives as a data: URI, which SpicyAPI can't read for anything but a
-    tiny image, so each ref is resized and stored privately and we send a short-lived signed
+    tiny image, so each ref is resized and stored privately, and we send a short-lived signed
     link. A ref that can't be prepared is dropped, so the caller never charges for one the
     model would ignore."""
     refs = payload.get("image_urls") or []
@@ -495,7 +495,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     Every reference is stored as a signed HTTPS URL first (original pixels when the
     file is already a normal upright JPEG, PNG or WebP). Only that URL is placed in
     the model input. If a reference is supplied but can't be prepared, the job is
-    refused before any credits are charged."""
+    refused before any credits are charged.
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
         raise SpicyUserError("Write a prompt first.")
@@ -614,7 +614,7 @@ def _register_spicy_handlers():
         for kind, fn in SPICY_HANDLERS.items():
             TASK_HANDLERS[kind] = fn
     except Exception as e:
-        log.warning("spicy handler registration failed: %s", e)
+        log.warning(“Spicy handler registration failed: %s", e)
 
 
 _register_spicy_handlers()
