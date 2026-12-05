@@ -143,12 +143,46 @@ _CODE_MAX_FAILS = 5
 _CODE_TTL = 3600
 
 
-def _signup_code(pid: str) -> str:
-    """4-digit code derived from the pending-signup token with the server secret.
-    The browser holds the token but cannot compute the code; only the email has it."""
-    key = str(current_app.secret_key).encode()
-    h = hmac.new(key, ("signup-code:" + pid).encode(), hashlib.sha256).digest()
-    return f"{int.from_bytes(h[:4], 'big') % 10000:04d}"
+_SIGNUP_CODES: dict = {}
+
+
+def _new_signup_code(pid: str) -> str:
+    """A fresh random 5-digit code for this signup. Only the email has it; each send
+    replaces the last one, so an older code stops working."""
+    import secrets, time
+    code = str(10000 + secrets.randbelow(90000))
+    _SIGNUP_CODES[hashlib.sha256(pid.encode()).hexdigest()] = (code, time.time() + _CODE_TTL)
+    if len(_SIGNUP_CODES) > 5000:
+        now = time.time()
+        for k in [k for k, v in _SIGNUP_CODES.items() if v[1] < now]:
+            _SIGNUP_CODES.pop(k, None)
+    return code
+
+
+def _code_matches(pid: str, code: str) -> bool:
+    import time
+    item = _SIGNUP_CODES.get(hashlib.sha256(pid.encode()).hexdigest())
+    return bool(item) and item[1] >= time.time() and hmac.compare_digest(code, item[0])
+
+
+def _send_signup_email(token: str, pending: dict) -> bool:
+    code = _new_signup_code(token)
+    link = f"{_site_base_url()}/verify-signup/{token}"
+    html = (
+        f"<p>Hi {pending['username']},</p>"
+        f"<p>Your verification code is:</p>"
+        f'<p style="font-size:32px;letter-spacing:8px;font-weight:800">{code}</p>'
+        f"<p>Enter it on the sign-up page, or just tap the button:</p>"
+        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
+        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify and create my account</a></p>'
+        f"<p style=\"color:#888;font-size:12px\">The code works for 1 hour, the link for 24 hours. If you didn't sign up, ignore this email.</p>"
+    )
+    return _send_email(pending["email"], "Verify your PercfectAI email", html)
+
+
+_RESENDS: dict = {}
+_RESEND_MAX = 5
+_RESEND_GAP = 30
 
 
 def _do_register(username, password, birthday="", ip=None, email=None, marketing_opt_in=False):
@@ -183,18 +217,7 @@ def _do_register(username, password, birthday="", ip=None, email=None, marketing
         "ip": ip, "mkt": bool(marketing_opt_in),
     }
     token = _email_tokens().dumps(pending)
-    code = _signup_code(token)
-    link = f"{_site_base_url()}/verify-signup/{token}"
-    html = (
-        f"<p>Hi {username},</p>"
-        f"<p>Your verification code is:</p>"
-        f'<p style="font-size:32px;letter-spacing:8px;font-weight:800">{code}</p>'
-        f"<p>Enter it on the sign-up page, or just tap the button:</p>"
-        f'<p><a href="{link}" style="display:inline-block;padding:12px 22px;border-radius:10px;'
-        f'background:#2b7fd4;color:#fff;text-decoration:none;font-weight:700">Verify and create my account</a></p>'
-        f"<p style=\"color:#888;font-size:12px\">The code works for 1 hour, the link for 24 hours. If you didn't sign up, ignore this email.</p>"
-    )
-    if not _send_email(email, "Verify your PercfectAI email", html):
+    if not _send_signup_email(token, pending):
         return None, "We couldn't send the verification email. Please try again in a few minutes."
     return token, None
 
@@ -295,13 +318,18 @@ def legal_pages():
 _CODE_PAGE = """<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>
 <body style='font-family:sans-serif;background:#0b1220;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0'>
 <form id=f style='text-align:center;padding:24px;max-width:340px'>
-<h2>Check your email</h2><p>We sent a 4-digit code and a link. Enter the code or tap the link.</p>
-<input id=c inputmode=numeric maxlength=4 autocomplete=one-time-code placeholder='0000' style='font-size:28px;letter-spacing:10px;text-align:center;width:160px;padding:10px;border-radius:10px;border:1px solid #345;background:#111b2e;color:#fff'>
+<h2>Check your email</h2><p>We sent a 5-digit code and a link. Enter the code or tap the link.</p>
+<input id=c inputmode=numeric maxlength=5 autocomplete=one-time-code placeholder='00000' style='font-size:28px;letter-spacing:10px;text-align:center;width:200px;padding:10px;border-radius:10px;border:1px solid #345;background:#111b2e;color:#fff'>
 <p id=e style='color:#ff7a7a;min-height:1.2em'></p>
-<button style='padding:12px 22px;border:0;border-radius:10px;background:#2b7fd4;color:#fff;font-weight:700'>Verify</button></form>
+<button style='padding:12px 22px;border:0;border-radius:10px;background:#2b7fd4;color:#fff;font-weight:700'>Verify</button>
+<p style='margin-top:18px'><a href=# id=rs style='color:#7cb8ff'>Resend email</a> &middot; <a href='/register' style='color:#7cb8ff'>Change email</a></p></form>
 <script>document.getElementById('f').onsubmit=async function(ev){ev.preventDefault();
 var r=await fetch('/auth/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }},code:document.getElementById('c').value})});
-var d=await r.json();if(r.ok){location.href='/studios'}else{document.getElementById('e').textContent=d.error||'Wrong code.'}};</script>"""
+var d=await r.json();if(r.ok){location.href='/studios'}else{document.getElementById('e').textContent=d.error||'Wrong code.'}};
+document.getElementById('rs').onclick=async function(ev){ev.preventDefault();
+var r=await fetch('/auth/resend-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:{{ pid|tojson }}})});
+var d=await r.json();document.getElementById('e').style.color=r.ok?'#4cd08a':'#ff7a7a';
+document.getElementById('e').textContent=r.ok?('Sent again. '+d.left+' resend'+(d.left==1?'':'s')+' left.'):(d.error||'Could not resend.')};</script>"""
 
 
 @bp.route("/register", methods=["GET", "POST"])
@@ -350,12 +378,36 @@ def login():
     return render_template("login.html", next_url=next_url)
 
 
+@bp.route("/auth/resend-code", methods=["POST"])
+def auth_resend_code():
+    import time
+    pid = str((request.get_json(silent=True) or {}).get("pid") or "")
+    try:
+        pending = _email_tokens().loads(pid, max_age=_CODE_TTL)
+        assert pending.get("do") == "signup"
+    except Exception:
+        return jsonify({"error": "That sign-up expired. Please start again."}), 400
+    key = hashlib.sha256(pid.encode()).hexdigest()
+    n, last = _RESENDS.get(key, (0, 0.0))
+    if n >= _RESEND_MAX:
+        return jsonify({"error": "No more resends. Change your email or start again.", "left": 0}), 429
+    wait = int(_RESEND_GAP - (time.time() - last))
+    if wait > 0:
+        return jsonify({"error": f"Please wait {wait}s before resending.", "left": _RESEND_MAX - n}), 429
+    if not _send_signup_email(pid, pending):
+        return jsonify({"error": "We couldn't send the email. Try again shortly.", "left": _RESEND_MAX - n}), 502
+    _RESENDS[key] = (n + 1, time.time())
+    _CODE_FAILS.pop(key, None)
+    return jsonify({"ok": True, "left": _RESEND_MAX - n - 1, "email": pending["email"]})
+
+
 @bp.route("/auth/verify-code", methods=["POST"])
 def auth_verify_code():
     data = request.get_json(silent=True) or {}
     pid = str(data.get("pid") or "")
     code = str(data.get("code") or "").strip()
     fkey = hashlib.sha256(pid.encode()).hexdigest()
+    pid_key = fkey
     if _CODE_FAILS.get(fkey, 0) >= _CODE_MAX_FAILS:
         return jsonify({"error": "Too many wrong codes. Please sign up again."}), 429
     try:
@@ -363,7 +415,9 @@ def auth_verify_code():
         assert pending.get("do") == "signup"
     except Exception:
         return jsonify({"error": "That code has expired. Please sign up again."}), 400
-    if not hmac.compare_digest(code, _signup_code(pid)):
+    if pid_key not in _SIGNUP_CODES:
+        return jsonify({"error": "That code expired. Tap Resend email for a new one."}), 400
+    if not _code_matches(pid, code):
         _CODE_FAILS[fkey] = _CODE_FAILS.get(fkey, 0) + 1
         return jsonify({"error": "That code isn't right."}), 400
     _CODE_FAILS.pop(fkey, None)
