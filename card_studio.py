@@ -1185,3 +1185,493 @@ def roster():
 def init_app(flask_app) -> None:
     if bp.name not in getattr(flask_app, "blueprints", {}):
         flask_app.register_blueprint(bp)
+
+
+
+# ── Battle Cards (/studios/battle-cards/*) ──────────────────────────────────
+# Restored from app.py (removed in baf2462 without being moved), which left the
+# Battle Cards page and its generate / buy-tickets calls 404. Copied function by
+# function. The fight video runs in the "arena" task handler (source=battle_cards).
+from flask import render_template
+from app_shared import (
+    _grant_tickets, _persist_data_uri, _spend_tickets, _user_tickets, app,
+    reset_daily_if_needed, studio_jobs, supabase,
+)
+from arena_helpers import (
+    ARENA_BG_BY_KEY, BATTLE_ARENAS, _apply_spend, _load_background_image,
+    composite_characters, composite_on_background,
+)
+from card_helpers import CARD_BATTLE_XP, character_card_stats
+from card_progress import CARD_MAX_LEVEL, _card_abilities_catalog, character_card_progress
+from character_helpers import _primaries_for_ids, _serialize_character
+from credit_wallet import (
+    CREDITS_PER_TICKET, DAILY_FREE_TICKETS, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND,
+    _user_credits, battle_loss_refund, battle_ticket_cost, battle_ticket_payout, battle_ticket_win,
+)
+from studio_enqueue import async_payload, enqueue
+
+
+@bp.route("/studios/battle-cards")
+def battle_cards_page():
+    """Battle Cards — fight with tickets. Human vs Human (2 cards) or vs AI."""
+    user_data = None
+    bal = 0
+    tickets = 0
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
+            user_data = res.data
+            bal = _user_credits(user_data)
+            tickets = _user_tickets(user_data)
+        except Exception:
+            try:
+                res = supabase.table("users").select(
+                    "picture_credits,video_credits"
+                ).eq("id", current_user.id).single().execute()
+                user_data = res.data
+                bal = _user_credits(user_data)
+            except Exception:
+                user_data = None
+    backgrounds = [{"key": k, "label": ARENA_BG_BY_KEY[k]["label"]} for k in BATTLE_ARENAS]
+    return render_template(
+        "battle_cards.html",
+        user=user_data,
+        balance=bal,
+        tickets=tickets,
+        backgrounds=backgrounds,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+        logged_in=bool(current_user.is_authenticated),
+        ticket_cost={6: battle_ticket_cost(6), 10: battle_ticket_cost(10), 15: battle_ticket_cost(15)},
+        ticket_win={6: battle_ticket_win(6), 10: battle_ticket_win(10), 15: battle_ticket_win(15)},
+        credits_per_ticket=CREDITS_PER_TICKET,
+        daily_free_tickets=DAILY_FREE_TICKETS,
+    )
+
+
+@bp.route("/studios/battle-cards/buy-tickets", methods=["POST"])
+@login_required
+def battle_cards_buy_tickets():
+    """Spend credits → tickets. Default 5 credits per ticket."""
+    reset_daily_if_needed(current_user.id)
+    body = request.get_json(silent=True) or {}
+    try:
+        n = int(body.get("amount") or request.form.get("amount") or 1)
+    except (TypeError, ValueError):
+        n = 1
+    n = max(1, min(100, n))
+    rate = int(CREDITS_PER_TICKET)
+    cost = n * rate
+    res = supabase.table("users").select(
+        "picture_credits,video_credits,tickets"
+    ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+    if not current_user.is_admin and _user_credits(user_data) < cost:
+        return jsonify({
+            "error": f"Need {cost} credits for {n} ticket(s) ({rate} cr each) — you have {_user_credits(user_data)}.",
+            "needed": cost,
+            "balance": _user_credits(user_data),
+        }), 402
+    if not current_user.is_admin:
+        if not _apply_spend(current_user.id, user_data, cost):
+            return jsonify({"error": "Could not charge credits."}), 402
+    new_tix = _grant_tickets(current_user.id, n, "bought")
+    return jsonify({
+        "ok": True,
+        "bought": n,
+        "credits_spent": 0 if current_user.is_admin else cost,
+        "tickets": new_tix,
+        "credits": max(0, _user_credits(user_data) - (0 if current_user.is_admin else cost)),
+        "message": f"+{n} ticket(s) · {cost} credits",
+    })
+
+
+def _battle_ai_opponent(exclude_id=None) -> dict:
+    """Pick an AI opponent: prefer shop listing, else stock fighter with theme art."""
+    # (The premade character shop that used to supply AI opponents is gone.)
+    # Fallback stock AI using theme scene as stand-in art
+    import random
+    roster = [
+        ("Iron Shade", "male", "/static/assets/cards/themes/dc/scene.jpg"),
+        ("Crimson Bolt", "male", "/static/assets/cards/themes/marvel/scene.jpg"),
+        ("Night Venom", "female", "/static/assets/cards/themes/villain/scene.jpg"),
+        ("Crown Frost", "female", "/static/assets/cards/themes/princess/scene.jpg"),
+        ("Pixel Knight", "male", "/static/assets/cards/themes/nintendo/scene.jpg"),
+        ("Winter Blade", "male", "/static/assets/cards/themes/got/scene.jpg"),
+    ]
+    name, gender, img = random.choice(roster)
+    cid = f"ai-stock-{name.replace(' ', '-').lower()}"
+    return {
+        "id": cid,
+        "name": name + " (AI)",
+        "gender": gender,
+        "primary_image_url": img,
+        "images": [img],
+        "is_ai": True,
+        "stats": character_card_stats(cid, name, gender),
+    }
+
+
+def _battle_winner_from_stats(stats_a: dict, stats_b: dict, name_a: str, name_b: str) -> dict:
+    """Pick winner by total stats (tie → slight edge to higher Attack)."""
+    def tot(s):
+        return sum(int(v) for v in (s or {}).values() if str(v).isdigit() or isinstance(v, (int, float)))
+    ta, tb = tot(stats_a), tot(stats_b)
+    if ta > tb:
+        return {"side": 0, "name": name_a, "total": ta}
+    if tb > ta:
+        return {"side": 1, "name": name_b, "total": tb}
+    aa = int((stats_a or {}).get("Attack") or 0)
+    ab = int((stats_b or {}).get("Attack") or 0)
+    if aa >= ab:
+        return {"side": 0, "name": name_a, "total": ta, "tiebreak": "attack"}
+    return {"side": 1, "name": name_b, "total": tb, "tiebreak": "attack"}
+
+
+def _battle_resolve(a: dict, b: dict, finisher: str = "", rolls=None) -> dict:
+    """Dice + skills (handoff sept 18, Part 2). a/b: {name, level, stats{}, skills[4]{name, text}}.
+
+    Each side rolls one die. 1-4: that level's skill, or the highest unlocked one below it.
+    5: no skill. 6: pick any unlocked skill (the one that helps most). Level 4 + a 6: the
+    finisher, an automatic win. Effects: L1 weakest stat +50 (never wins on its own), L2 the
+    opponent's strongest stat -> 0, L3 all stats +50, L4 automatic win vs a lower level; vs
+    another level 4 it plays the strongest stat (+50) instead.
+    """
+    import random
+
+    def apply(sa, sb):
+        A, B = dict(a["stats"]), dict(b["stats"])
+        auto = [False, False]
+        for side, (me, skill, opp_level) in enumerate(((A, sa, b["level"]), (B, sb, a["level"]))):
+            if not me:
+                continue
+            if skill == 1:
+                me[min(me, key=me.get)] += 50
+            elif skill == 3:
+                for k in me:
+                    me[k] += 50
+            elif skill == 4:
+                if opp_level < 4:
+                    auto[side] = True
+                else:
+                    me[max(me, key=me.get)] += 50
+        # Shutdowns land after the boosts, on the other side's strongest stat.
+        if sa == 2 and B:
+            B[max(B, key=B.get)] = 0
+        if sb == 2 and A:
+            A[max(A, key=A.get)] = 0
+        return A, B, auto
+
+    def decide(sa, sb, fin):
+        A, B, auto = apply(sa, sb)
+        auto = [auto[0] or fin[0], auto[1] or fin[1]]
+        if auto[0] != auto[1]:
+            return (0 if auto[0] else 1), A, B
+        ta, tb = sum(A.values()), sum(B.values())
+        if ta != tb:
+            return (0 if ta > tb else 1), A, B
+        aa, ab = A.get("Attack", 0), B.get("Attack", 0)
+        if aa != ab:
+            return (0 if aa > ab else 1), A, B
+        return None, A, B
+
+    def best_pick(side, level, other, fin):
+        best, best_key = 1, None
+        for s in range(1, level + 1):
+            w, A, B = decide(*((s, other) if side == 0 else (other, s)), fin)
+            margin = sum(A.values()) - sum(B.values())
+            key = (w == side, margin if side == 0 else -margin)
+            if best_key is None or key > best_key:
+                best, best_key = s, key
+        return best
+
+    levels = [max(1, min(4, int(a["level"]))), max(1, min(4, int(b["level"])))]
+    rolls = [int(r) for r in rolls] if rolls else [random.randint(1, 6), random.randint(1, 6)]
+    fin = [rolls[i] == 6 and levels[i] >= 4 for i in (0, 1)]
+    skills = [min(r, lv) if r <= 4 else 0 for r, lv in zip(rolls, levels)]
+    if rolls[0] == 6 and not fin[0]:
+        skills[0] = best_pick(0, levels[0], skills[1] or (levels[1] if rolls[1] == 6 and not fin[1] else 0), fin)
+    if rolls[1] == 6 and not fin[1]:
+        skills[1] = best_pick(1, levels[1], skills[0], fin)
+    side, A, B = decide(skills[0], skills[1], fin)
+    if side is None:
+        side = random.randint(0, 1)
+    winner = a if side == 0 else b
+
+    def beat(f, roll, skill, is_fin, custom):
+        if is_fin:
+            return f"{f['name']} rolls a 6 at max level and lands the finisher: {custom or f['skills'][3]['text']}"
+        if not skill:
+            return f"{f['name']} rolls a 5: no special skill this round."
+        s = f["skills"][skill - 1]
+        return f"{f['name']} rolls {roll} and uses {s['name']}: {s['text']}"
+
+    story = " ".join([
+        beat(a, rolls[0], skills[0], fin[0], finisher),
+        beat(b, rolls[1], skills[1], fin[1], ""),
+        f"{winner['name']} wins.",
+    ])
+    return {
+        "side": side,
+        "name": winner["name"],
+        "rolls": rolls,
+        "skills": skills,
+        "finisher": fin,
+        "totals": [sum(A.values()), sum(B.values())],
+        "stats_after": [A, B],
+        "story": story,
+        "dice_line": f"🎲 {a['name']} rolled {rolls[0]} · {b['name']} rolled {rolls[1]}",
+    }
+
+
+def _battle_fighter_from_row(c: dict) -> dict:
+    """A card on the Battle page: its level, unlocked skills, and the stats its creator set in Card Studio."""
+    import battle_agent
+
+    cid = str(c["id"])
+    try:
+        ser = _serialize_character(c)
+    except Exception:
+        ser = c
+    name = ser.get("name") or c.get("name") or "Fighter"
+    gender = ser.get("gender") or c.get("gender") or ""
+    prog = character_card_progress(c, gender=gender)
+    stats = battle_agent.card_stats(c) or character_card_stats(cid, name, gender)
+    try:
+        primary = (_primaries_for_ids({cid: c}, [cid], []) or [""])[0]
+    except Exception:
+        primary = ""
+    return {
+        "id": cid,
+        "name": name,
+        "gender": gender,
+        "is_ai": False,
+        "level": max(1, min(CARD_MAX_LEVEL, int(prog["level"]))),
+        "stats": {k: int(v) for k, v in stats.items()},
+        "skills": _card_abilities_catalog(gender, c.get("card_abilities")),
+        "portrait": primary,
+        "card_art_url": c.get("card_art_url") or "",
+    }
+
+
+def _battle_ai_fighter(mine: dict) -> dict:
+    """The house AI card: your level, a stat total within about 8% of yours, so it is a fair fight."""
+    import random as _random
+
+    import battle_agent
+
+    ai = _battle_ai_opponent(exclude_id=mine["id"])
+    base = {k: int(v) for k, v in (ai.get("stats") or {}).items()} or {
+        k: int(v) for k, v in character_card_stats(ai["id"], ai["name"], ai.get("gender") or "").items()
+    }
+    target = int(sum(mine["stats"].values()) * _random.uniform(0.92, 1.08))
+    return {
+        "id": str(ai["id"]),
+        "name": ai["name"],
+        "gender": ai.get("gender") or "",
+        "is_ai": True,
+        "level": mine["level"],
+        "stats": battle_agent.scale_stats(base, target),
+        "skills": _card_abilities_catalog(ai.get("gender") or ""),
+        "portrait": ai.get("primary_image_url") or "",
+        "card_art_url": "",
+    }
+
+
+@bp.route("/studios/battle-cards/generate", methods=["POST"])
+@login_required
+def battle_cards_generate():
+    """Battle Cards fight video. Tickets, never credits (Battle Cards Build Spec, 2026-09-19).
+
+    mode=human → 2 of your cards (blue vs red) · mode=ai → 1 card vs a fair house AI card ·
+    mode=teams → 6 of your cards, 3 blue vs 3 red, fought in a server-shuffled order.
+    Real dice are rolled in code, the rules engine rules on them, and the live agent writes the story
+    that becomes the video prompt (battle_agent.py). Entry: 6s=5 · 10s=7 · 15s=15 tickets.
+    Only a card that beats the house AI wins tickets: two of YOUR cards fighting each other is
+    XP only, otherwise every self-fight would print tickets (and free videos).
+    """
+    import secrets
+
+    import battle_agent
+
+    reset_daily_if_needed(current_user.id)
+    try:
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,videos_today,tickets,tickets_daily_at"
+        ).eq("id", current_user.id).single().execute()
+    except Exception:
+        res = supabase.table("users").select(
+            "picture_credits,video_credits,videos_today"
+        ).eq("id", current_user.id).single().execute()
+    user_data = res.data or {}
+
+    mode = (request.form.get("mode") or "human").strip().lower()
+    if mode not in ("human", "ai", "teams"):
+        mode = "human"
+    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    if mode == "ai":
+        ids = ids[:1]
+    need = {"human": 2, "ai": 1, "teams": 6}[mode]
+    if len(ids) != need:
+        return jsonify({"error": {
+            "human": "Pick 2 cards (or switch to vs AI).",
+            "ai": "Pick your card to fight the AI.",
+            "teams": "Teams needs 6 cards: 3 for each side.",
+        }[mode]}), 400
+    if len(set(ids)) != len(ids):
+        return jsonify({"error": "Pick a different card for each slot."}), 400
+
+    bg_key = (request.form.get("bg_preset") or "arena").strip()
+    preset = ARENA_BG_BY_KEY.get(bg_key) or ARENA_BG_BY_KEY.get("arena") or {}
+    bg_image = _load_background_image(preset["key"]) if preset.get("key") else None
+    arena_label, arena_scene = preset.get("label") or "Arena", preset.get("scene") or ""
+    upload = request.files.get("bg_file")
+    if upload and upload.filename:
+        try:
+            bg_image = Image.open(upload.stream).convert("RGB")
+        except Exception:
+            return jsonify({"error": "That arena picture could not be opened. Try a JPG or PNG."}), 400
+        arena_label, arena_scene = "Your arena", "in the setting shown in the background image"
+
+    try:
+        duration = int(request.form.get("duration", 6))
+    except (TypeError, ValueError):
+        duration = 6
+    if duration not in (6, 10, 15):
+        duration = 6 if duration < 10 else (10 if duration < 15 else 15)
+
+    tix_cost = battle_ticket_cost(duration)
+    tix_bal = _user_tickets(user_data)
+    if not current_user.is_admin and tix_bal < tix_cost:
+        return jsonify({
+            "error": (
+                f"Battle needs {tix_cost} tickets ({duration}s) — you have {tix_bal}. "
+                f"Daily free: {DAILY_FREE_TICKETS} · buy tickets with credits."
+            ),
+            "needed_tickets": tix_cost,
+            "tickets": tix_bal,
+            "credits_per_ticket": CREDITS_PER_TICKET,
+        }), 402
+
+    cres = (
+        supabase.table("characters")
+        .select("*")
+        .in_("id", ids)
+        .eq("user_id", current_user.id)
+        .execute()
+    )
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    if any(i not in rows for i in ids):
+        return jsonify({"error": "One or more of those cards could not be loaded from your library."}), 400
+
+    if mode == "teams":
+        blue_ids, red_ids = list(ids[:3]), list(ids[3:])
+        shuffler = secrets.SystemRandom()  # the real order is decided here, on the server
+        shuffler.shuffle(blue_ids)
+        shuffler.shuffle(red_ids)
+        blue = [_battle_fighter_from_row(rows[i]) for i in blue_ids]
+        red = [_battle_fighter_from_row(rows[i]) for i in red_ids]
+    elif mode == "ai":
+        mine = _battle_fighter_from_row(rows[ids[0]])
+        blue, red = [mine], [_battle_ai_fighter(mine)]
+    else:
+        blue, red = [_battle_fighter_from_row(rows[ids[0]])], [_battle_fighter_from_row(rows[ids[1]])]
+    duels = list(zip(blue, red))
+
+    portraits = [f["portrait"] for f in blue + red]
+    if not all(portraits):
+        return jsonify({"error": "Every fighter needs a portrait image."}), 400
+    try:
+        composite = (
+            composite_on_background(portraits, bg_image)
+            if bg_image is not None
+            else composite_characters(portraits)
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    finisher = (request.form.get("finisher") or "").strip()[:200]
+    outcome = battle_agent.resolve_battle(duels, duration, finisher, mode, arena=arena_scene)
+    winner_side = outcome["winner_side"]
+    if mode == "teams":
+        winner_name = "Blue team" if winner_side == 0 else "Red team"
+    else:
+        winner_name = (blue if winner_side == 0 else red)[0]["name"]
+
+    # Money: only a card that beats the house AI wins tickets.
+    tix_win = tix_refund = 0
+    if mode == "ai":
+        if winner_side == 0:
+            tix_win = battle_ticket_payout(duration, blue[0]["level"], red[0]["level"])
+        else:
+            tix_refund = battle_loss_refund(duration, blue[0]["level"], red[0]["level"])
+    # XP: every one of your cards earns it, win or lose (never withheld for a loss).
+    xp_awards = []
+    for (fb, fr), d in zip(duels, outcome["duels"]):
+        won, lost = (fb, fr) if d["winner_side"] == 0 else (fr, fb)
+        for fighter, xp in (
+            (won, CARD_BATTLE_XP[(won["level"], lost["level"])][0]),
+            (lost, CARD_BATTLE_XP[(lost["level"], won["level"])][1]),
+        ):
+            if not fighter.get("is_ai"):
+                xp_awards.append({"char_id": fighter["id"], "xp": int(xp)})
+
+    if not current_user.is_admin:
+        if not _spend_tickets(current_user.id, tix_cost, user_data, "battle entry"):
+            return jsonify({
+                "error": f"Could not spend {tix_cost} tickets.",
+                "tickets": _user_tickets(user_data),
+            }), 402
+    battle_agent.log_battle(
+        current_user.id, mode, duration, duels, outcome,
+        {"entry": tix_cost, "win": tix_win, "refund": tix_refund, "admin": bool(current_user.is_admin)},
+    )
+
+    d0 = outcome["duels"][0]
+    dice_line = "" if mode == "teams" else (
+        f"🎲 {blue[0]['name']} rolled {d0['dice']['blue']} · {red[0]['name']} rolled {d0['dice']['red']}"
+    )
+    payload = {
+        "prompt": outcome["video_prompt"],
+        "composite": _persist_data_uri(composite),
+        "duration": duration,
+        "cost": 0,  # tickets already charged — do not burn credits
+        "is_admin": current_user.is_admin,
+        "source": "battle_cards",
+        "ticket_cost": tix_cost,
+        "ticket_win": tix_win,
+        "ticket_refund": tix_refund,
+        "dice_line": dice_line,
+        "winner_name": winner_name,
+        "winner_side": winner_side,
+        "battle_mode": mode,
+        "xp_awards": xp_awards,
+    }
+    job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
+    resp = async_payload(job_id)
+
+    def _card(f):
+        return {"id": f["id"], "name": f["name"], "level": f["level"], "is_ai": bool(f.get("is_ai")),
+                "stats": f["stats"], "art": f["card_art_url"] or f["portrait"]}
+
+    resp.update({
+        "mode": "battle_cards",
+        "battle_mode": mode,
+        "duration": duration,
+        "arena": arena_label,
+        "ticket_cost": tix_cost,
+        "ticket_win": tix_win,
+        "ticket_refund": tix_refund,
+        "tickets": max(0, tix_bal - (0 if current_user.is_admin else tix_cost)),
+        "self_fight": mode != "ai",
+        "winner": {"side": winner_side, "name": winner_name},
+        "user_wins": (winner_side == 0) if mode == "ai" else None,
+        "beats": outcome["beats"],
+        "agent_ok": outcome["agent_ok"],
+        "order": {"blue": [f["id"] for f in blue], "red": [f["id"] for f in red]},
+        "duels": [
+            {**d, "blue_fighter": _card(fb), "red_fighter": _card(fr)}
+            for (fb, fr), d in zip(duels, outcome["duels"])
+        ],
+    })
+    return jsonify(resp)

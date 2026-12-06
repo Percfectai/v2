@@ -185,6 +185,12 @@ def _the_dome_embed_url() -> str:
 @login_required
 def the_dome_page():
     """THE DOME — living 3D stage + silent director booth. Login required (3D private)."""
+    from jinja2 import TemplateNotFound
+    try:
+        current_app.jinja_env.get_template("the_dome.html")
+    except TemplateNotFound:
+        # the_dome.html is not in this repo (was a 500); show the 3D stage instead.
+        return render_template("percfect_3d.html")
     return render_template(
         "the_dome.html",
         user=_studio_user_credits(),
@@ -1905,3 +1911,16 @@ def character_download(char_id):
     buf.seek(0)
     return Response(buf.getvalue(), mimetype="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{safe}.zip"'})
+
+
+
+# ── 3D stage page (/3d, /play/3d, ...) ──────────────────────────────────────
+# Restored from app.py (removed in baf2462 without being moved); Play -> 3D 404'd.
+@bp.route("/3d")
+@bp.route("/studios/3d")
+@bp.route("/studios/3d-games")
+@bp.route("/studios/play/3d")
+@bp.route("/play/3d")
+def percfect_3d_page():
+    """Dedicated 3D stage page (Three.js)."""
+    return render_template("percfect_3d.html")

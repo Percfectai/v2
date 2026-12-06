@@ -89,10 +89,10 @@ def _skill_view(f: dict, level: int) -> dict:
 
 
 def _duel(blue: dict, red: dict, finisher: str) -> dict:
-    import app as app_mod
+    from card_studio import _battle_resolve
 
     rolls = [_rng.randint(1, 6), _rng.randint(1, 6)]  # real randomness, never the model's
-    ruling = app_mod._battle_resolve(blue, red, finisher, rolls=rolls)
+    ruling = _battle_resolve(blue, red, finisher, rolls=rolls)
     fin = [bool(x) for x in ruling["finisher"]]
     fav, margin = _favored(blue, red)
 
