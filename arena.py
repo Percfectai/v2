@@ -1471,8 +1471,14 @@ def arena_generate():
                      f"you have {bal}. Buy credits or redeem a coupon code.",
         }), 402
 
-    cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
+    try:
+        cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
+    except Exception:
+        # malformed / unknown ids (wrong id type) are a bad request, not a server error
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
     rows = {str(c["id"]): c for c in (cres.data or [])}
+    if len(rows) != len(set(ids)):
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
     prompt, picked_action = arena_action_prompt(
         action, scene, rows=rows, ids=ids, custom_action=custom_action,
     )
