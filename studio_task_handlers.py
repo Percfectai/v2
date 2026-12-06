@@ -27,9 +27,53 @@ def kinds() -> list[str]:
     return sorted(TASK_HANDLERS.keys())
 
 
+# Modules that define the helpers the handlers used to find on `app` (the blueprint
+# split moved them out of app.py). Order matters: first match wins.
+_HELPER_MODULES = (
+    "arena", "arena_helpers", "credit_wallet", "character_helpers", "card_progress",
+    "media_store", "studio_legacy_helpers", "app_shared", "three_d_character_gen",
+    "card_studio", "image_ref_tags", "promo_offers",
+)
+
+
+class _AppResolver:
+    """`a.<name>` -> the app module if it has it, else the module that defines it.
+
+    Handlers call generate_image_xai, video_cost, character helpers, ... through
+    `a = _app()`. Those names no longer exist on app.py, which failed every job
+    with "module 'app' has no attribute ...". Resolution is lazy, per name, so
+    nothing is imported until a handler needs it.
+    """
+
+    def __init__(self):
+        object.__setattr__(self, "_cache", {})
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        import importlib
+        import app as app_module
+        if hasattr(app_module, name):
+            return getattr(app_module, name)
+        cache = object.__getattribute__(self, "_cache")
+        if name in cache:
+            return cache[name]
+        for modname in _HELPER_MODULES:
+            try:
+                mod = importlib.import_module(modname)
+            except Exception:
+                continue
+            if name in vars(mod):
+                cache[name] = vars(mod)[name]
+                return cache[name]
+        raise AttributeError(f"studio handlers: no module defines {name!r}")
+
+
+_APP_RESOLVER = _AppResolver()
+
+
 def _app():
-    import app as app_module
-    return app_module
+    return _APP_RESOLVER
 
 
 def _job_media_key() -> str:
