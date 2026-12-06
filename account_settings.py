@@ -189,6 +189,13 @@ def settings_billing_portal():
         return redirect(url_for("account_settings.account_settings") + "#billing")
 
 
+@bp.route("/support")
+@bp.route("/studios/support")
+def support_page():
+    """Support page: contact email and a short FAQ (Re-Up's Support button)."""
+    return render_template("support_page.html")
+
+
 @bp.route("/settings", methods=["GET", "POST"])
 @login_required
 def account_settings():
