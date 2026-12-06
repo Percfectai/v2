@@ -262,3 +262,20 @@ def _serialize_character(c: dict) -> dict:
         "card_xp_to_next": progress.get("xp_to_next"),
         "card_abilities": progress.get("abilities") or [],
     }
+
+
+def _primaries_for_ids(rows: dict, ids: list, version_ids: list = None) -> list:
+    """Resolve primary stills for character id list + optional parallel version ids."""
+    vids = list(version_ids or [])
+    while len(vids) < len(ids):
+        vids.append("")
+    out = []
+    for idx, i in enumerate(ids):
+        key = str(i)
+        if key not in rows:
+            continue
+        look = _resolve_character_version(rows[key], vids[idx] or None)
+        url = look.get("primary_image_url")
+        if url:
+            out.append(url)
+    return out

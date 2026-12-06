@@ -201,7 +201,7 @@
 {% block scripts %}
 <script>
 let currentDuration = 6;
-let currentDurationCost = 18;
+let currentDurationCost = 48;
 let currentActionExtra = 0;
 let currentAction = 'fight';
 let selectedPlayers = { 1: null, 2: null };
@@ -233,22 +233,133 @@ function updateGenerateButton() {
   document.getElementById('generateBtn').innerText = `▶ Generate (${currentDuration}s · ~${totalCredits} credits)`;
 }
 
-function openCharacterPicker(slot) {
-  const charId = prompt(`Enter Character ID or Name for Player ${slot}:`);
-  if (charId && charId.trim()) {
-    selectedPlayers[slot] = charId.trim();
-    document.getElementById(`p${slot}-name`).innerText = charId.trim();
-    document.getElementById(`p${slot}-card`).style.borderColor = 'var(--accent, #39c0e6)';
-    const ids = [selectedPlayers[1], selectedPlayers[2]].filter(Boolean);
-    document.getElementById('character_ids').value = ids.join(',');
-  }
+let arenaRoster = null;
+
+async function loadRoster() {
+  if (arenaRoster) return arenaRoster;
+  const res = await fetch('/studios/percfectcharacter/characters', { credentials: 'same-origin' });
+  if (res.status === 401 || res.redirected) { window.location.href = '/login?next=/studios/percfectcharacter/arena'; return []; }
+  const data = await res.json().catch(() => ({}));
+  arenaRoster = (data.characters || []).filter(c => c.primary_image_url);
+  return arenaRoster;
 }
 
-document.getElementById('arenaForm').addEventListener('submit', function(e) {
+function closePicker() {
+  const el = document.getElementById('arena-picker');
+  if (el) el.remove();
+}
+
+function choosePlayer(slot, c) {
+  selectedPlayers[slot] = c;
+  document.getElementById(`p${slot}-name`).innerText = c.name || ('Character ' + c.id);
+  const av = document.getElementById(`p${slot}-avatar`);
+  av.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = c.primary_image_url; img.alt = c.name || '';
+  img.style.cssText = 'width:96px;height:96px;object-fit:cover;border-radius:12px;';
+  av.appendChild(img);
+  document.getElementById(`p${slot}-card`).style.borderColor = 'var(--accent, #39c0e6)';
+  const ids = [selectedPlayers[1], selectedPlayers[2]].filter(Boolean).map(p => p.id);
+  document.getElementById('character_ids').value = ids.join(',');
+  closePicker();
+}
+
+async function openCharacterPicker(slot) {
+  closePicker();
+  const wrap = document.createElement('div');
+  wrap.id = 'arena-picker';
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  wrap.addEventListener('click', e => { if (e.target === wrap) closePicker(); });
+  const box = document.createElement('div');
+  box.style.cssText = 'background:var(--bg-2,#16110d);border:1px solid var(--border-2,#5c4330);border-radius:14px;padding:20px;max-width:760px;width:100%;max-height:80vh;overflow:auto;';
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong>Choose Player ${slot}</strong><button type="button" onclick="closePicker()" style="background:none;border:none;color:inherit;font-size:1.4rem;cursor:pointer;">×</button></div><div id="arena-picker-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;">Loading your characters…</div>`;
+  wrap.appendChild(box); document.body.appendChild(wrap);
+  const grid = box.querySelector('#arena-picker-grid');
+  let roster = [];
+  try { roster = await loadRoster(); } catch (e) { roster = []; }
+  if (!roster.length) {
+    grid.innerHTML = 'No characters yet. <a href="/studios/percfectcharacter">Make one in the Character studio</a> first.';
+    return;
+  }
+  grid.innerHTML = '';
+  roster.forEach(c => {
+    const other = selectedPlayers[slot === 1 ? 2 : 1];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.disabled = !!(other && String(other.id) === String(c.id));
+    b.style.cssText = 'background:var(--bg-3,#221a14);border:1px solid var(--border-2,#5c4330);border-radius:10px;padding:8px;cursor:pointer;color:inherit;text-align:center;' + (b.disabled ? 'opacity:.4;' : '');
+    const img = document.createElement('img');
+    img.src = c.primary_image_url; img.alt = '';
+    img.style.cssText = 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px;';
+    const name = document.createElement('div');
+    name.textContent = c.name || ('Character ' + c.id);
+    name.style.cssText = 'font-size:.85rem;font-weight:600;';
+    b.appendChild(img); b.appendChild(name);
+    b.addEventListener('click', () => choosePlayer(slot, c));
+    grid.appendChild(b);
+  });
+}
+
+function arenaStatus(html) {
+  let el = document.getElementById('arena-result');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'arena-result';
+    el.style.cssText = 'margin:0 0 24px;padding:16px;border-radius:12px;background:var(--bg-2,#16110d);border:1px solid var(--border,#3d2e22);text-align:center;';
+    const form = document.getElementById('arenaForm');
+    form.parentNode.insertBefore(el, form);
+  }
+  el.innerHTML = html;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function pollArenaJob(jobId) {
+  for (let i = 0; i < 240; i++) {
+    await new Promise(r => setTimeout(r, 5000));
+    let d = {};
+    try { d = await (await fetch('/studios/generation-job/' + encodeURIComponent(jobId), { credentials: 'same-origin' })).json(); } catch (e) { continue; }
+    const st = String(d.status || '').toLowerCase();
+    if (['done', 'completed', 'success'].includes(st)) {
+      const r = d.result || d;
+      const url = r.url || (r.result && r.result.url);
+      arenaStatus(url ? `<video src="${url}" controls autoplay playsinline style="max-width:100%;border-radius:10px;"></video><div style="margin-top:8px;">Saved to your <a href="/studios/library">Library</a>.</div>` : 'Done. Find it in your <a href="/studios/library">Library</a>.');
+      if (window.refreshWalletChip) try { window.refreshWalletChip(); } catch (e) {}
+      return;
+    }
+    if (['failed', 'error'].includes(st)) {
+      arenaStatus('Generation failed: ' + (d.error || 'unknown error') + '. You were not charged.');
+      return;
+    }
+    arenaStatus('Rendering your Arena video… ' + (d.progress ? Math.round(d.progress) + '%' : '') + (d.message ? ' · ' + d.message : ''));
+  }
+  arenaStatus('Still rendering. It will show up in your <a href="/studios/library">Library</a> when done.');
+}
+
+document.getElementById('arenaForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
   const ids = document.getElementById('character_ids').value;
   if (!ids || ids.split(',').length < 2) {
-    e.preventDefault();
     alert('Please pick two characters to stage the battle.');
+    return;
+  }
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  arenaStatus('Starting…');
+  try {
+    const res = await fetch(this.action, { method: 'POST', body: new FormData(this), credentials: 'same-origin' });
+    if (res.status === 401) { window.location.href = '/login?next=/studios/percfectcharacter/arena'; return; }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 402) {
+      arenaStatus((data.error || 'Not enough credits.') + ' <a href="/buy-credits">Buy credits</a>');
+      return;
+    }
+    if (!res.ok || !data.job_id) { arenaStatus(data.error || ('Could not start (HTTP ' + res.status + ').')); return; }
+    arenaStatus('Queued. Rendering your Arena video…');
+    await pollArenaJob(data.job_id);
+  } catch (err) {
+    arenaStatus('Network error: ' + err);
+  } finally {
+    btn.disabled = false;
   }
 });
 </script>
