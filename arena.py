@@ -151,8 +151,12 @@ def generate_image_xai(
     force_aspect: bool = False,
     exact_prompt: bool = False,
     provider: str = None,
+    gemini_fallback: bool = True,
 ) -> dict:
-    """Generate or edit via Grok Imagine (fast path first, fail fast), with Gemini fallback."""
+    """Generate or edit via Grok Imagine (fast path first, fail fast), with Gemini fallback.
+
+    gemini_fallback=False: raise on xAI failure instead of calling Gemini, so the caller
+    (Pics handle_image) can try the SpicyAPI xAI model first. Default True = unchanged."""
     if provider == "gemini":
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     if provider == "fal":
@@ -166,6 +170,8 @@ def generate_image_xai(
     except Exception:
         key = ""
     if not key:
+        if not gemini_fallback:
+            raise Exception("No xAI image key configured.")
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     headers = {
         "Authorization": f"Bearer {key}",
@@ -371,7 +377,7 @@ def generate_image_xai(
         if _is_model_unavailable(status_code or 0, body):
             continue
         # Fallback to Gemini on 402 credits exhausted or moderation blocks
-        if (status_code == 402 or "credit" in body.lower() or "limit" in body.lower() or _is_content_block(body)):
+        if gemini_fallback and (status_code == 402 or "credit" in body.lower() or "limit" in body.lower() or _is_content_block(body)):
             try:
                 app.logger.info("xAI error (%s); falling back to Gemini image generation", status_code or body[:60])
                 return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
@@ -380,6 +386,8 @@ def generate_image_xai(
         # Real API error (bad request, rate limit after, etc.) — don't stack slow retries
         raise Exception(last_err)
 
+    if not gemini_fallback:
+        raise Exception(last_err or "Image generation failed.")
     try:
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     except Exception:

@@ -125,10 +125,13 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None, exact: bool = False):
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None, exact: bool = False,
+                        gemini_fallback: bool = True):
     # Photos size chip → Imagine aspect_ratio field (not prompt text)
     ar = (aspect_ratio or "auto").strip() or "auto"
     kw = {"aspect_ratio": ar, "api_key": api_key}
+    if not gemini_fallback:
+        kw["gemini_fallback"] = False  # Pics: SpicyAPI xAI is tried before Gemini
     if exact:
         kw["exact_prompt"] = True  # Card Studio: Nick's prompt goes out word for word
     if not refs:
@@ -136,6 +139,206 @@ def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "au
     if len(refs) == 1:
         return a.generate_image_xai(full_prompt, refs[0], **kw)
     return a.generate_image_xai(full_prompt, image_urls=refs, **kw)
+
+
+# ── Pics fallback: SpicyAPI's xAI (Grok Imagine) image model ─────────────────
+# Used ONLY when xAI official fails in handle_image (exception, no image, 402/quota).
+# Same key behavior as xai_keys.next_key(): one process-wide round-robin counter, random
+# start per worker process, one key per generation, so concurrent generations get
+# consecutive keys. Only the request script differs; it follows the SpicyAPI docs
+# (https://docs.spicyapi.ai/docs/tasks): POST /api/v1/jobs/createTask?wait=N, then
+# GET /api/v1/jobs/recordInfo?taskId=... until the state is terminal; result URL is
+# data.output.assets[0].url. Nothing here touches the Spicy studio/vault/callback files.
+
+import os as _os
+import re as _re
+import threading as _threading
+
+SPICYAPI_BASE = "https://api.spicyapi.ai/api/v1"
+SPICYAPI_XAI_T2I_MODEL = "xai/grok-imagine-image-2.0/text-to-image"
+SPICYAPI_XAI_EDIT_MODEL = "xai/grok-imagine-image-2.0/edit"
+_SPICYAPI_ASPECTS = ("1:1", "2:3", "3:2", "16:9", "9:16")
+_SPICYAPI_ASPECT_MAP = {"3:4": "2:3", "4:3": "3:2", "square": "1:1", "portrait": "9:16", "landscape": "16:9"}
+_SPICYAPI_EDIT_MAX_REFS = 5
+_SPICYAPI_WAIT_SECS = 30
+_SPICYAPI_TOTAL_TIMEOUT = 120
+
+_spicy_named_key = _re.compile(r"^spicy(?:_?api)?(?:_?keys?)?_?\d*$", _re.IGNORECASE)
+_spicy_keys_cache = None
+_spicy_keys_lock = _threading.Lock()
+_spicy_rr_lock = _threading.Lock()
+_spicy_rr_index = 0
+
+
+def _spicy_split(raw: str) -> list:
+    out = []
+    for chunk in (raw or "").replace("\n", ",").split(","):
+        k = chunk.strip()
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+def load_spicyapi_keys() -> list:
+    """[(label, key)] from env: spicy, Spicy, Spicy3..Spicy10, SPICY_API_KEYS (comma list),
+    SPICY_API_KEY. Deduplicated, stable order. Label = env var name (never the key)."""
+    global _spicy_keys_cache
+    with _spicy_keys_lock:
+        if _spicy_keys_cache is not None:
+            return _spicy_keys_cache
+        found = []
+        for i, k in enumerate(_spicy_split(_os.environ.get("SPICY_API_KEYS") or "")):
+            found.append((f"SPICY_API_KEYS[{i}]", k))
+        single = (_os.environ.get("SPICY_API_KEY") or "").strip()
+        if single:
+            found.append(("SPICY_API_KEY", single))
+
+        def _order(name):
+            d = "".join(ch for ch in name if ch.isdigit())
+            return int(d) if d else 1
+
+        names = [n for n in _os.environ if _spicy_named_key.match(n) and n not in ("SPICY_API_KEY", "SPICY_API_KEYS")]
+        for name in sorted(names, key=lambda n: (_order(n), n)):
+            val = (_os.environ.get(name) or "").strip()
+            if val:
+                found.append((name, val))
+        keys, seen = [], set()
+        for label, k in found:
+            if k not in seen:
+                seen.add(k)
+                keys.append((label, k))
+        _spicy_keys_cache = keys
+        return keys
+
+
+def reload_spicyapi_keys() -> list:
+    global _spicy_keys_cache, _spicy_rr_index
+    with _spicy_keys_lock:
+        _spicy_keys_cache = None
+    with _spicy_rr_lock:
+        _spicy_rr_index = 0
+    return load_spicyapi_keys()
+
+
+def next_spicyapi_key() -> tuple:
+    """Round-robin (label, key). Mirrors xai_keys.next_key(): random start per process, +1 per call."""
+    global _spicy_rr_index
+    keys = load_spicyapi_keys()
+    if not keys:
+        raise RuntimeError("No SpicyAPI keys configured (spicy, Spicy3..Spicy10, SPICY_API_KEYS or SPICY_API_KEY).")
+    with _spicy_rr_lock:
+        if _spicy_rr_index == 0:
+            import secrets
+            _spicy_rr_index = secrets.randbelow(len(keys) * 1000)
+        entry = keys[_spicy_rr_index % len(keys)]
+        _spicy_rr_index += 1
+        return entry
+
+
+class _SpicyKeyRejected(Exception):
+    """This key can't be used right now (401/402/429/quota/5xx): try the next key."""
+
+
+def _spicyapi_aspect(aspect_ratio):
+    ar = (str(aspect_ratio or "auto")).strip().lower()
+    ar = _SPICYAPI_ASPECT_MAP.get(ar, ar)
+    return ar if ar in _SPICYAPI_ASPECTS else None
+
+
+def _spicyapi_check_http(r, body: dict):
+    code = body.get("code") if isinstance(body, dict) else None
+    msg = (body.get("msg") if isinstance(body, dict) else "") or ""
+    if r.status_code in (401, 402, 429) or code in (401, 402, 40201, 40202, 429) or r.status_code >= 500:
+        raise _SpicyKeyRejected(f"http={r.status_code} code={code} {msg}"[:200])
+    if r.status_code not in (200, 202) or code not in (200, None):
+        raise Exception(f"SpicyAPI error http={r.status_code} code={code} {msg}"[:300])
+
+
+def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout: float, requests_mod, sleep) -> str:
+    """One key, one task. Returns the image URL; raises _SpicyKeyRejected or Exception."""
+    import time as _t
+    import uuid as _uuid
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    inp = {"prompt": prompt}
+    ar = _spicyapi_aspect(aspect_ratio)
+    if ar:
+        inp["aspect_ratio"] = ar
+    if refs:
+        model = SPICYAPI_XAI_EDIT_MODEL
+        inp["image_urls"] = refs[:_SPICYAPI_EDIT_MAX_REFS]
+    else:
+        model = SPICYAPI_XAI_T2I_MODEL
+    deadline = _t.time() + timeout
+    h = dict(headers, **{"Idempotency-Key": str(_uuid.uuid4())})
+    try:
+        r = requests_mod.post(
+            f"{SPICYAPI_BASE}/jobs/createTask?wait={_SPICYAPI_WAIT_SECS}",
+            headers=h, json={"model": model, "input": inp}, timeout=_SPICYAPI_WAIT_SECS + 20,
+        )
+    except requests_mod.exceptions.RequestException as e:
+        raise _SpicyKeyRejected(f"network {type(e).__name__}")
+    body = r.json()
+    _spicyapi_check_http(r, body)
+    task = body.get("data") or {}
+    task_id = task.get("taskId")
+    delay = 2.0
+    while str(task.get("state") or "queued").lower() in ("queued", "running", "accepted"):
+        if not task_id:
+            raise Exception("SpicyAPI returned no taskId")
+        if _t.time() > deadline:
+            raise Exception(f"SpicyAPI task {task_id} timed out")
+        sleep(delay)
+        delay = min(delay * 1.5, 10.0)
+        pr = requests_mod.get(f"{SPICYAPI_BASE}/jobs/recordInfo", params={"taskId": task_id},
+                              headers={"Authorization": f"Bearer {key}"}, timeout=20)
+        if pr.status_code == 404:  # older route the Spicy studio uses
+            pr = requests_mod.get(f"{SPICYAPI_BASE}/jobs/getTask/{task_id}",
+                                  headers={"Authorization": f"Bearer {key}"}, timeout=20)
+        pb = pr.json()
+        if pr.status_code == 429 or (isinstance(pb, dict) and pb.get("code") == 429):
+            delay = float(pr.headers.get("Retry-After") or 2)
+            continue
+        _spicyapi_check_http(pr, pb)
+        task = pb.get("data") or {}
+    state = str(task.get("state") or "").lower()
+    if state != "succeeded":
+        raise Exception(f"SpicyAPI xAI task {state}: {task.get('errorCode') or ''} {task.get('errorMessage') or ''}".strip()[:300])
+    for asset in ((task.get("output") or {}).get("assets") or []):
+        if asset.get("url") and not asset.get("unavailable"):
+            return asset["url"]
+    raise Exception("SpicyAPI xAI task succeeded but returned no image")
+
+
+def _generate_photo_spicyapi_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", log=None,
+                                 requests_mod=None, sleep=None) -> dict:
+    """Fallback generator with the same return shape as generate_image_xai:
+    {"data": [{"url": ...}], "provider": "spicyapi-xai", "key_label": label}.
+    Takes one key per attempt from the round-robin; on 401/402/429/quota/5xx moves to the
+    next key, at most once around the pool. Content refusals and bad requests do not retry."""
+    import time as _t
+    if requests_mod is None:
+        import requests as requests_mod
+    sleep = sleep or _t.sleep
+    pool = load_spicyapi_keys()
+    if not pool:
+        raise RuntimeError("No SpicyAPI keys configured")
+    public = []
+    for u in refs or []:
+        try:
+            public.append(a._public_image_url_for_xai(u) if hasattr(a, "_public_image_url_for_xai") else u)
+        except Exception:
+            public.append(u)
+    last = None
+    for _ in range(len(pool)):
+        label, key = next_spicyapi_key()
+        try:
+            url = _spicyapi_xai_once(key, full_prompt, public, aspect_ratio, _SPICYAPI_TOTAL_TIMEOUT, requests_mod, sleep)
+            return {"data": [{"url": url}], "provider": "spicyapi-xai", "key_label": label}
+        except _SpicyKeyRejected as e:
+            last = e
+            if log:
+                log.warning("pics spicyapi-xai key=%s rejected (%s); trying next key", label, e)
+    raise Exception(f"All SpicyAPI keys failed: {last}")
 
 
 @register("image")
@@ -152,15 +355,45 @@ def handle_image(user_id: int, payload: dict) -> dict:
     # Explicit key for the HTTP call. Prefer get_api_key() so we reuse the key
     # already bound by studio_jobs (use_key(next_key())) — do NOT call next_key()
     # again here or we double-advance the round-robin and skip a media key.
+    import logging as _logging
     import time as _time
+    plog = _logging.getLogger("studio_task_handlers")
     t0 = _time.time()
-    result = _generate_photo_xai(
-        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key(),
-        exact=bool(payload.get("exact_prompt")),
-    )
+    provider = "xai"
+    image_url = None
+    xai_err = None
+    try:
+        # Order: xAI official -> SpicyAPI xAI model -> Gemini (last resort).
+        result = _generate_photo_xai(
+            a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key(),
+            exact=bool(payload.get("exact_prompt")), gemini_fallback=False,
+        )
+        data = (result or {}).get("data") or []
+        image_url = data[0].get("url") if data else None
+        if not image_url:
+            raise Exception("xAI returned no image")
+    except Exception as e:
+        xai_err = e
+        plog.warning("pics provider=xai failed (%s); falling back to spicyapi-xai", str(e)[:200])
+    if not image_url:
+        try:
+            result = _generate_photo_spicyapi_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio, log=plog)
+            image_url = ((result or {}).get("data") or [{}])[0].get("url")
+            provider = "spicyapi-xai key=%s" % result.get("key_label")
+        except Exception as e2:
+            plog.warning("pics provider=spicyapi-xai failed (%s); last resort gemini", str(e2)[:200])
+            try:
+                result = a.generate_image_gemini(
+                    full_prompt, image_url=(refs[0] if len(refs) == 1 else None),
+                    image_urls=(refs if len(refs) > 1 else None), aspect_ratio=aspect_ratio,
+                )
+                data = (result or {}).get("data") or []
+                image_url = data[0].get("url") if data else None
+                provider = "gemini"
+            except Exception:
+                image_url = None
+    plog.info("pics provider=%s user=%s", provider, user_id)
     t_xai = _time.time() - t0
-    data = (result or {}).get("data") or []
-    image_url = data[0].get("url") if data else None
     if not image_url:
         raise Exception(
             "No image was returned — this usually means the prompt was filtered. "
