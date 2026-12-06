@@ -499,7 +499,7 @@ def comics_ink():
     if cost:
         charged, err = _charge_credits(cost)
         if err:
-            return jsonify({"ok": False, "error": err, "needed": cost}), 402
+            return jsonify({"ok": False, "error": err, "needed": cost, "redirect": "/buy-credits"}), 402
     result = _comic_image(prompt, refs, model)
     if cost and not result.get("ok"):
         _refund_credits(cost)
@@ -764,6 +764,7 @@ def comics_unlock():
                     "ok": False,
                     "error": f"Need {cost} credits to unlock. You have {bal}.",
                     "credits": bal,
+                    "redirect": "/buy-credits",
                 }), 402
             bal = max(0, bal - cost)
         log.info("comics unlock user=%s issue=%s charged=%s bal=%s", current_user.id, issue_id, cost, bal)

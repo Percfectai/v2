@@ -2077,7 +2077,7 @@ def picture_percfect_process():
             current_user.id, user_data, 1,
             {"images_today": int(user_data.get("images_today") or 0) + 1},
         ):
-            return jsonify({"error": "No credits remaining."}), 402
+            return jsonify({"error": "No credits remaining.", "redirect": "/buy-credits"}), 402
 
     images = ["data:image/jpeg;base64," + base64.b64encode(b).decode() for b in results]
     return jsonify({"ok": True, "count": len(images), "images": images,
@@ -2095,7 +2095,7 @@ def picture_percfect_generate_logo():
     user_data = res.data or {}
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < 1:
-        return jsonify({"error": f"No credits remaining (you have {bal})."}), 402
+        return jsonify({"error": f"No credits remaining (you have {bal}).", "redirect": "/buy-credits"}), 402
 
     brand = request.form.get("brand", "").strip()
     style = request.form.get("logo_style", "clean minimal").strip()

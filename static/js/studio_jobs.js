@@ -163,6 +163,11 @@
         continue;
       }
 
+      if (res.status === 402) {
+        location.href = (data && data.redirect) || '/buy-credits';
+        return;
+      }
+
       if (res.status === 401 || res.status === 403) {
         const msg = String((data && data.error) || '');
         // Never show "API key required" in the website UI
@@ -173,7 +178,7 @@
           }
           throw new Error('Session expired — refresh the page and log in again.');
         }
-        if (res.status === 402 || /out of credits|buy credits/i.test(msg)) {
+        if (/out of credits|buy credits/i.test(msg)) {
           location.href = (data && data.redirect) || '/buy-credits';
           return;
         }
@@ -244,6 +249,11 @@
       data = await res.json();
     } catch (_e) {
       data = {};
+    }
+    if (res.status === 402) {
+      // Out of credits on the generate request itself: send them to buy more.
+      location.href = (data && data.redirect) || '/buy-credits';
+      return new Promise(function () {});
     }
     if (!res.ok) {
       const err = new Error(data.error || 'Generation failed.');

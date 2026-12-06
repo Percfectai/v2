@@ -647,7 +647,7 @@ def from_upload():
     cost = character_generate_cost(1, super_accuracy=False)
     bal = credit_balance(u)
     if not current_user.is_admin and bal < cost:
-        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost}), 402
+        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost, "redirect": "/buy-credits"}), 402
     payload = {
         "source_image": src,
         "source_images": [src],
@@ -915,7 +915,7 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
     cost = photo_generate_cost(len(refs))
     bal = credit_balance(u)
     if not current_user.is_admin and bal < cost:
-        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost}), 402
+        return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost, "redirect": "/buy-credits"}), 402
     payload = {
         "full_prompt": full_prompt,
         "source_image": refs[0] if refs else None,

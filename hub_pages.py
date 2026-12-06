@@ -71,6 +71,13 @@ def reup_hub_page():
     return render_template("reup.html")
 
 
+@hub_pages_bp.route("/support")
+@hub_pages_bp.route("/studios/support")
+def support_page():
+    """Support page: contact email and a short FAQ (Re-Up's Support button)."""
+    return render_template("support_page.html")
+
+
 @hub_pages_bp.route("/credits")
 def credits_page():
     """Credits purchase UI — send logged-out visitors to create an account first."""

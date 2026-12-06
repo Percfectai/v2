@@ -723,7 +723,8 @@ def generate_image():
     if not current_user.is_admin and bal < cost:
         return jsonify({
             "error": f"Not enough credits. This generate needs {cost} "
-                     f"(1 base + 1 per reference) — you have {bal}."
+                     f"(1 base + 1 per reference) — you have {bal}.",
+            "redirect": "/buy-credits",
         }), 402
 
     payload = {
@@ -852,7 +853,8 @@ def generate_batch():
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < batch_n:
         return jsonify({"error": f"A batch of {batch_n} needs {batch_n} credits — you have "
-                                 f"{bal}. Buy credits or redeem a coupon code."}), 402
+                                 f"{bal}. Buy credits or redeem a coupon code.",
+                                 "redirect": "/buy-credits"}), 402
 
     payload = {
         "full_prompt": full_prompt,
@@ -923,6 +925,7 @@ def generate_video():
         return jsonify({
             "error": f"Not enough credits. This {duration}s video needs {cost} credits "
                      f"({rate}/sec) — you have {bal}.",
+            "redirect": "/buy-credits",
         }), 402
 
     if not prompt and (image_url or reference_images):
@@ -1122,7 +1125,8 @@ def extend_video():
     if not current_user.is_admin and bal < cost:
         return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
                                  f"({VIDEO_EXTEND_CREDITS_PER_SECOND}/sec) — you have {bal}. "
-                                 f"Grab more credits or pick a shorter extend."}), 402
+                                 f"Grab more credits or pick a shorter extend.",
+                                 "redirect": "/buy-credits"}), 402
 
     chain_id = (request.form.get("chain_id") or "").strip()
     source_id = (request.form.get("source_id") or "").strip()
