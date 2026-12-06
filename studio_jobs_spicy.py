@@ -377,7 +377,7 @@ def _hold(user_id, cost: int, is_admin: bool) -> int:
     if is_admin or cost <= 0:
         return 0
     
-    row = current_app.supabase.table("users").select("picture_credits,video_credits").eq(
+    row = current_app.supabase.table("users").select("credits,picture_credits,video_credits").eq(
         "id", user_id
     ).single().execute().data or {}
     upd = deduct_update(row, cost)

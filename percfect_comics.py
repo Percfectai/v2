@@ -520,7 +520,7 @@ def _charge_credits(cost: int):
             return 0, "Log in to buy more edits."
         if getattr(current_user, "is_admin", False):
             return 0, None
-        row = app_mod.supabase.table("users").select("picture_credits,video_credits").eq("id", current_user.id).single().execute().data or {}
+        row = app_mod.supabase.table("users").select("credits,picture_credits,video_credits").eq("id", current_user.id).single().execute().data or {}
         if not app_mod._apply_spend(current_user.id, row, cost):
             return 0, f"This needs {cost} credits. Buy credits to keep editing."
         return cost, None
@@ -751,7 +751,7 @@ def comics_unlock():
         app_mod.reset_daily_if_needed(current_user.id)
         res = (
             app_mod.supabase.table("users")
-            .select("picture_credits,video_credits")
+            .select("credits,picture_credits,video_credits")
             .eq("id", current_user.id)
             .single()
             .execute()

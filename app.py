@@ -346,6 +346,7 @@ class User(UserMixin):
         self.username = data["username"]
         self.picture_credits = data.get("picture_credits", 0)
         self.video_credits = data.get("video_credits", 0)
+        self._credits_col = data.get("credits")
         self.images_today = data.get("images_today", 0)
         self.videos_today = data.get("videos_today", 0)
         self.last_reset = data.get("last_reset")
@@ -357,6 +358,8 @@ class User(UserMixin):
     @property
     def credits(self) -> int:
         """Unified wallet total (everyone is on one credit system)."""
+        if self._credits_col is not None:
+            return int(self._credits_col or 0)
         return int(self.picture_credits or 0) + int(self.video_credits or 0)
 
 
@@ -1681,18 +1684,18 @@ def _layout_page_html(folder: str) -> str:
             reset_daily_if_needed(current_user.id)
             row = (
                 supabase.table("users")
-                .select("picture_credits,video_credits,tickets")
+                .select("credits,picture_credits,video_credits,tickets")
                 .eq("id", current_user.id)
                 .limit(1)
                 .execute()
             )
             data = (row.data or [None])[0] or {}
-            credits = int(data.get("picture_credits") or 0) + int(data.get("video_credits") or 0)
+            credits = _user_credits(data)
             tickets = int(data.get("tickets") or 0)
         except Exception:
             try:
                 u = _studio_user_credits() or {}
-                credits = int(u.get("picture_credits") or 0) + int(u.get("video_credits") or 0)
+                credits = _user_credits(u)
             except Exception:
                 pass
     # Sample chips in the design mock → live wallet
@@ -1794,7 +1797,7 @@ def proto_trading_cards():
         reset_daily_if_needed(current_user.id)
         try:
             res = supabase.table("users").select(
-                "picture_credits,video_credits,tickets"
+                "credits,picture_credits,video_credits,tickets"
             ).eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
@@ -1802,7 +1805,7 @@ def proto_trading_cards():
         except Exception:
             try:
                 res = supabase.table("users").select(
-                    "picture_credits,video_credits"
+                    "credits,picture_credits,video_credits"
                 ).eq("id", current_user.id).single().execute()
                 user_data = res.data
                 bal = _user_credits(user_data)
@@ -1879,7 +1882,7 @@ def chatroom():
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select("picture_credits,video_credits").eq("id", current_user.id).single().execute()
+        res = supabase.table("users").select("credits,picture_credits,video_credits").eq("id", current_user.id).single().execute()
         user_data = res.data
     return render_template("chatroom.html", user=user_data,
                            is_admin=bool(current_user.is_authenticated and current_user.is_admin))
@@ -1929,7 +1932,7 @@ def chatroom_fight():
     """Generate a fight clip between 2 of the user's characters and post it to the room."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
+        "credits,picture_credits,video_credits,videos_today"
     ).eq("id", current_user.id).single().execute()
     u = res.data or {}
 
@@ -2026,7 +2029,7 @@ def picture_percfect_process():
     Returns finished JPEGs as data URIs — nothing is stored server-side."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     user_data = res.data or {}
     bal = _user_credits(user_data)
@@ -2087,7 +2090,7 @@ def picture_percfect_generate_logo():
     """Generate a watermark logo with AI (1 credit) — same engine as image gen."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     user_data = res.data or {}
     bal = _user_credits(user_data)

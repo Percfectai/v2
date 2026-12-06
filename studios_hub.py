@@ -31,7 +31,7 @@ def _studio_user_credits():
         try:
             res = (
                 supabase.table("users")
-                .select("picture_credits,video_credits,images_today,videos_today,is_admin")
+                .select("credits,picture_credits,video_credits,images_today,videos_today,is_admin")
                 .eq("id", current_user.id)
                 .single()
                 .execute()
@@ -683,7 +683,7 @@ def studio_delete_generation():
 @login_required
 def generate_image():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -817,7 +817,7 @@ def generate_batch():
     # Only ×5 or ×10 from Photos UI
     batch_n = 5 if raw_n == 5 else 10
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -869,7 +869,7 @@ def generate_batch():
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -1085,7 +1085,7 @@ def extend_video():
     extend. Costs video_cost(secs) credits. Used by both the studio and the
     character page (same cost, same behaviour)."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     video_url = (request.form.get("video_url") or "").strip()

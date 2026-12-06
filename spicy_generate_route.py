@@ -245,7 +245,7 @@ def _vault_person(user_id):
     if sb is None:
         return None, None
     try:
-        person = (sb.table("users").select("picture_credits,video_credits")
+        person = (sb.table("users").select("credits,picture_credits,video_credits")
                   .eq("id", user_id).limit(1).execute().data or [None])[0]
     except Exception:
         log.exception("vault person lookup failed")
@@ -379,7 +379,7 @@ def _vault_gate(want_type):
     try:
         item = (sb.table("private_library_items").select("id,user_id,media_type,storage_path")
                 .eq("id", item_id).eq("user_id", user_id).limit(1).execute().data or [None])[0]
-        person = (sb.table("users").select("picture_credits,video_credits")
+        person = (sb.table("users").select("credits,picture_credits,video_credits")
                   .eq("id", user_id).limit(1).execute().data or [None])[0]
     except Exception:
         log.exception("vault lookup failed")

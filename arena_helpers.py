@@ -465,7 +465,7 @@ def composite_on_background(char_urls: list, bg_image: Image.Image) -> str:
 def _spend_credits(user_id, amount: int, row=None) -> bool:
     """Deduct from unified wallet. Returns False if insufficient."""
     if row is None:
-        res = supabase.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
+        res = supabase.table("users").select("credits,picture_credits,video_credits").eq("id", user_id).single().execute()
         row = res.data or {}
     new_vals = deduct_update(row, amount)
     if new_vals is None:

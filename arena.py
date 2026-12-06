@@ -546,7 +546,7 @@ def _reclaim_pending_videos(user_id: int) -> int:
                     # Best-effort: the video is delivered either way.
                     try:
                         ures = supabase.table("users").select(
-                            "picture_credits,video_credits,videos_today"
+                            "credits,picture_credits,video_credits,videos_today"
                         ).eq("id", user_id).single().execute()
                         udata = ures.data or {}
                         _apply_spend(user_id, udata, cost, {

@@ -449,7 +449,7 @@ def stamp_hero_card(
     app_mod.reset_daily_if_needed(user_id)
     u = (
         app_mod.supabase.table("users")
-        .select("picture_credits,video_credits,images_today,is_admin")
+        .select("credits,picture_credits,video_credits,images_today,is_admin")
         .eq("id", user_id)
         .single()
         .execute()
@@ -628,7 +628,7 @@ def from_upload():
     app_mod.reset_daily_if_needed(current_user.id)
     res = (
         app_mod.supabase.table("users")
-        .select("picture_credits,video_credits,images_today,is_admin")
+        .select("credits,picture_credits,video_credits,images_today,is_admin")
         .eq("id", current_user.id)
         .single()
         .execute()
@@ -905,7 +905,7 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
     app_mod.reset_daily_if_needed(current_user.id)
     u = (
         app_mod.supabase.table("users")
-        .select("picture_credits,video_credits,images_today,is_admin")
+        .select("credits,picture_credits,video_credits,images_today,is_admin")
         .eq("id", current_user.id)
         .single()
         .execute()

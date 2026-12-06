@@ -513,7 +513,7 @@ def auth_verify_code():
     if err:
         return jsonify({"error": err}), 400
     login_user(user, remember=True)
-    total = int(user.picture_credits or 0) + int(user.video_credits or 0)
+    total = int(user.credits or 0)
     return jsonify({"ok": True, "username": user.username, "credits": total,
                     "picture_credits": total, "video_credits": 0, "tickets": 0})
 
@@ -637,8 +637,8 @@ def auth_login_ajax():
     except Exception:
         pass
     return jsonify({"ok": True, "username": user.username,
-                    "credits": int(user.picture_credits or 0) + int(user.video_credits or 0),
-                    "picture_credits": int(user.picture_credits or 0) + int(user.video_credits or 0),
+                    "credits": int(user.credits or 0),
+                    "picture_credits": int(user.credits or 0),
                     "video_credits": 0,
                     "tickets": tix})
 

@@ -321,11 +321,21 @@ def credit_balance(row: Optional[Dict[str, Any]]) -> int:
     return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
 
 
+def _wallet_cols(total: int) -> Dict[str, int]:
+    """New balance for an account that uses the unified `credits` column.
+
+    picture_credits is kept equal and video_credits at 0, so any code that still
+    reads only the legacy columns sees the same balance as credit_balance().
+    """
+    total = int(total)
+    return {"credits": total, "picture_credits": total, "video_credits": 0}
+
+
 def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
     amount = int(amount)
     if amount <= 0:
         if row.get("credits") is not None:
-            return {"credits": int(row.get("credits") or 0)}
+            return _wallet_cols(int(row.get("credits") or 0))
         return {
             "picture_credits": int(row.get("picture_credits") or 0),
             "video_credits": int(row.get("video_credits") or 0),
@@ -334,7 +344,7 @@ def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
         cur = int(row.get("credits") or 0)
         if cur < amount:
             return None
-        return {"credits": cur - amount}
+        return _wallet_cols(cur - amount)
     pic = int(row.get("picture_credits") or 0)
     vid = int(row.get("video_credits") or 0)
     total = pic + vid
@@ -351,7 +361,7 @@ def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
 def add_credits_update(row: Dict[str, Any], amount: int) -> Dict[str, int]:
     amount = int(amount)
     if row.get("credits") is not None:
-        return {"credits": int(row.get("credits") or 0) + amount}
+        return _wallet_cols(int(row.get("credits") or 0) + amount)
     pic = int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0) + amount
     return {"picture_credits": pic, "video_credits": 0}
 
@@ -405,6 +415,6 @@ def _user_credits(row) -> int:
 def _grant_credits(user_id, amount: int) -> None:
     from flask import current_app
     sb = current_app.supabase
-    res = sb.table("users").select("picture_credits,video_credits").eq("id", user_id).single().execute()
+    res = sb.table("users").select("credits,picture_credits,video_credits").eq("id", user_id).single().execute()
     row = res.data or {"picture_credits": 0, "video_credits": 0}
     sb.table("users").update(add_credits_update(row, int(amount))).eq("id", user_id).execute()
