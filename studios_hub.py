@@ -189,8 +189,8 @@ def the_dome_page():
     try:
         current_app.jinja_env.get_template("the_dome.html")
     except TemplateNotFound:
-        # the_dome.html is not in this repo (was a 500); show the 3D stage instead.
-        return render_template("percfect_3d.html")
+        # the_dome.html is not in this repo (was a 500); same as the 3D page.
+        return percfect_3d_page()
     return render_template(
         "the_dome.html",
         user=_studio_user_credits(),
@@ -1922,5 +1922,9 @@ def character_download(char_id):
 @bp.route("/studios/play/3d")
 @bp.route("/play/3d")
 def percfect_3d_page():
-    """Dedicated 3D stage page (Three.js)."""
-    return render_template("percfect_3d.html")
+    """Dedicated 3D stage page (Three.js). The Play hub lists 3D as under construction,
+    and its animation files (/static/Idle.fbx etc.) are not in the repo yet, so
+    users get the under-construction page; admins can preview with ?preview=1."""
+    if request.args.get("preview") == "1" and current_user.is_authenticated and current_user.is_admin:
+        return render_template("percfect_3d.html")
+    return render_template("under_construction.html", product="3D")
