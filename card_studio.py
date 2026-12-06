@@ -1492,13 +1492,17 @@ def battle_cards_generate():
             "credits": bal,
         }), 402
 
-    cres = (
-        supabase.table("characters")
-        .select("*")
-        .in_("id", ids)
-        .eq("user_id", current_user.id)
-        .execute()
-    )
+    try:
+        cres = (
+            supabase.table("characters")
+            .select("*")
+            .in_("id", ids)
+            .eq("user_id", current_user.id)
+            .execute()
+        )
+    except Exception:
+        # malformed / unknown ids are a bad request, not a server error
+        return jsonify({"error": "One or more of those cards could not be loaded from your library."}), 400
     rows = {str(c["id"]): c for c in (cres.data or [])}
     if any(i not in rows for i in ids):
         return jsonify({"error": "One or more of those cards could not be loaded from your library."}), 400
