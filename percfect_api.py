@@ -74,8 +74,10 @@ FRAME_LABEL_PROMPT = (
 
 
 def _app():
-    import app as app_module
-    return app_module 
+    # app.py first, then the helper modules that now define names like
+    # character_pack_credit_cost and _persist_image_bytes (they left app.py).
+    from studio_task_handlers import _app as _resolve_app
+    return _resolve_app()
 
 
 def db():

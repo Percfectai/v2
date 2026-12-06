@@ -1,11 +1,58 @@
-{% extends "base.html" %}
-{% block title %}Battle Cards — Percfect Studios{% endblock %}
-{% block content %}
-<div id="battle-cards">
-    <!-- STUB: Restore from HANDOFFS/13_CARDS.md -->
-    <h1>Battle Cards</h1>
-</div>
-{% endblock %}
-{% block scripts %}
-<script src="/static/js/battle-cards.js"></script>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Percfect · Battle Cards</title>
+  <link rel="icon" type="image/png" href="/static/assets/brand/favicon-64.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="/static/js/studio_jobs.js?v=gen-opt-3" defer></script>
+  <link rel="stylesheet" href="/static/css/battle-cards.css?v=b3" />
+</head>
+<body>
+  <svg class="bt-grid" id="grid" aria-hidden="true"></svg>
+  <div class="bt-app">
+    <header class="bt-top">
+      <a class="bt-brand" href="/">
+        <img src="/static/assets/brand/percfect_logo_crowned_p.png?v=crowned-p1" alt="" />
+        <span><b>BATTLE CARDS</b><small>Percfect Studios</small></span>
+      </a>
+      <nav class="bt-steps" id="steps" aria-label="Battle steps">
+        <button type="button" data-step="1"><i>01</i>Pick</button>
+        <button type="button" data-step="2"><i>02</i>Lobby</button>
+        <button type="button" data-step="3"><i>03</i>Sync</button>
+        <button type="button" data-step="4"><i>04</i>Director</button>
+        <button type="button" data-step="5"><i>05</i>Result</button>
+      </nav>
+      <div class="bt-wallet">
+        <span class="bt-tix" title="Your tickets. Daily tickets land when you sign in.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg>
+          <b id="tixBal">{{ tickets|default(0) }}</b><small>tickets</small>
+        </span>
+        <button type="button" class="bt-buy" id="buyTix" title="Buy 5 tickets with credits">+5 · {{ (credits_per_ticket|default(5)) * 5 }} cr</button>
+      </div>
+    </header>
+
+    <main class="bt-main" id="main"></main>
+    <p class="bt-status" id="status" role="status"></p>
+  </div>
+
+  {% set library_only = 'cards' %}
+  {% include 'partials/library_picker_standalone.html' %}
+  <script>
+    window.BATTLE_CFG = {
+      loggedIn: {{ 'true' if logged_in else 'false' }},
+      isAdmin: {{ 'true' if (current_user.is_authenticated and current_user.is_admin) else 'false' }},
+      tickets: {{ tickets|default(0)|int }},
+      cost: {{ ticket_cost|default({'6':5,'10':7,'15':15})|tojson }},
+      win: {{ ticket_win|default({'6':8,'10':12,'15':24})|tojson }},
+      arenas: {{ backgrounds|default([])|tojson }},
+      levelXp: [0, 1000, 3000, 7000],
+      creditsPerTicket: {{ credits_per_ticket|default(5)|int }}
+    };
+  </script>
+  <script src="/static/js/battle-cards.js?v=b3"></script>
+{% include 'partials/site_music.html' %}
+</body>
+</html>
