@@ -75,16 +75,20 @@ def _gemini_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bo
     cfg: Dict[str, Any] = {"temperature": 0.85, "maxOutputTokens": max_tokens}
     if json_mode:
         cfg["responseMimeType"] = "application/json"
-    r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-        json={
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": cfg,
-        },
-        timeout=60,
-    )
+    # Retired model names answer 404; fall back to Google's rolling alias.
+    for m in dict.fromkeys([model, "gemini-flash-latest"]):
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": cfg,
+            },
+            timeout=60,
+        )
+        if r.status_code != 404:
+            break
     r.raise_for_status()
     parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
     text = "".join(p.get("text", "") for p in parts).strip()
