@@ -1214,6 +1214,11 @@ from studio_enqueue import async_payload, enqueue
 @bp.route("/studios/battle-cards")
 def battle_cards_page():
     """Battle Cards — fight with tickets. Human vs Human (2 cards) or vs AI."""
+    # templates/battle_cards.html is still the 11-line stub from the v2 clean build
+    # (battle-cards.js needs #steps, #main, #grid ... and throws), and Tickets are
+    # under construction, so users see the under-construction page; admins ?preview=1.
+    if not (request.args.get("preview") == "1" and current_user.is_authenticated and current_user.is_admin):
+        return render_template("under_construction.html", product="Battle Cards")
     user_data = None
     bal = 0
     tickets = 0
