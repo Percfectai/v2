@@ -6,7 +6,7 @@ The live PercfectAI site: a Flask app where users sign up, buy or redeem credits
 >
 > - **`main` auto-deploys to production.** Every push to `main` ships to https://percfectai.com within minutes. Work on a branch and open a pull request.
 > - **This repo is public.** Never commit a key, token, password or `.env` file. Live keys live only in Render → service `percfectai-v2` → Environment.
-> - Agents: read [AGENTS.md](AGENTS.md) next.
+> - **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file).
 
 ## Where everything lives
 
@@ -56,13 +56,21 @@ static/                 CSS/JS/images/models (static/uploads/ is gitignored)
 percfect-posts-app/, perfect-comics-app/   Front-end sources for Posts and Comics
 migrations/             SQL for Supabase (run by hand in the SQL editor), incl. supabase_schema.sql
 tests/                  pytest tests
-scripts/                Stand-alone helper scripts, not part of the app
+scripts/                Stand-alone tools (route_map.py regenerates docs/ROUTES.md), not part of the app
 archive/                Reference-only code, not imported or served
-docs/, HANDOFFS/        Guides and hand-off notes (HANDOFFS/cards_official_catalog.json is read at runtime)
+docs/                   NAVIGATION.md (code map), ROUTES.md (generated route index), guides
+HANDOFFS/               Hand-off notes and history; card prompts + cards_official_catalog.json
 .github/workflows/      Keep Alive (pings /ping) and Site Health (compile + pyflakes, daily live check)
-.grok/skills/, .claude/skills/     Agent skills for gh / GitHub Actions
+AGENTS.md, CLAUDE.md    Agent entry point (CLAUDE.md just points to AGENTS.md)
+.grok/skills/, .claude/skills/     Generic gh / GitHub Actions skills (identical copies)
 Dockerfile, Procfile, render.yaml  Deploy config
 ```
+
+## Known problems (Dec 2026)
+
+- Character, Arena, Battle Cards, Character Shop and 3-D pages return 404: their routes were removed from `app.py` on 2026-12-03 and not moved into blueprints. Details and how to restore: [docs/NAVIGATION.md → Landmines](docs/NAVIGATION.md#4-landmines).
+- The Posts classic template is a stub (issue #10); `/percfectposts` serves the Posts app instead.
+- Open issues: Stripe webhook secret (#42), payments ledger permissions (#43), xAI credits (#44), Spicy refunds (#45), credits unification (#46), CI red from `card_shop.py` (#47), branch cleanup (#48).
 
 ## Credits
 
@@ -87,7 +95,8 @@ Checks to run before every push (the same checks CI runs):
 python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
 python -m pyflakes $(git ls-files '*.py') | grep "undefined name"   # must print nothing
 python -m pytest -q tests
-python -c "import app"   # import smoke test
+SUPABASE_URL=https://placeholder.supabase.co SUPABASE_KEY=placeholder python -c "import app"   # import smoke test
+python scripts/route_map.py > docs/ROUTES.md   # after adding or moving routes
 ```
 
 ## Environment variables
@@ -128,17 +137,19 @@ Names only. Values are set in Render → `percfectai-v2` → Environment (a save
 
 ## Lane map
 
+Short version below; the full map (routes, templates, JS, tables, env vars per feature) is [docs/NAVIGATION.md](docs/NAVIGATION.md).
+
 | Lane | Start here |
 |---|---|
 | Photos and videos | `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `studio_task_handlers.py` |
-| Characters | `templates/percfect_character.html`, `static/js/character_profile.js`, `CHARACTER_SPIN_PROMPT` in `app.py` |
-| Arena | `templates/proto_arena_stage.html`, `battle_agent.py`, `world_chat_api.py` |
+| Characters | `character_helpers.py`, `character_agents.py`, `templates/percfect_character.html` (page route missing), `CHARACTER_SPIN_PROMPT` in `app.py` |
+| Arena | `arena.py` (helpers), `rivals_blueprint.py`, `world_chat_api.py`, `templates/percfect_arena.html` (page route missing) |
 | 3-D | `percfect_3d_providers.py`, `percfect_api_3d.py`, `three_d_character_gen.py` |
-| Cards | `templates/proto_trading_cards.html`, `card_studio.py`, `HANDOFFS/cards_OFFICIAL_PROMPTS.md` |
-| Posts | `percfect_posts_bp.py`, `templates/percfect_posts.html`, `percfect-posts-app/src/` |
+| Cards | `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `HANDOFFS/cards_OFFICIAL_PROMPTS.md` |
+| Posts | `percfect_posts_bp.py`, `percfect_posts_studio.py`, `percfect-posts-app/src/` → built to `static/percfectposts/` |
 | Productions | `percfect_productions_bp.py` (parked) |
 | Credits, auth, Stripe | `credit_wallet.py`, `stripe_credits.py`, `auth_routes.py`, `HANDOFFS/2026-09-24_STRIPE_MONEY_SAFETY.md` |
-| Comics | `percfect_comics.py`, `perfect-comics-app/src/studio.tsx`, live at `/build/comics` |
+| Comics | `percfect_comics.py`, `perfect-comics-app/src/studio.tsx` → built to `static/comics/`, live at `/build/comics` |
 | GitHub and Actions | `.grok/skills/` and `.claude/skills/` |
 
 `Percfectai/percfectai-site` is a GitHub Pages copy of `static/layouts/percfect-site/`. The live site is this repo on Render; change the hub here.

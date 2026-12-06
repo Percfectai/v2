@@ -1,33 +1,99 @@
-# Agents
+# AGENTS.md — start here
 
-Open files in this order. Do not skip ahead.
+This is the single entry point for every AI agent (Claude, Grok, Cursor, Codex, …) working on **Percfectai/v2**, the code behind https://percfectai.com. `CLAUDE.md` and the skill folders point here; do not copy these rules elsewhere.
 
-1. [README.md](README.md). That is the product, the live URL, and the lane map.
-2. This file.
-3. One lane from the README map. Read only the files for the lane you were asked to change.
-4. [HANDOFFS/README.md](HANDOFFS/README.md) if the task is money, card prompts, or what was carried into this repo.
+Read in this order:
 
-## What is true right now
+1. **This file** (rules, test, deploy).
+2. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
+3. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
+4. [README.md](README.md): the human overview (stack, setup, env var names).
+5. Only the files for the lane you were asked to change. `HANDOFFS/` only for history (money, card prompts, carry-over).
 
-- The original site is live again at https://percfectai.com.
-- Render service is `percfectai-v2` (`https://percfectai-v2.onrender.com`). This repo deploys there.
-- `percfectstudios.onrender.com` is the old service. Do not use it.
-- The repo is the trimmed site. Dead products stay out.
-- Build is https://percfectai.com/build. It is the V1 hub: Cards, Comics, Character. The file is `static/layouts/percfect-site/build-hub/index.html`. Do not add `/studios/build` as its own page. Do not put hub HTML in a folder named `build/` because git ignores that name.
-- Comics is live at `/build/comics`. Do not ship the old Flask book generator in its place.
-- Prompts stay as Nick left them. `CHARACTER_SPIN_PROMPT` in `app.py` is locked.
-- Keys stay out of git and out of chat.
+## 1. House rules
 
-## Skills
+| # | Rule |
+|---|---|
+| 1 | **Load the `percfectai-v2-backend` skill first** if your platform has it, and pass it on to every helper you start. |
+| 2 | **`main` auto-deploys to production** (Render service `percfectai-v2`). Work on a branch, open a PR, run the checks in §2. Never push untested code to `main`. Others push to `main` too: `git pull --rebase` before you push. |
+| 3 | **Keep `app.py` thin.** It creates the Flask app and registers modules. New routes go in the **existing blueprint file for that feature** (see NAVIGATION). Create a new blueprint only for a new feature, and register it explicitly (§4). |
+| 4 | **Never overwrite or "restore" a whole file** (especially `app.py`) from an old copy or another branch. Commits 39f2dd9 and 613b807 did this and deleted shared helpers; 8d2402c and baf2462 removed whole route groups that were never re-homed (see NAVIGATION → Landmines). Edit surgically. |
+| 5 | **Shared helpers live in their own modules and are imported by name** (`credit_wallet`, `image_ref_tags`, `app_shared`, …). Don't rely on late global binding. `grep -rn` every function you call to confirm it is defined. |
+| 6 | **Do not edit without the owner's explicit OK:** `card_shop.py`, `studio_jobs_spicy.py`, `spicy_callback.py` (and treat the rest of `spicy_*.py` with care). Do not recreate `shop.py` or `character_shop.py`. Do not touch the `unify-credits` branch. |
+| 7 | **Never commit secrets.** The repo is public. No keys, tokens, passwords, `.env` files, or verification codes in code, commits, issues, PRs or chat. Env var *names* are fine; values live only in Render → `percfectai-v2` → Environment. |
+| 8 | **Prompts belong to Nick.** Don't reword them. `CHARACTER_SPIN_PROMPT` in `app.py` is locked. |
+| 9 | **Credits are one number:** the `credits` column on `public.users`. Read/write it only through `credit_wallet.py` helpers (`credit_balance`, `deduct_update`, `add_credits_update`, `_grant_credits`). Never add new code that reads or writes `picture_credits` / `video_credits`. Rollout status: §5. |
+| 10 | Register every new blueprint and make sure every `url_for(...)` endpoint exists (missing endpoints have caused `BuildError` 500s). |
+| 11 | Users are the app's own `public.users` table, **not** Supabase Auth (`auth.users` is empty by design). |
+| 12 | Don't create Render services, don't sync `render.yaml` as a Blueprint (it would create a second service), and don't add a production deploy workflow unless Nick asks. |
+| 13 | Don't add a folder named `build/`, `dist/` or `out/` for source files — `.gitignore` drops them. |
 
-Before GitHub issues, pull requests, Actions, or a deploy workflow, read the matching skill in `.grok/skills/` (Claude agents use `.claude/skills/`).
+## 2. Test before every push
 
-- `github` — `gh` for issues, pull requests, and workflow runs. Helper: `github/scripts/github_thread.py`
-- `github-actions` — workflow files
-- `github-actions-advanced` — harder pipeline cases
-- `github-actions-debugger` — failed runs
-- `github-actions-templates` — starter workflows
-- `github-automation` — repo automation
-- `github-issue-creator` — opening issues
+From the repo root, in a Python 3.11 venv with `pip install -r requirements.txt pytest pyflakes`:
 
-Do not add a production deploy workflow unless Nick asks.
+```bash
+# 1. Syntax (same as CI)
+python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
+
+# 2. Undefined names (same as CI). Must print nothing except the known card_shop.py lines (issue #47).
+python -m pyflakes $(git ls-files '*.py') | grep "undefined name"
+
+# 3. Unit tests
+python -m pytest -q tests
+
+# 4. Import smoke test: the app must import and register its routes.
+SUPABASE_URL=https://placeholder.supabase.co SUPABASE_KEY=placeholder \
+  python -c "import app; print(len(app.app.url_map._rules), 'routes')"
+
+# 5. If you added/moved routes, refresh the route index and check for duplicates
+python scripts/route_map.py > docs/ROUTES.md
+```
+
+The route count should not drop unexpectedly (261 at the time of writing). `motion_analyzer/` has its own tests that need `opencv`; run them only if you touch that folder.
+
+## 3. Deploy and verify
+
+1. PR into `main` → CI **Site Health / code-check** (compile + pyflakes) runs.
+2. Merge (owner decides). Render builds the `Dockerfile` and deploys automatically (gunicorn `app:app`, port 10000, 2 gthread workers).
+3. Watch the deploy in Render until **live**, then read the logs for `NameError`, `ImportError`, `BuildError`, 500s, and `init failed` warnings (blueprint wiring swallows errors — see NAVIGATION → Landmines).
+4. `curl -fsS https://percfectai.com/ping` → 200.
+5. End-to-end check (report PASS/FAIL per step):
+   1. Register → 2. verify email (5-digit code / link) → 3. log in →
+   4. `/re-up` buttons: Credits (→ `/buy-credits`), Tickets, API Keys, Library, Support, Settings →
+   5. redeem promo `300` (+300 credits, once per user) →
+   6. generate the cheapest Pics image →
+   7. balance drops by exactly 8.
+6. If something breaks, revert the PR (a revert commit), don't hand-restore files.
+
+## 4. Adding a route or blueprint
+
+- Find the feature in [docs/NAVIGATION.md](docs/NAVIGATION.md) and add the route to that blueprint file.
+- New feature module: define `bp = Blueprint("name", __name__)` and `def init_app(app): app.register_blueprint(bp)` (guard against double registration), then add one `try: import x; x.init_app(app) except Exception: app.logger.exception(...)` block in `app.py` next to the others. Do not add new `_wire_*` hooks in `studio_enqueue.py`.
+- Run §2, including `scripts/route_map.py`, and make sure your path is not already served by another file (the "Duplicate routes" table).
+
+## 5. Status board (update when it changes)
+
+| Topic | State | Tracking |
+|---|---|---|
+| Credits unification | Live code reads `credits` (falls back to `picture_credits + video_credits` when `credits` is null) and writes `credits`. Branch `unify-credits` + Supabase backfill/drop SQL pending owner sign-off. | #46 |
+| Stripe webhook | `STRIPE_WEBHOOK_SECRET` missing on Render → `/webhook` refuses events. | #42, #43 |
+| Pics provider | xAI credits exhausted; Pics falls back to SpicyAPI's xAI model (then Gemini). | #44 |
+| Spicy refunds | `studio_jobs_spicy._release()` never refunds (owner OK needed). | #45 |
+| CI | Red on `main` because of undefined `supabase` in `card_shop.py` (owner OK needed). | #47 |
+| Missing pages | Character, Arena, Battle Cards, Character Shop and 3-D routes were removed from `app.py` on 2026-12-03 and never re-homed (404). Motion and Tickets are parked on purpose (Under Construction). | NAVIGATION → Landmines |
+| Branch cleanup | Merged/stale branches listed for owner approval. Don't delete branches yourself. | #48 |
+
+## 6. Where things are hosted
+
+| | Use | Not |
+|---|---|---|
+| Code | GitHub `Percfectai/v2`, branch `main` | `PercfectAiV2`, `nickpelectrical/percfectstudios` |
+| Hosting | Render workspace `tea-db9rs1jrjlhs73fusplg`, service `percfectai-v2` (`srv-dbcilajrjlhs73dk9skg`) | `percfectstudios.onrender.com` (retired); `perfectNDA` / `nda` workspaces |
+| Database | Supabase project `fyxofxprzffcdgbkdyax` | `biofeygmxomcpaxqkgfe` (deleted) |
+| Email | Resend, domain `percfectai.com` | — |
+| Payments | Stripe "PercfectAi", live mode | — |
+
+## 7. GitHub / Actions skills
+
+Generic `gh` and GitHub Actions how-tos live in `.grok/skills/` and `.claude/skills/` (identical copies). Use them for mechanics only; the rules above win.
