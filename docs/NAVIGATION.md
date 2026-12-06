@@ -1,6 +1,6 @@
 # NAVIGATION — where everything is in Percfectai/v2
 
-Built by reading the code and the live `app.url_map` on branch `repo-tidy` (based on `main` 90ba44b, 2026-12-06). Rules are in [../AGENTS.md](../AGENTS.md). Every URL with file:line is in [ROUTES.md](ROUTES.md) (regenerate with `python scripts/route_map.py > docs/ROUTES.md`).
+Built by reading the code and the live `app.url_map` on branch `repo-tidy` (based on `main` c0f3642, 2026-12-06 18:17 ET). Rules are in [../AGENTS.md](../AGENTS.md); what changed recently is in [AI_LOGBOOK.md](AI_LOGBOOK.md). Every URL with file:line is in [ROUTES.md](ROUTES.md) (regenerate with `python scripts/route_map.py > docs/ROUTES.md`).
 
 ## 0. How a request reaches code
 
@@ -15,7 +15,7 @@ gunicorn app:app
      │                                           auth_routes, percfect_pics/vids/comics, arena, studios_hub,
      │                                           stripe_credits, promo_offers, card_shop, card_studio
      ├─ app.register_blueprint(...)           → percfect_posts_bp, percfect_productions_bp, percfect_api (api_bp)
-     └─ ~47 legacy routes still defined inline in app.py (hubs, chatroom, picturepercfect, media, admin migration)
+     └─ ~47 legacy routes still defined inline in app.py (308 routes total) (hubs, chatroom, picturepercfect, media, admin migration)
 ```
 
 All blueprints use **no `url_prefix`**: every path is written out in full in `@bp.route(...)`. Search by path, not by prefix.
@@ -66,17 +66,17 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 - **DB:** `spicy_tasks`, `spicy_consents`, `private_library_items`; bucket *private-library-media*.
 - **Env:** `SPICY_API_KEYS`, `SPICY_API_KEY`, `SPICY_WEBHOOK_SECRET`, `SPICY_CALLBACK_BASE`, `VAULT_SHARED_SECRET`, `MEGA_EMAIL`, `MEGA_PASSWORD`.
 
-### Characters (PercfectCharacter) — ⚠️ page routes missing
-- **Code that exists:** `character_helpers.py`, `character_agents.py` (persona/brain API), `character_brain.py` (lazy), handlers in `studio_task_handlers.py`, `CHARACTER_SPIN_PROMPT` in `app.py` (locked), `percfect_api_3d.py` (`/studios/percfectcharacter/make-3d`).
-- **Missing:** `/studios/percfectcharacter` and all `/studios/percfectcharacter/*` page/action routes (generate-one, pack, finalize, refine, restyle, spin, edit, delete, download, …) were deleted from `app.py` in **8d2402c** (2026-12-03) and never moved to a blueprint → 404. The Build hub and `/studios/characters` link there.
-- **UI (orphaned, no route renders it):** `templates/percfect_character.html`, `templates/partials/char_profile_modal.html`, `static/js/character_profile.js`.
-- **DB:** `characters`, `rivals_personas`. **Env:** `GEMINI_API_KEY`, `GEMINI_MODEL`, `AGENT_BRAIN_PROVIDER`, `AGENT_BRAIN_MIN_INTERVAL_S`, `RIVALS_WORLD_ID`.
+### Characters (PercfectCharacter)
+- **Code:** `studios_hub.py` (page + actions, restored 2026-12-06 from `8d2402c^:app.py`: `/studios/percfectcharacter`, `-legacy`, `/characters`, `/generate-one`, `/precision-seed`, `/pack`, `/finalize`, `/refine`, `/restyle`, `/split-version`, `/set-version`, `/generate-spin`, `/edit`, `/delete`, `/download/<id>`), `character_helpers.py`, `character_agents.py` (persona/brain API), `character_brain.py` (lazy), handlers in `studio_task_handlers.py`, `CHARACTER_SPIN_PROMPT` in `app.py` (locked), `percfect_api_3d.py` (`/studios/percfectcharacter/make-3d`).
+- **Still missing:** `/studios/percfectcharacter/trading-card`, `/trading-cards/generate-all`, `-mock`.
+- **UI:** `templates/percfect_character.html`, `templates/partials/char_profile_modal.html`, `static/js/character_profile.js`.
+- **DB:** `characters`, `rivals_personas`. **Env:** `GEMINI_API_KEY`, `GEMINI_MODEL`, `AGENT_BRAIN_PROVIDER`, `AGENT_BRAIN_MIN_INTERVAL_S`, `RIVALS_WORLD_ID`, `XAI_API_KEYS`.
 
-### Arena / Rivals / The Dome / chatroom — ⚠️ arena page missing
-- **Code:** `arena.py` (blueprint `arena` is registered but defines **no routes**; holds style presets and spend helpers), `arena_helpers.py`, `rivals_blueprint.py` (`/studios/3d/rivals`, `/studios/3d/board`, `/studios/3d/agent/command(s)`), `world_chat_api.py` (`/api/3d/world-chat/*`), `battle_agent.py` (not imported), `studios_hub.py` (`/studios/arena`, `/studios/the-arena` → redirect; `/the-dome`), chatroom routes inline in `app.py` (`/studios/chatroom*`).
-- **Broken:** `/studios/arena` redirects to `/studios/percfectcharacter/arena`, which was removed in **8d2402c** (with `/arena/generate`, `/arena/street-*`) → 404. The Play hub links to `/studios/arena`.
-- **UI (orphaned):** `templates/percfect_arena.html`, `proto_arena_stage.html`, `arena_street_picker.html`, `take_it_to_the_streets.html`; `static/js/rivals/`, `percfect_stage_3d.js`, `percfect_stage_overlay.js`, `world_group_chat.js`, `world_chat_boards_boot.js`. Live: `templates/the_dome.html`, `chatroom.html`.
-- **DB:** `generations`, `users`, `chat_messages`, `chat_reports`, `battle_log`, `rivals_personas`. **Env:** `GEMINI_API_KEY`, `XAI_VIDEO_MODEL_REF`, `FAL_KEY`, `THE_DOME_URL`, `DOME_APP_URL`.
+### Arena / Rivals / The Dome / chatroom
+- **Code:** `arena.py` (restored 2026-12-06: `/studios/percfectcharacter/arena`, `/arena/generate`, `/arena/street-picker|street-search|street-preview|street-capture`, `/studios/take-it-to-the-streets`; plus style presets and spend helpers), `arena_helpers.py`, `rivals_blueprint.py` (`/studios/3d/rivals`, `/studios/3d/board`, `/studios/3d/agent/command(s)`), `world_chat_api.py` (`/api/3d/world-chat/*`), `battle_agent.py`, `studios_hub.py` (`/studios/arena`, `/studios/the-arena` → redirect to the arena page; `/the-dome`), chatroom routes inline in `app.py` (`/studios/chatroom*`).
+- **UI:** `templates/proto_arena_stage.html` (data-driven stage, restored from the old repo in `9f7a3bf`), `arena_street_picker.html`, `the_dome.html`, `chatroom.html`; `static/js/rivals/`, `percfect_stage_3d.js`, `percfect_stage_overlay.js`, `world_group_chat.js`, `world_chat_boards_boot.js`. Older/unused: `percfect_arena.html`, `take_it_to_the_streets.html`.
+- **DB:** `generations`, `users`, `characters`, `chat_messages`, `chat_reports`, `battle_log`, `rivals_personas`. **Env:** `GEMINI_API_KEY`, `XAI_API_KEYS`, `XAI_VIDEO_MODEL_REF`, `FAL_KEY`, `THE_DOME_URL`, `DOME_APP_URL`.
+- **Note:** Arena videos need xAI credits; there is no Spicy fallback for video yet.
 
 ### Posts (Percfect Posts / feed)
 - **Code:** `percfect_posts_bp.py` (blueprint `percfect_posts`, page + `/api/percfectposts/*`), `percfect_posts_studio.py` (`register_studio_routes`, `serve_spa`, `/api/ai/*`, `/api/gemini/*`, `/api/percfectai/*`, `/api/stripe/*`), `ai_providers.py`, `ai_key_crypto.py`.
@@ -92,9 +92,9 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 - **DB:** `characters`, `users`. **Env:** `GEMINI_API_KEY`, `GEMINI_MODEL`, `COMIC_WRITER_GEMINI_MODEL`, `XAI_COMIC_WRITER_MODEL`.
 
 ### Trading cards, battle cards, card shop
-- **Code:** `card_studio.py` (blueprint `card_studio`: `/studios/trading-cards/{cutout,from-upload,scene-shot,finish,pose-sheet,report,pose-pick,forge,save,skills,describe,roster}`), `card_studio_compose.py`, `card_helpers.py`, `card_progress.py`, `card_stamp.py` (not imported; reads `HANDOFFS/cards_official_catalog.json`), `card_shop.py` (**protected**; `/shop/cards`, `/studios/card-shop`, `/api/card-shop`, `/api/card-shop/buy`), page `/studios/trading-cards` inline in `app.py`.
-- **Missing:** `/studios/battle-cards*` and `/studios/cards*` were removed in **baf2462**; `/studios/character-shop*` and `/api/character-shop*` in **8d2402c** → 404 (issues #11, #15).
-- **UI:** `templates/trading_cards.html` (live), `static/js/trading-cards.js`, `static/css/trading-cards.css`; orphaned: `battle_cards.html`, `static/js/battle-cards.js`, `card_shop.html`, `card_shop_proto.html`, `proto_trading_cards.html`, `proto_card_lab.html`. Prompts: `HANDOFFS/cards_OFFICIAL_PROMPTS.md`.
+- **Code:** `card_studio.py` (blueprint `card_studio`: `/studios/trading-cards/{cutout,from-upload,scene-shot,finish,pose-sheet,report,pose-pick,forge,save,skills,describe,roster}`, and `/studios/battle-cards`, `/buy-tickets`, `/generate` restored 2026-12-06), `card_studio_compose.py`, `card_helpers.py`, `card_progress.py`, `card_stamp.py` (not imported; reads `HANDOFFS/cards_official_catalog.json`, which therefore stays in `HANDOFFS/`), `card_shop.py` (**protected**; `/shop/cards`, `/studios/card-shop`, `/api/card-shop`, `/api/card-shop/buy`), page `/studios/trading-cards` inline in `app.py`.
+- **Battle Cards** shows Under Construction (admins `?preview=1`); its real template was restored in `c0f3642`. **Still missing:** `/studios/cards*`, `/studios/hero-cards`, `/studios/character-shop*`, `/api/character-shop*`, `/studios/premade-characters` (issues #11, #15).
+- **UI:** `templates/trading_cards.html`, `battle_cards.html` + `static/js/battle-cards.js`, `static/js/trading-cards.js`, `static/css/trading-cards.css`; orphaned: `card_shop.html`, `card_shop_proto.html`, `proto_trading_cards.html`, `proto_card_lab.html`. Prompts: [cards_OFFICIAL_PROMPTS.md](cards_OFFICIAL_PROMPTS.md) (Nick's wording).
 - **DB:** `characters`, `card_reports`, `users` (`card_deck`). **Env:** `GEMINI_API_KEY`, `GEMINI_MODEL`, `XAI_CARD_WRITER_MODEL`.
 
 ### Library
@@ -104,8 +104,8 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 - **DB:** `generations`, `characters`; buckets *previews*, *originals*.
 
 ### Support and settings
-- **Code:** `account_settings.py` (blueprint `account_settings`: `/settings`, `/settings/billing-portal`, `/support`, `/studios/support`), `support_keys.py`. Not imported: `support_escalations.py` (lazy from `card_studio`), `support_encoding.py`, `sal_site_knowledge.py`.
-- **Missing:** the support chat API (`/api/support/chat|stt|tts|escalations`) was removed in **665ab5e**.
+- **Code:** `account_settings.py` (blueprint `account_settings`: `/settings`, `/settings/billing-portal`, `/support`, `/studios/support`; support agent API restored 2026-12-06: `/api/support/{chat,stt,tts,escalations}` and the `/studios/support/*`, `/percfectstudios/support/*` mirrors, `/api/session-info`, `/studios/admin/agent-reports`), `support_keys.py`. Not imported: `support_escalations.py` (lazy from `card_studio`), `support_encoding.py`, `sal_site_knowledge.py`.
+- **Needs:** support agent keys on Render (e.g. `XAI_USER_SUPPORT_API_KEY`).
 - **UI:** `templates/settings.html`, `support_page.html` (live); `support.html` (older). **DB:** `users`.
 
 ### Public API and API keys
@@ -114,8 +114,8 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 
 ### 3-D characters and motion
 - **Code:** `three_d_character_gen.py` (`/api/3d/generate-character*`, `/api/3d/characters`, `/api/3d/library-characters`, `/api/3d/upload-character`), `percfect_3d_providers.py`, `percfect_api_3d.py`, `tripo_pipeline.py` (not imported), `percfect_spin_renderer.py` / `motion_retarget.py` (lazy from task handlers), `motion_analyzer/` (separate service, own tests), `motion_analyze_poyo.py` (not imported).
-- **Missing:** `/3d`, `/studios/3d`, `/studios/play/3d`, `/studios/3d/field`, `/studios/3d/crew` were removed in **baf2462** → 404 (the Play hub links `/studios/play/3d`). `/studios/percfectmotion` is parked by `UNDER_CONSTRUCTION` in `app.py`.
-- **UI:** `templates/percfect_3d.html` (orphaned), `templates/partials/stage_3d.html`, `static/*.glb`, `static/motion-lab/`, `static/user_glb_characters/`.
+- **Pages:** `/3d`, `/studios/3d`, `/play/3d`, `/studios/play/3d`, `/studios/3d-games` restored in `studios_hub.py` but show Under Construction (the `.fbx` animations are not in the repo). Still missing: `/studios/3d/field`, `/studios/3d/crew`, `/api/analyze-motion*`, `/api/motion-*`. `/studios/percfectmotion` is parked by `UNDER_CONSTRUCTION` in `app.py`.
+- **UI:** `templates/percfect_3d.html`, `templates/partials/stage_3d.html`, `static/*.glb`, `static/motion-lab/`, `static/user_glb_characters/`.
 - **DB:** `characters`. **Env:** `PERCFECT_3D_PROVIDER`, `PERCFECT_3D_ENABLED`, `PERCFECT_3D_CREDITS`, `TRIPO_API_KEY`, `TRIPO_API_BASE`, `TRIPO_ALLOWED_IMAGE_HOSTS`, `REPLICATE_API_TOKEN`, `REPLICATE_3D_MODEL`, `POYO_MESHY_MOCK`, `POSE_MODEL_PATH`, `ADMIN_EMAIL(S)`.
 
 ### Productions (parked)
@@ -146,21 +146,25 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 | `tests/` | pytest (`test_pics_spicyapi_fallback.py`). |
 | `scripts/` | Stand-alone tools: `route_map.py` (route index), `percfect_site_upload.py`. |
 | `archive/` | Reference-only code, never imported. |
-| `HANDOFFS/` | History and hand-off notes; `cards_official_catalog.json` + card prompts. |
-| `docs/` | This file, `ROUTES.md`, `mixamo-guide.md`. |
+| `archive/handoffs/` | Past hand-off notes with an [index](../archive/handoffs/README.md). |
+| `HANDOFFS/` | Only `cards_official_catalog.json` (path used by `card_stamp.py`). |
+| `docs/AI_LOGBOOK.md` | Running change record. Read the latest entries first; add one for every change. |
+| `docs/` | This file, `AI_LOGBOOK.md`, `ROUTES.md`, `cards_OFFICIAL_PROMPTS.md`, `mixamo-guide.md`. |
 | `.grok/skills/`, `.claude/skills/` | Identical generic GitHub skills. |
 
 ## 4. Landmines
 
-1. **Routes deleted and never re-homed.** Commits **8d2402c** ("Remove character sections"), **baf2462** ("Remove extracted sections") and **665ab5e** (Rivals) deleted inline routes from `app.py` on 2026-12-03, but only some were moved into blueprints. Missing today: `/studios/percfectcharacter*` (incl. `/arena*`), `/studios/battle-cards*`, `/studios/cards*`, `/studios/character-shop*`, `/api/character-shop*`, `/3d`, `/studios/3d`, `/studios/play/3d`, `/api/support/*`, `/api/analyze-motion*`, `/api/generate/{image,video}`, `/api/gallery`. To restore one: copy **only that function** from `git show 8d2402c^:app.py` (or `baf2462^`) into the matching blueprint, fix its imports explicitly, then run the checks. Never restore the whole file.
-2. **Hub links that 404 today:** Build → `/studios/percfectcharacter`; Play → `/studios/arena` (redirects to a missing route) and `/studios/play/3d`.
+1. **Routes deleted during the 2026-12-03 extraction.** Commits **8d2402c** ("Remove character sections"), **baf2462** ("Remove extracted sections") and **665ab5e** (Rivals) deleted inline routes from `app.py` without moving all of them. Restored on 2026-12-06 (see the logbook): Character studio, Arena, Battle Cards, 3-D pages, support agent API, session-info. **Still missing:** `/studios/character-shop*`, `/api/character-shop*`, `/studios/premade-characters`, `/studios/cards*`, `/studios/hero-cards`, `/studios/percfectcharacter/trading-card*`, `/api/analyze-motion*`, `/api/motion-*`, `/studios/percfectmotion/*` actions, `/api/generate/{image,video}`, `/api/gallery`, `/studios/3d/field`, `/studios/3d/crew`. To restore one: copy **only that function** from `git show 8d2402c^:app.py` (or `baf2462^`) into the matching blueprint, fix its imports explicitly, run the checks, and log the source commit. Never restore the whole file.
+2. **Pages that are reachable but parked in code** (not via `UNDER_CONSTRUCTION`): `/studios/battle-cards` (`card_studio.py`) and `/3d` (`studios_hub.py`) render `under_construction.html` unless an admin adds `?preview=1`.
 3. **Parked on purpose** (`UNDER_CONSTRUCTION` in `app.py`): `/studios/percfectmotion`, `/studios/motion`, `/re-up/tickets`, `/re-up/settings-hub`. Remove a line to un-park.
 4. **Two registration mechanisms.** `studio_enqueue.py` registers blueprints at import time through `_wire_*()` functions that `except: pass`. If a module fails to import, its routes silently disappear. Check Render logs and `scripts/route_map.py` after changes.
-5. **Unregistered or unimported modules:** `hub_pages.py` (duplicate hubs), `battle_agent.py`, `card_stamp.py`, `picture_percfect.py` (the `/studios/picturepercfect` routes are in `app.py`), `studio_legacy_helpers.py`, `studio_worker.py` (stand-alone worker entry point, not used on Render), `tripo_pipeline.py`, `sal_site_knowledge.py`, `support_encoding.py`, `motion_analyze_poyo.py`. Lazy-imported only: `character_brain.py`, `replicate_wan.py`, `video_chains.py`, `motion_retarget.py`, `percfect_spin_renderer.py`, `percfect_3d_providers.py`, `support_escalations.py`.
+5. **Unregistered or unimported modules:** `hub_pages.py` (duplicate hubs), `card_stamp.py`, `picture_percfect.py` (the `/studios/picturepercfect` routes are in `app.py`), `studio_legacy_helpers.py`, `studio_worker.py` (stand-alone worker entry point, not used on Render), `tripo_pipeline.py`, `sal_site_knowledge.py`, `support_encoding.py`, `motion_analyze_poyo.py`. Lazy-imported only: `battle_agent.py` (from `card_studio.py`), `character_brain.py`, `replicate_wan.py`, `video_chains.py`, `motion_retarget.py`, `percfect_spin_renderer.py`, `percfect_3d_providers.py`, `support_escalations.py`.
 6. **Duplicate routes** (same path in two files; see the table at the end of ROUTES.md): `/api/price` (`spicy_generate_route.py` and `price_route.py`), `/studios/photos` and `/studios/videos` and their aliases (`studios_hub.py` and `percfect_pics.py` / `percfect_vids.py`). Edit the one that is registered first, or remove the duplicate.
-7. **`arena` blueprint has no routes.** `arena.py` is helpers only, despite its name.
+7. **`arena.py` holds prompt text.** Besides the restored Arena routes it contains `STYLE_PRESETS` / `STUDIO_BASE_BOOST` (the hidden prompt engine). Prompts are Nick's; don't reword them while fixing routes.
 8. **Loose top-level modules.** ~80 `.py` files sit at the repo root and import each other by bare name (`import credit_wallet`). Moving any of them into a package breaks imports, the `studio_task_handlers.py` lazy-import list (~line 34) and gunicorn's `app:app`. Don't move Python files without updating every importer and running the smoke test.
 9. **Duplicate skills.** `.grok/skills/` and `.claude/skills/` are copies; keep them identical.
 10. **CI is red on `main`** from `card_shop.py` undefined `supabase` (protected file, issue #47). New undefined names elsewhere still matter.
 11. **Credits columns.** `picture_credits` / `video_credits` still exist in Supabase and in `card_shop.py` / `studio_jobs_spicy.py` selects; new code uses `credits` only (issue #46).
 12. **`render.yaml`** names a service `percfect-studios-v2` that is not the live one. Don't apply it.
+13. **Old paths in archived notes.** Files in `archive/handoffs/` say `HANDOFFS/…`, `~/percfectstudios`, `percfectstudios.onrender.com` or the deleted Supabase project. They are history; never copy those hosts or project refs into code. The same applies to anything taken from the old repo (`nickpelectrical/old-version-1`): copy logic only, keep current Supabase/Render settings.
+14. **`HANDOFFS/cards_official_catalog.json`** must stay at that path (hard-coded in `card_stamp.py`).

@@ -2,13 +2,16 @@
 
 This is the single entry point for every AI agent (Claude, Grok, Cursor, Codex, …) working on **Percfectai/v2**, the code behind https://percfectai.com. `CLAUDE.md` and the skill folders point here; do not copy these rules elsewhere.
 
-Read in this order:
+Read in this order (every session, no exceptions):
 
 1. **This file** (rules, test, deploy).
-2. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
-3. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
-4. [README.md](README.md): the human overview (stack, setup, env var names).
-5. Only the files for the lane you were asked to change. `HANDOFFS/` only for history (money, card prompts, carry-over).
+2. **[docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md): the latest 20 entries** (and every entry for your lane). Then `git log --oneline -15`. Others push to `main` daily; the logbook is how you stay current.
+3. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
+4. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
+5. [README.md](README.md): the human overview (stack, setup, env var names).
+6. Only the files for the lane you were asked to change. [archive/handoffs/](archive/handoffs/README.md) only for history and long specs.
+
+**When you finish, add an entry at the top of [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md)** (template and rules are at the top of that file): date/time ET, agent, lane, what and why, files, commit/PR, status, how you tested, and anything Nick must do. If it is not logged, it did not happen.
 
 ## 1. House rules
 
@@ -17,7 +20,7 @@ Read in this order:
 | 1 | **Load the `percfectai-v2-backend` skill first** if your platform has it, and pass it on to every helper you start. |
 | 2 | **`main` auto-deploys to production** (Render service `percfectai-v2`). Work on a branch, open a PR, run the checks in §2. Never push untested code to `main`. Others push to `main` too: `git pull --rebase` before you push. |
 | 3 | **Keep `app.py` thin.** It creates the Flask app and registers modules. New routes go in the **existing blueprint file for that feature** (see NAVIGATION). Create a new blueprint only for a new feature, and register it explicitly (§4). |
-| 4 | **Never overwrite or "restore" a whole file** (especially `app.py`) from an old copy or another branch. Commits 39f2dd9 and 613b807 did this and deleted shared helpers; 8d2402c and baf2462 removed whole route groups that were never re-homed (see NAVIGATION → Landmines). Edit surgically. |
+| 4 | **Never overwrite or "restore" a whole file** (especially `app.py`) from an old copy or another branch. Commits 39f2dd9 and 613b807 did this and deleted shared helpers; 8d2402c and baf2462 removed whole route groups (most restored 2026-12-06; see the logbook and NAVIGATION → Landmines). Edit surgically. |
 | 5 | **Shared helpers live in their own modules and are imported by name** (`credit_wallet`, `image_ref_tags`, `app_shared`, …). Don't rely on late global binding. `grep -rn` every function you call to confirm it is defined. |
 | 6 | **Do not edit without the owner's explicit OK:** `card_shop.py`, `studio_jobs_spicy.py`, `spicy_callback.py` (and treat the rest of `spicy_*.py` with care). Do not recreate `shop.py` or `character_shop.py`. Do not touch the `unify-credits` branch. |
 | 7 | **Never commit secrets.** The repo is public. No keys, tokens, passwords, `.env` files, or verification codes in code, commits, issues, PRs or chat. Env var *names* are fine; values live only in Render → `percfectai-v2` → Environment. |
@@ -27,6 +30,25 @@ Read in this order:
 | 11 | Users are the app's own `public.users` table, **not** Supabase Auth (`auth.users` is empty by design). |
 | 12 | Don't create Render services, don't sync `render.yaml` as a Blueprint (it would create a second service), and don't add a production deploy workflow unless Nick asks. |
 | 13 | Don't add a folder named `build/`, `dist/` or `out/` for source files — `.gitignore` drops them. |
+| 14 | **Log every change** in `docs/AI_LOGBOOK.md`, newest at the top, never editing another agent's entry. Read the latest entries before you start. |
+| 15 | **Add, never bulldoze.** Never delete or replace an existing page or route to make room for new work, and never delete routes while "extracting" a file unless the same paths are live in the new file (check with `scripts/route_map.py`). The 2026-12-03 extraction broke Character, Arena, Battle Cards, 3-D and Support this way. |
+| 16 | **No evidence, no merge.** Every PR has a **TESTED** section: what you ran (commands, pages, parameters), expected vs actual. "It should work" is not testing. A change is DONE only when verified on the live site after deploy. Nick should never be the first tester. |
+| 17 | **Don't act on raw dictation.** Nick is often voice-first and speech-to-text garbles names ("Percfect" arrives as "perfect", "PoYo" as "Pollo", "Supabase" as "super bass", "repo" as "reaper"). If a name or instruction looks garbled, confirm the spelling instead of building it literally. |
+| 18 | **Stay in your lane.** Edit only the feature you were asked to change. In `studio_task_handlers.py` touch only your `handle_*`; in `app.py` only your section. No drive-by refactors. If another agent is in the same file (check the logbook and open PRs), stop and ask. If you break production, revert your own commit; don't pile more changes on top. |
+| 19 | **Batch pushes.** Every push to `main` restarts the live app. One tested push per change set, not six in a row. Don't commit unrelated files. |
+| 20 | **Customers never see provider names.** Errors and UI say PercfectAI, not xAI/SpicyAPI/Gemini/Tripo. Don't write "free" anywhere unless it is literally true. |
+
+### Shared-file danger zones
+
+| File | Rule |
+|---|---|
+| `app.py` | Thin factory only. Add a registration line, nothing else. Flag `⚠️ SHARED app.py` in the logbook. |
+| `credit_wallet.py` | Credits lane only; others call its helpers. |
+| `studio_task_handlers.py` | Each lane edits only its own `handle_*` / helpers. |
+| `studio_enqueue.py` | Don't add new `_wire_*` hooks. |
+| `xai_keys.py`, `spicy_keys.py` | Key pools; never borrow image keys for chat/voice. |
+| `templates/base.html`, `static/js/studio_jobs.js` | Used by every studio page; bump cache-bust versions and test Pics + Vids. |
+| `card_shop.py`, `studio_jobs_spicy.py`, `spicy_callback.py` | Protected: owner OK required. |
 
 ## 2. Test before every push
 
@@ -65,6 +87,7 @@ The route count should not drop unexpectedly (261 at the time of writing). `moti
    6. generate the cheapest Pics image →
    7. balance drops by exactly 8.
 6. If something breaks, revert the PR (a revert commit), don't hand-restore files.
+7. Log the result in `docs/AI_LOGBOOK.md` with status `LIVE` (or `REVERTED`) and what you checked.
 
 ## 4. Adding a route or blueprint
 
@@ -72,7 +95,7 @@ The route count should not drop unexpectedly (261 at the time of writing). `moti
 - New feature module: define `bp = Blueprint("name", __name__)` and `def init_app(app): app.register_blueprint(bp)` (guard against double registration), then add one `try: import x; x.init_app(app) except Exception: app.logger.exception(...)` block in `app.py` next to the others. Do not add new `_wire_*` hooks in `studio_enqueue.py`.
 - Run §2, including `scripts/route_map.py`, and make sure your path is not already served by another file (the "Duplicate routes" table).
 
-## 5. Status board (update when it changes)
+## 5. Status board (update when it changes; details in the logbook)
 
 | Topic | State | Tracking |
 |---|---|---|
@@ -81,8 +104,9 @@ The route count should not drop unexpectedly (261 at the time of writing). `moti
 | Pics provider | xAI credits exhausted; Pics falls back to SpicyAPI's xAI model (then Gemini). | #44 |
 | Spicy refunds | `studio_jobs_spicy._release()` never refunds (owner OK needed). | #45 |
 | CI | Red on `main` because of undefined `supabase` in `card_shop.py` (owner OK needed). | #47 |
-| Missing pages | Character, Arena, Battle Cards, Character Shop and 3-D routes were removed from `app.py` on 2026-12-03 and never re-homed (404). Motion and Tickets are parked on purpose (Under Construction). | NAVIGATION → Landmines |
+| Restored pages | Character studio, Arena, Support chat, API Keys restored 2026-12-06. Battle Cards and 3-D routes exist but show Under Construction (stub template / missing `.fbx`). Character Shop, Motion API and premade characters still missing. Motion and Tickets parked on purpose. | Logbook 2026-12-06, NAVIGATION → Landmines |
 | Branch cleanup | Merged/stale branches listed for owner approval. Don't delete branches yourself. | #48 |
+| Gemini | Render's `GEMINI_MODEL` names a retired model; Posts/Comics fall back automatically. Update the env var when convenient. | Logbook 2026-12-06 |
 
 ## 6. Where things are hosted
 

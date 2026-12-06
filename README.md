@@ -6,7 +6,7 @@ The live PercfectAI site: a Flask app where users sign up, buy or redeem credits
 >
 > - **`main` auto-deploys to production.** Every push to `main` ships to https://percfectai.com within minutes. Work on a branch and open a pull request.
 > - **This repo is public.** Never commit a key, token, password or `.env` file. Live keys live only in Render → service `percfectai-v2` → Environment.
-> - **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file).
+> - **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), read the latest entries in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file). **Log every change in the logbook.**
 
 ## Where everything lives
 
@@ -57,9 +57,10 @@ percfect-posts-app/, perfect-comics-app/   Front-end sources for Posts and Comic
 migrations/             SQL for Supabase (run by hand in the SQL editor), incl. supabase_schema.sql
 tests/                  pytest tests
 scripts/                Stand-alone tools (route_map.py regenerates docs/ROUTES.md), not part of the app
-archive/                Reference-only code, not imported or served
-docs/                   NAVIGATION.md (code map), ROUTES.md (generated route index), guides
-HANDOFFS/               Hand-off notes and history; card prompts + cards_official_catalog.json
+archive/                Reference-only code and notes, not imported or served
+docs/                   AI_LOGBOOK.md (change record), NAVIGATION.md (code map), ROUTES.md (generated route index), card prompts
+archive/handoffs/       Past hand-off notes, with an index
+HANDOFFS/               Only cards_official_catalog.json (path used by card_stamp.py)
 .github/workflows/      Keep Alive (pings /ping) and Site Health (compile + pyflakes, daily live check)
 AGENTS.md, CLAUDE.md    Agent entry point (CLAUDE.md just points to AGENTS.md)
 .grok/skills/, .claude/skills/     Generic gh / GitHub Actions skills (identical copies)
@@ -68,8 +69,8 @@ Dockerfile, Procfile, render.yaml  Deploy config
 
 ## Known problems (Dec 2026)
 
-- Character, Arena, Battle Cards, Character Shop and 3-D pages return 404: their routes were removed from `app.py` on 2026-12-03 and not moved into blueprints. Details and how to restore: [docs/NAVIGATION.md → Landmines](docs/NAVIGATION.md#4-landmines).
-- The Posts classic template is a stub (issue #10); `/percfectposts` serves the Posts app instead.
+- Routes deleted from `app.py` on 2026-12-03 were partly restored on 2026-12-06 (Character studio, Arena, Support chat, API Keys, Battle Cards, 3-D). Battle Cards and 3-D still show Under Construction; Character Shop and premade characters are still missing. Details: [docs/NAVIGATION.md → Landmines](docs/NAVIGATION.md#4-landmines) and [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md).
+- The Posts classic template is a stub (issue #10); `/percfectposts` serves the Posts app instead. Posts/Comics AI falls back when Render's `GEMINI_MODEL` names a retired model.
 - Open issues: Stripe webhook secret (#42), payments ledger permissions (#43), xAI credits (#44), Spicy refunds (#45), credits unification (#46), CI red from `card_shop.py` (#47), branch cleanup (#48).
 
 ## Credits
@@ -126,6 +127,12 @@ Names only. Values are set in Render → `percfectai-v2` → Environment (a save
 
 `render.yaml` is a Blueprint template (its service name differs from the live service). Do not sync it as a Blueprint; it would create a second service.
 
+## How we work
+
+- Every change gets an entry in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md) (newest at the top). Long specs go in `archive/handoffs/`.
+- Every PR has a TESTED section; a change is done when it is verified on the live site.
+- Add, never bulldoze: don't delete a page or route to make room for new work.
+
 ## Rules
 
 - Never overwrite or "restore" a whole file (especially `app.py`) from an old copy; it has deleted shared helpers before.
@@ -142,13 +149,13 @@ Short version below; the full map (routes, templates, JS, tables, env vars per f
 | Lane | Start here |
 |---|---|
 | Photos and videos | `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `studio_task_handlers.py` |
-| Characters | `character_helpers.py`, `character_agents.py`, `templates/percfect_character.html` (page route missing), `CHARACTER_SPIN_PROMPT` in `app.py` |
-| Arena | `arena.py` (helpers), `rivals_blueprint.py`, `world_chat_api.py`, `templates/percfect_arena.html` (page route missing) |
+| Characters | `studios_hub.py` (routes), `character_helpers.py`, `character_agents.py`, `templates/percfect_character.html`, `CHARACTER_SPIN_PROMPT` in `app.py` |
+| Arena | `arena.py`, `rivals_blueprint.py`, `world_chat_api.py`, `templates/proto_arena_stage.html` |
 | 3-D | `percfect_3d_providers.py`, `percfect_api_3d.py`, `three_d_character_gen.py` |
-| Cards | `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `HANDOFFS/cards_OFFICIAL_PROMPTS.md` |
+| Cards | `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `docs/cards_OFFICIAL_PROMPTS.md` |
 | Posts | `percfect_posts_bp.py`, `percfect_posts_studio.py`, `percfect-posts-app/src/` → built to `static/percfectposts/` |
 | Productions | `percfect_productions_bp.py` (parked) |
-| Credits, auth, Stripe | `credit_wallet.py`, `stripe_credits.py`, `auth_routes.py`, `HANDOFFS/2026-09-24_STRIPE_MONEY_SAFETY.md` |
+| Credits, auth, Stripe | `credit_wallet.py`, `stripe_credits.py`, `auth_routes.py`, `archive/handoffs/2026-09-24_STRIPE_MONEY_SAFETY.md` |
 | Comics | `percfect_comics.py`, `perfect-comics-app/src/studio.tsx` → built to `static/comics/`, live at `/build/comics` |
 | GitHub and Actions | `.grok/skills/` and `.claude/skills/` |
 
