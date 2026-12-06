@@ -23,7 +23,7 @@ def init_app(app):
 
 # ── Account Settings ─────────────────────────────────────
 SETTINGS_USER_FIELDS = (
-    "username,email,display_name,birthday,credits,picture_credits,video_credits,"
+    "username,email,display_name,birthday,credits,"
     "images_today,videos_today,created_at,stripe_customer_id,"
     "social_twitter,social_instagram,social_tiktok,social_youtube,social_website,"
     "email_verified,marketing_opt_in,stripe_subscription_plan"
@@ -80,7 +80,7 @@ def _load_settings_user(user_id):
         return res.data or {}
     except Exception:
         res = supabase.table("users").select(
-            "username,email,birthday,credits,picture_credits,video_credits,images_today,videos_today,created_at"
+            "username,email,birthday,credits,images_today,videos_today,created_at"
         ).eq("id", user_id).single().execute()
         return res.data or {}
 
@@ -97,9 +97,7 @@ def inject_share_context():
         try:
             wallet = int(getattr(current_user, "credits", 0) or 0)
         except Exception:
-            wallet = int(getattr(current_user, "picture_credits", 0) or 0) + int(
-                getattr(current_user, "video_credits", 0) or 0
-            )
+            wallet = 0
     is_admin = bool(
         current_user.is_authenticated and getattr(current_user, "is_admin", False)
     )

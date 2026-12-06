@@ -809,7 +809,7 @@
         const saved = data.character;
         if (saved) {
           this._storeChar(saved);
-          this.adjImgCredits(-(data.charged != null ? data.charged : cost));
+          this.adjCredits(-(data.charged != null ? data.charged : cost));
           if (this.opts.onReload) {
             try { await this.opts.onReload(); } catch (_e) { /* keep local */ }
           }
@@ -872,7 +872,7 @@
           this.profileErr(data.error || raw.error || 'Could not create separate player card.');
           return;
         }
-        this.adjImgCredits(-(data.charged != null ? data.charged : cost));
+        this.adjCredits(-(data.charged != null ? data.charged : cost));
         if (data.character) {
           this._storeChar(data.character);
           if (this.opts.onReload) {
@@ -920,7 +920,7 @@
           this.chars[id] = c;
         }
         $('profile-shot-fix').value = '';
-        this.adjImgCredits(-1);
+        this.adjCredits(-1);
         if (this.opts.onReload) await this.opts.onReload();
         const slot = data.slot != null ? data.slot : this.profileSlot;
         const refreshed = this.chars[id];
@@ -957,20 +957,15 @@
         if (!data.url) { this.profileErr(data.error || '360° spin failed.'); return; }
         const c = this.chars[id];
         if (c) c.spin_video_url = data.url;
-        this.adjVidCredits(-6);
+        this.adjCredits(-6);
         if (this.opts.onReload) await this.opts.onReload();
         this.open(id);
         this.viewSpin();
       } catch (e) { this.profileErr('Network error — please try again.'); }
     },
 
-    adjImgCredits(d) {
-      const el = $('img-credits');
-      if (el) { const n = parseInt(el.textContent, 10); if (!isNaN(n)) el.textContent = Math.max(0, n + d); }
-    },
-
-    adjVidCredits(d) {
-      const el = $('vid-credits');
+    adjCredits(d) {
+      const el = $('credits-balance');
       if (el) { const n = parseInt(el.textContent, 10); if (!isNaN(n)) el.textContent = Math.max(0, n + d); }
     },
 

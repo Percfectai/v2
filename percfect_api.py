@@ -82,7 +82,7 @@ def db():
     return _app().supabase
 
 
-def _user_row(user_id, cols="credits,picture_credits,video_credits,is_admin"):
+def _user_row(user_id, cols="credits,is_admin"):
     res = db().table("users").select(cols).eq("id", user_id).limit(1).execute()
     return (res.data or [None])[0] or {}
 
@@ -116,13 +116,12 @@ def _wallet_cas(user_id, change) -> bool:
     """Apply change(row) -> new credit columns (or None) with compare-and-swap,
     so two requests can't both spend the same credits."""
     for _ in range(5):
-        row = _user_row(user_id, "credits,picture_credits,video_credits")
+        row = _user_row(user_id, "credits")
         new_vals = change(row)
         if new_vals is None:
             return False
         res = (db().table("users").update(new_vals).eq("id", user_id)
-               .eq("picture_credits", int(row.get("picture_credits") or 0))
-               .eq("video_credits", int(row.get("video_credits") or 0))
+               .eq("credits", int(row.get("credits") or 0))
                .execute())
         if res.data:
             return True

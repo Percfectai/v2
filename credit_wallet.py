@@ -15,8 +15,9 @@ Credit packs (Stripe Checkout, price_data from this file so the name/receipt mat
   • $50 = 5,500 credits
   • Custom: any whole-dollar amount from $10 to $500 = 100 credits per dollar
 
-Legacy DB columns picture_credits + video_credits are merged for display and spend.
-New purchases add to the unified credits balance.
+One balance per user: the `credits` column on public.users. CREDITS_COLUMN below is the
+only place that column name is spelled; every read/write of the balance goes through
+credit_balance(), deduct_update(), add_credits_update() or credits_patch().
 """
 
 from __future__ import annotations
@@ -49,22 +50,22 @@ XAI_VIDEO_USD_PER_SEC = 0.02          # one reference or none
 XAI_VIDEO_MULTIREF_USD_PER_SEC = 0.08  # two or more references
 XAI_EXTEND_USD_PER_SEC = 0.05
 STANDARD_IMAGE_CREDITS = _xai_credits(XAI_IMAGE_USD)                 # 8
-STANDARD_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 8
-MULTIREF_VIDEO_CREDITS_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 32
+STANDARD_VIDEO_COST_PER_SEC = _xai_credits(XAI_VIDEO_USD_PER_SEC)  # 8
+MULTIREF_VIDEO_COST_PER_SEC = _xai_credits(XAI_VIDEO_MULTIREF_USD_PER_SEC)  # 32
 EXTEND_CREDITS_PER_SEC = _xai_credits(XAI_EXTEND_USD_PER_SEC)         # 20
 # Spicy image: Z-Image Spicy ~1.2 cents/image → 5 credits base (4x).
 # First reference included in base; each additional ref +2 cents → +8 credits.
 SPICY_IMAGE_CREDITS = 5
 SPICY_IMAGE_EXTRA_REF_CREDITS = 8
 # Spicy video: set from studio_jobs_spicy.py live provider rate × 4.
-SPICY_VIDEO_CREDITS_PER_SEC = 60
+SPICY_VIDEO_COST_PER_SEC = 60
 TRADING_CARD_CREDITS = 200
 BUILD_YOUR_CHARACTER_CREDITS = 500
 PERCFECT_PRECISION_COST = BUILD_YOUR_CHARACTER_CREDITS
 IMAGE_CREDIT_COST = STANDARD_IMAGE_CREDITS  # percfect_api.edit_cost imports this name
 
-# Photos still: each attached reference photo adds this on top of the base generate
-REFERENCE_PHOTO_CREDIT_COST = 0  # references don't change xAI's price
+# Image still: each attached reference image adds this on top of the base generate
+REFERENCE_IMAGE_COST = 0  # references don't change xAI's price
 MAX_REFERENCE_PHOTOS = 3
 MAX_VIDEO_REFERENCE_PHOTOS = 4
 # Default max for spicy image models if the caller does not pass the model's limit
@@ -82,10 +83,10 @@ def character_generate_cost(num_reference_photos: int = 0, *, super_accuracy: bo
     return int(STANDARD_IMAGE_CREDITS)
 
 
-def photo_generate_cost(num_reference_photos: int = 0) -> int:
+def image_generate_cost(num_reference_photos: int = 0) -> int:
     """Percfect Pictures — 20 credits; references are free."""
     n = max(0, min(int(MAX_REFERENCE_PHOTOS), int(num_reference_photos or 0)))
-    return STANDARD_IMAGE_CREDITS + (REFERENCE_PHOTO_CREDIT_COST * n)
+    return STANDARD_IMAGE_CREDITS + (REFERENCE_IMAGE_COST * n)
 
 
 def image_cost(count: int = 1) -> int:
@@ -95,8 +96,8 @@ def image_cost(count: int = 1) -> int:
 def video_rate_for_refs(num_reference_images: int = 0) -> int:
     """Credits per second. 2+ reference images run on the pricier multi-reference model."""
     if int(num_reference_images or 0) >= 2:
-        return int(MULTIREF_VIDEO_CREDITS_PER_SEC)
-    return int(STANDARD_VIDEO_CREDITS_PER_SEC)
+        return int(MULTIREF_VIDEO_COST_PER_SEC)
+    return int(STANDARD_VIDEO_COST_PER_SEC)
 
 
 def video_cost(seconds: int, num_reference_images: int = 0) -> int:
@@ -123,7 +124,7 @@ def spicy_image_cost(num_references: int = 0, max_refs: int = None) -> int:
 
 
 def spicy_video_cost(seconds: int) -> int:
-    return max(1, int(seconds)) * SPICY_VIDEO_CREDITS_PER_SEC
+    return max(1, int(seconds)) * SPICY_VIDEO_COST_PER_SEC
 
 
 def trading_card_cost() -> int:
@@ -313,57 +314,33 @@ def attach_stripe_price_ids() -> None:
             SUBSCRIPTION_PLANS[key]["price_id"] = pid
 
 
+CREDITS_COLUMN = "credits"  # public.users.credits: the single wallet column
+
+
+def credits_patch(amount: int) -> Dict[str, int]:
+    """Row update that sets the wallet balance to `amount`."""
+    return {CREDITS_COLUMN: int(amount)}
+
+
 def credit_balance(row: Optional[Dict[str, Any]]) -> int:
     if not row:
         return 0
-    if row.get("credits") is not None:
-        return int(row.get("credits") or 0)
-    return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
-
-
-def _wallet_cols(total: int) -> Dict[str, int]:
-    """New balance for an account that uses the unified `credits` column.
-
-    picture_credits is kept equal and video_credits at 0, so any code that still
-    reads only the legacy columns sees the same balance as credit_balance().
-    """
-    total = int(total)
-    return {"credits": total, "picture_credits": total, "video_credits": 0}
+    return int(row.get(CREDITS_COLUMN) or 0)
 
 
 def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
+    """New balance after spending `amount`, or None if the balance is too low."""
     amount = int(amount)
+    cur = credit_balance(row)
     if amount <= 0:
-        if row.get("credits") is not None:
-            return _wallet_cols(int(row.get("credits") or 0))
-        return {
-            "picture_credits": int(row.get("picture_credits") or 0),
-            "video_credits": int(row.get("video_credits") or 0),
-        }
-    if row.get("credits") is not None:
-        cur = int(row.get("credits") or 0)
-        if cur < amount:
-            return None
-        return _wallet_cols(cur - amount)
-    pic = int(row.get("picture_credits") or 0)
-    vid = int(row.get("video_credits") or 0)
-    total = pic + vid
-    if total < amount:
+        return credits_patch(cur)
+    if cur < amount:
         return None
-    from_pic = min(pic, amount)
-    from_vid = amount - from_pic
-    return {
-        "picture_credits": pic - from_pic,
-        "video_credits": vid - from_vid,
-    }
+    return credits_patch(cur - amount)
 
 
 def add_credits_update(row: Dict[str, Any], amount: int) -> Dict[str, int]:
-    amount = int(amount)
-    if row.get("credits") is not None:
-        return _wallet_cols(int(row.get("credits") or 0) + amount)
-    pic = int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0) + amount
-    return {"picture_credits": pic, "video_credits": 0}
+    return credits_patch(credit_balance(row) + int(amount))
 
 
 def topup_bonus_credits(base_credits: int, bonus_pct: int) -> int:
@@ -415,6 +392,6 @@ def _user_credits(row) -> int:
 def _grant_credits(user_id, amount: int) -> None:
     from flask import current_app
     sb = current_app.supabase
-    res = sb.table("users").select("credits,picture_credits,video_credits").eq("id", user_id).single().execute()
-    row = res.data or {"picture_credits": 0, "video_credits": 0}
+    res = sb.table("users").select("credits").eq("id", user_id).single().execute()
+    row = res.data or {"credits": 0}
     sb.table("users").update(add_credits_update(row, int(amount))).eq("id", user_id).execute()

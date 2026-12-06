@@ -8,7 +8,7 @@ import json
 import base64
 import requests
 from urllib.parse import urlparse
-from credit_wallet import (_user_credits, MAX_REFERENCE_PHOTOS, extend_video_cost, photo_generate_cost, snap_extend_duration, snap_video_duration, video_cost, video_rate_for_refs, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_EXTEND_CREDITS_PER_SECOND, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_REF_CREDITS_PER_SECOND)
+from credit_wallet import (_user_credits, MAX_REFERENCE_PHOTOS, extend_video_cost, image_generate_cost, snap_extend_duration, snap_video_duration, video_cost, video_rate_for_refs, STANDARD_VIDEO_COST_PER_SEC as VIDEO_COST_PER_SECOND, STANDARD_VIDEO_COST_PER_SEC as VIDEO_EXTEND_COST_PER_SECOND, STANDARD_VIDEO_COST_PER_SEC as VIDEO_REF_COST_PER_SECOND)
 from arena import EXTEND_SECONDS, _apply_split_screen_prompt, _apply_style, _parse_split_n, _photo_style_is_set, _reclaim_pending_videos
 from card_progress import _card_level_from_xp
 from media_store import _persist_image_bytes
@@ -31,7 +31,7 @@ def _studio_user_credits():
         try:
             res = (
                 supabase.table("users")
-                .select("credits,picture_credits,video_credits,images_today,videos_today,is_admin")
+                .select("credits,images_today,videos_today,is_admin")
                 .eq("id", current_user.id)
                 .single()
                 .execute()
@@ -87,7 +87,7 @@ def percfect_photos():
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="photos",
-        video_rate=VIDEO_CREDITS_PER_SECOND,
+        video_rate=VIDEO_COST_PER_SECOND,
     )
 
 
@@ -106,9 +106,9 @@ def _render_videos_product():
         "percfectstudios.html",
         user=_studio_user_credits(),
         studio_mode="videos",
-        video_rate=VIDEO_CREDITS_PER_SECOND,
-        video_ref_rate=VIDEO_REF_CREDITS_PER_SECOND,
-        video_extend_rate=VIDEO_EXTEND_CREDITS_PER_SECOND,
+        video_rate=VIDEO_COST_PER_SECOND,
+        video_ref_rate=VIDEO_REF_COST_PER_SECOND,
+        video_extend_rate=VIDEO_EXTEND_COST_PER_SECOND,
     )
 
 
@@ -683,7 +683,7 @@ def studio_delete_generation():
 @login_required
 def generate_image():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -718,7 +718,7 @@ def generate_image():
         tagged = _apply_style(_photo_seed_prompt_for_aspect(aspect), style)
     ref_images, full_prompt = _align_photo_prompt_and_refs(tagged, slots)
     source_image = ref_images[0] if ref_images else None
-    cost = photo_generate_cost(len(ref_images))
+    cost = image_generate_cost(len(ref_images))
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
         return jsonify({
@@ -817,7 +817,7 @@ def generate_batch():
     # Only ×5 or ×10 from Photos UI
     batch_n = 5 if raw_n == 5 else 10
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,images_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -869,7 +869,7 @@ def generate_batch():
 @login_required
 def generate_video():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     prompt = request.form.get("prompt", "").strip()
@@ -1085,7 +1085,7 @@ def extend_video():
     extend. Costs video_cost(secs) credits. Used by both the studio and the
     character page (same cost, same behaviour)."""
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("credits,videos_today").eq("id", current_user.id).single().execute()
     user_data = res.data
 
     video_url = (request.form.get("video_url") or "").strip()
@@ -1121,7 +1121,7 @@ def extend_video():
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < cost:
         return jsonify({"error": f"Extending by {secs}s costs {cost} credits "
-                                 f"({VIDEO_EXTEND_CREDITS_PER_SECOND}/sec) — you have {bal}. "
+                                 f"({VIDEO_EXTEND_COST_PER_SECOND}/sec) — you have {bal}. "
                                  f"Grab more credits or pick a shorter extend."}), 402
 
     chain_id = (request.form.get("chain_id") or "").strip()

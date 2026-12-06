@@ -546,7 +546,7 @@ def _reclaim_pending_videos(user_id: int) -> int:
                     # Best-effort: the video is delivered either way.
                     try:
                         ures = supabase.table("users").select(
-                            "credits,picture_credits,video_credits,videos_today"
+                            "credits,videos_today"
                         ).eq("id", user_id).single().execute()
                         udata = ures.data or {}
                         _apply_spend(user_id, udata, cost, {
@@ -907,7 +907,7 @@ def generate_video_xai(
 
 
 # Each extend pass adds a fixed 6-second block (xAI allows 2–10s per extension;
-# input clip must be 2–15s). 1 video credit = 1 second, so a pass costs 6 credits.
+# input clip must be 2–15s). a pass runs 6 seconds at 1 credit per second, so it costs 6 credits.
 EXTEND_SECONDS = 6
 
 

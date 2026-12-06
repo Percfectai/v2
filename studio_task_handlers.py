@@ -102,7 +102,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     aspect_ratio = payload.get("aspect_ratio") or "auto"
 
-    res = a.supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     # Explicit key for the HTTP call. Prefer get_api_key() so we reuse the key
@@ -138,8 +138,8 @@ def handle_image(user_id: int, payload: dict) -> dict:
         pass
 
     try:
-        from credit_wallet import photo_generate_cost
-        cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
+        from credit_wallet import image_generate_cost
+        cost = int(payload.get("cost") or image_generate_cost(len(refs)))
     except Exception:
         cost = 10
     if not is_admin:
@@ -172,7 +172,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     aspect_ratio = payload.get("aspect_ratio") or "auto"
 
-    res = a.supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     from xai_keys import load_xai_keys, next_key
@@ -272,7 +272,7 @@ def handle_video(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     model = (payload.get("model") or "grok").strip().lower()
 
-    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     used_model = "grok-imagine-video"
@@ -359,7 +359,7 @@ def handle_extend(user_id: int, payload: dict) -> dict:
         cost = int(payload.get("cost") or a.video_cost(secs))
     is_admin = bool(payload.get("is_admin"))
 
-    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     result = a.extend_video_xai(prompt, video_url, secs, api_key=_job_media_key())
@@ -412,7 +412,7 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     # Battle Cards: tickets charged at enqueue; cost is 0 credits
     is_battle = (payload.get("source") or "") == "battle_cards"
 
-    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     try:
@@ -571,7 +571,7 @@ def handle_motion_build_character_preview(user_id: int, payload: dict) -> dict:
         raise Exception("Missing character extract video.")
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -644,7 +644,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         raise Exception("Approve a front photo first (missing primary_image_url).")
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today,videos_today"
+        "credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -744,7 +744,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     charged = 0
     if video_url and not is_admin:
         res2 = a.supabase.table("users").select(
-            "credits,picture_credits,video_credits,images_today,videos_today"
+            "credits,images_today,videos_today"
         ).eq("id", user_id).single().execute()
         u2 = res2.data or u
         if a._apply_spend(user_id, u2, pack_cost, {
@@ -824,7 +824,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         raise Exception("Missing background extract video.")
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -962,7 +962,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
         raise Exception("Missing character or analysis outputs for retarget. Run Analyze first.")
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,videos_today"
+        "credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     if not is_admin and a._user_credits(user_data) < cost:
@@ -1188,7 +1188,7 @@ def handle_spin(user_id: int, payload: dict) -> dict:
         image_url = a._persist_image(image_url)
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,videos_today"
+        "credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)
@@ -1378,7 +1378,7 @@ def handle_fight(user_id: int, payload: dict) -> dict:
     cost = int(payload.get("cost") or a.video_cost(duration))
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,videos_today,username"
+        "credits,videos_today,username"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -1427,7 +1427,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
     cost = int(payload.get("cost") or a.video_cost(duration))
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,videos_today"
+        "credits,videos_today"
     ).eq("id", user_id).single().execute()
     user = res.data or {}
     bal = credit_balance(user)
@@ -1561,7 +1561,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         cost = int(PERCFECT_PRECISION_COST)
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -1815,7 +1815,7 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
         or 40
     )
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today,videos_today"
+        "credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -1994,7 +1994,7 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     source_mode = payload.get("source_mode") or "describe"
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     extra_n = 3
@@ -2085,7 +2085,7 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
     from credit_wallet import credit_balance
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     if not is_admin and credit_balance(u) < 1:
@@ -2182,7 +2182,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     from credit_wallet import credit_balance
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -2343,7 +2343,7 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
         pass
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today,videos_today"
+        "credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -2525,7 +2525,7 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
     prompt = payload["prompt"]
 
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     if not is_admin and credit_balance(user_data) < 1:
@@ -2555,7 +2555,7 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
     Identity locked to source image. Percfect P+crown mark (not Rockstar R).
     Cost: 2 credits (1 gen + 1 ref identity) unless admin.
     """
-    from credit_wallet import credit_balance, photo_generate_cost
+    from credit_wallet import credit_balance, image_generate_cost
 
     a = _app()
     is_admin = bool(payload.get("is_admin"))
@@ -2578,9 +2578,9 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
     if not full_prompt:
         raise Exception("Missing card art prompt.")
 
-    cost = int(payload.get("cost") or photo_generate_cost(1))  # base + 1 identity (logo free)
+    cost = int(payload.get("cost") or image_generate_cost(1))  # base + 1 identity (logo free)
     res = a.supabase.table("users").select(
-        "credits,picture_credits,video_credits,images_today"
+        "credits,images_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)

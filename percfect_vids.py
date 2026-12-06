@@ -34,17 +34,17 @@ def _studio_user():
 def percfect_vids():
     """Video generation board."""
     from app import (
-        VIDEO_CREDITS_PER_SECOND,
-        VIDEO_REF_CREDITS_PER_SECOND,
-        VIDEO_EXTEND_CREDITS_PER_SECOND,
+        VIDEO_COST_PER_SECOND,
+        VIDEO_REF_COST_PER_SECOND,
+        VIDEO_EXTEND_COST_PER_SECOND,
     )
     return render_template(
         "percfectstudios.html",
         user=_studio_user(),
         studio_mode="videos",
-        video_rate=VIDEO_CREDITS_PER_SECOND,
-        video_ref_rate=VIDEO_REF_CREDITS_PER_SECOND,
-        video_extend_rate=VIDEO_EXTEND_CREDITS_PER_SECOND,
+        video_rate=VIDEO_COST_PER_SECOND,
+        video_ref_rate=VIDEO_REF_COST_PER_SECOND,
+        video_extend_rate=VIDEO_EXTEND_COST_PER_SECOND,
     )
 
 

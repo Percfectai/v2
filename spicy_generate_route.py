@@ -245,7 +245,7 @@ def _vault_person(user_id):
     if sb is None:
         return None, None
     try:
-        person = (sb.table("users").select("credits,picture_credits,video_credits")
+        person = (sb.table("users").select("credits")
                   .eq("id", user_id).limit(1).execute().data or [None])[0]
     except Exception:
         log.exception("vault person lookup failed")
@@ -379,7 +379,7 @@ def _vault_gate(want_type):
     try:
         item = (sb.table("private_library_items").select("id,user_id,media_type,storage_path")
                 .eq("id", item_id).eq("user_id", user_id).limit(1).execute().data or [None])[0]
-        person = (sb.table("users").select("credits,picture_credits,video_credits")
+        person = (sb.table("users").select("credits")
                   .eq("id", user_id).limit(1).execute().data or [None])[0]
     except Exception:
         log.exception("vault lookup failed")
@@ -544,7 +544,7 @@ def price_all():
     """Every generate button's price for the current settings, from the same
     functions the charge uses. Query: img_refs, img_url_refs, vid_refs,
     vid_url_refs, duration, ext_duration, resolution."""
-    from credit_wallet import extend_video_cost, photo_generate_cost, video_cost
+    from credit_wallet import extend_video_cost, image_generate_cost, video_cost
     from studio_jobs_spicy import image_quote, video_quote
 
     def _int(name, default=0):
@@ -569,7 +569,7 @@ def price_all():
         "extend_spicy_notes": spicy_ext["notes"],
         "image_spicy_notes": img_notes,
         "ok": True,
-        "image": photo_generate_cost(_int("img_refs")),
+        "image": image_generate_cost(_int("img_refs")),
         "image_spicy": image_quote(_int("img_url_refs"))["credits"],
         "video": video_cost(dur, num_reference_images=_int("vid_refs")),
         "video_spicy": spicy_vid["credits"],

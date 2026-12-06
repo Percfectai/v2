@@ -12,7 +12,7 @@ select
   u.stripe_customer_id,
   u.stripe_subscription_plan,
   u.has_purchased,
-  coalesce(u.credits, u.picture_credits + u.video_credits, 0) as credits_balance,
+  coalesce(u.credits, 0) as credits_balance,
   u.created_at as signed_up_at,
   -- generation counts
   (select count(*) from generations g where g.user_id = u.id) as public_generations,

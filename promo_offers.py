@@ -38,53 +38,47 @@ _PROMO_ALIASES = {
 }
 
 # Free promo codes — private (never list on public pages).
-# One unified wallet: image_credits = total credits granted (video_credits always 0).
-# 1 credit = 1 cent. Image 50 credits, video 100 credits/s.
+# One unified wallet: `credits` = total credits granted by the code.
+# 1 credit = 1 cent.
 _CANONICAL_PROMO_CODES = {
     "300": {
         "description": "Test code — 300 wallet credits ($3.00)",
-        "image_credits": 300,
-        "video_credits": 0,
+        "credits": 300,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "300TEST": {
         "description": "Test code — 300 wallet credits ($3.00)",
-        "image_credits": 300,
-        "video_credits": 0,
+        "credits": 300,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "LAUNCH": {
         "description": "Launch welcome — 250 wallet credits",
-        "image_credits": 250,  # ~1/3 of Try pack
-        "video_credits": 0,
+        "credits": 250,  # ~1/3 of Try pack
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "SULTANSPECIAL": {
         "description": "Sultan VIP — 500 wallet credits",
-        "image_credits": 500,
-        "video_credits": 0,
+        "credits": 500,
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "DEVIANTVIP": {
         "description": "DeviantArt VIP — 750 wallet credits",
-        "image_credits": 750,  # equals Try pack
-        "video_credits": 0,
+        "credits": 750,  # equals Try pack
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
     },
     "MOTIONLAUNCH": {
         "description": "Motion launch — 600 wallet credits",
-        "image_credits": 600,  # 10 × 6 credits/sec video rate
-        "video_credits": 0,
+        "credits": 600,  # 10 × 6 per second of video
         "max_uses": None,
         "max_uses_per_user": 1,
         "active": True,
@@ -109,8 +103,7 @@ def _ensure_canonical_promo(code: str) -> Optional[dict]:
     row = {
         "code": code,
         "description": spec["description"],
-        "image_credits": int(spec["image_credits"]),
-        "video_credits": int(spec.get("video_credits") or 0),
+        "credits": int(spec["credits"]),
         "max_uses": spec.get("max_uses"),
         "max_uses_per_user": int(spec.get("max_uses_per_user") or 1),
         "active": True,
@@ -128,8 +121,7 @@ def _ensure_canonical_promo(code: str) -> Optional[dict]:
         if rows:
             supabase.table("promo_codes").update({
                 "description": row["description"],
-                "image_credits": row["image_credits"],
-                "video_credits": row["video_credits"],
+                "credits": row["credits"],
                 "max_uses": row["max_uses"],
                 "max_uses_per_user": row["max_uses_per_user"],
                 "active": True,
@@ -233,13 +225,11 @@ def _redeem_db_promo(user_id, code: str):
     # Canonical product codes always grant the ladder amounts (fixes stale DB rows).
     canon = _CANONICAL_PROMO_CODES.get(normalized)
     if canon:
-        img = int(canon["image_credits"])
-        vid = int(canon.get("video_credits") or 0)
+        total = int(canon["credits"])
         # Keep DB row in sync so admin views match what users get
         try:
             supabase.table("promo_codes").update({
-                "image_credits": img,
-                "video_credits": vid,
+                "credits": total,
                 "description": canon["description"],
                 "active": True,
                 "max_uses_per_user": int(canon.get("max_uses_per_user") or 1),
@@ -247,15 +237,14 @@ def _redeem_db_promo(user_id, code: str):
         except Exception as e:
             current_app.logger.warning("promo amount sync failed %s: %s", normalized, e)
     else:
-        img = int(promo.get("image_credits") or 0)
-        vid = int(promo.get("video_credits") or 0)
-    if img <= 0 and vid <= 0:
+        total = int(promo.get("credits") or 0)
+    if total <= 0:
         return None, f"The code “{normalized}” doesn’t exist."
 
     try:
         from credit_wallet import add_credits_update
         row = supabase.table("users").select("*").eq("id", user_id).single().execute()
-        update = add_credits_update(row.data or {}, img + vid)
+        update = add_credits_update(row.data or {}, total)
         supabase.table("users").update(update).eq("id", user_id).execute()
     except Exception as e:
         current_app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
@@ -272,11 +261,10 @@ def _redeem_db_promo(user_id, code: str):
     except Exception as e:
         current_app.logger.warning("promo redemption row failed (credits may already be granted): %s", e)
 
-    total = img + vid
     msg = f"Code {normalized} redeemed! Added {total} credits to your wallet."
     if promo.get("description"):
         msg = f"{promo['description']} — {msg}"
-    return {"ok": True, "message": msg, "image_credits": img, "video_credits": vid, "code": normalized, "credits": total}, None
+    return {"ok": True, "message": msg, "code": normalized, "credits": total}, None
 
 
 def _redeem_promo(user_id, code: str):

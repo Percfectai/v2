@@ -9,8 +9,7 @@
   <div class="container">
     <h1 class="hero-grad char-page-title">PERCFECT CHARACTERS</h1>
     {# Wallet hooks for spend UI (credits also in nav) #}
-    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
-    <span id="vid-credits" style="display:none" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
+    <span id="credits-balance" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.credits }}{% else %}0{% endif %}</span>
   </div>
 </div>
 
@@ -898,7 +897,7 @@ function onAuthSuccess(data){
   window.LOGGED_IN = true;
   const c = document.querySelector('.hero-credits');
   if (c) c.innerHTML = `
-    <span class="credit-badge" title="Unified wallet"><span class="dot"></span><span id="img-credits">${data.picture_credits ?? data.credits ?? 0}</span> credits</span>
+    <span class="credit-badge" title="Unified wallet"><span class="dot"></span><span id="credits-balance">${data.credits ?? 0}</span> credits</span>
     <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
     <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>`;
   loadRoster();
@@ -912,19 +911,16 @@ function hide(id){ const e=document.getElementById(id); if(e) e.style.display='n
 function err(id,msg){ const e=document.getElementById(id); if(e){ e.textContent=msg; e.style.display='block'; } }
 function setBtn(id,on){ const b=document.getElementById(id); if(!b) return; b.disabled=on; const t=b.querySelector('.btn-text'),s=b.querySelector('.btn-spinner'); if(t)t.style.display=on?'none':''; if(s)s.style.display=on?'':'none'; }
 function adjCredit(id,d){ const e=document.getElementById(id); if(e){ const n=parseInt(e.textContent); if(!isNaN(n)) e.textContent=Math.max(0,n+d); } }
-function getImgCredits(){ const e=document.getElementById('img-credits'); return e?(parseInt(e.textContent,10)||0):0; }
+function getCredits(){ const e=document.getElementById('credits-balance'); return e?(parseInt(e.textContent,10)||0):0; }
 function creditFromPayload(d){
   if(!d) return 0;
   if(d.credits!=null) return parseInt(d.credits,10)||0;
-  if(d.picture_credits!=null) return parseInt(d.picture_credits,10)||0;
   return 0;
 }
 function updateCreditBadges(d){
   const bal = creditFromPayload(d);
-  const e=document.getElementById('img-credits');
+  const e=document.getElementById('credits-balance');
   if(e) e.textContent = bal;
-  const v=document.getElementById('vid-credits');
-  if(v) v.textContent = bal;
 }
 async function refreshCredits(){
   try{
@@ -955,12 +951,12 @@ function resetCreditPayModal(){
 function openCreditPayModal(opts){
   const needed=opts.needed||PACK_COST;
   _creditPayCallback=opts.onPaid||null;
-  const have=getImgCredits();
+  const have=getCredits();
   document.getElementById('credit-pay-msg').textContent=
     `You need ${needed} credits for this step (you have ${have}). Pick a pack — your character and prompt stay right here.`;
   const picker=document.getElementById('credit-pack-picker');
   picker.innerHTML=Object.entries(CREDIT_PACKAGES).map(([key,pkg])=>{
-    const n = pkg.credits != null ? pkg.credits : (pkg.image_credits || 0);
+    const n = pkg.credits || 0;
     const dollars = Math.round((pkg.price||0)/100);
     return `
     <div class="col-md-4">
@@ -1401,7 +1397,7 @@ async function _superAccuracyRegen(){
     return;
   }
   document.getElementById('desc').value = d;
-  if(getImgCredits() < SUPER_ACCURACY_COST){
+  if(getCredits() < SUPER_ACCURACY_COST){
     openCreditPayModal({ needed: SUPER_ACCURACY_COST, onPaid: () => _superAccuracyRegen() });
     return;
   }
@@ -1490,7 +1486,7 @@ async function _generateOne(opts){
     return;
   }
   const cost = superAccuracy ? SUPER_ACCURACY_COST : genCost();
-  if(getImgCredits() < cost){
+  if(getCredits() < cost){
     openCreditPayModal({ needed: cost, onPaid: () => _generateOne(opts) });
     return;
   }
@@ -1570,7 +1566,7 @@ async function _generateOne(opts){
     const rp=document.getElementById('review-prompt');
     if(rp && d) rp.value = d;
     if(rpw) rpw.style.display='none';
-    adjCredit('img-credits', -(data.charged != null ? data.charged : cost));
+    adjCredit('credits-balance', -(data.charged != null ? data.charged : cost));
     stopFinProgress();
   }catch(e){
     if (epoch !== builderEpoch) return;
@@ -1613,7 +1609,7 @@ async function _approveOne(){
   const epoch = builderEpoch;
   if(!state.candidate){ err('review-err','Generate a shot first.'); return; }
   if(state.busy){ return; }
-  if(getImgCredits()<PACK_COST){
+  if(getCredits()<PACK_COST){
     openCreditPayModal({needed:PACK_COST,onPaid:()=>_approveOne()});
     return;
   }
@@ -1631,7 +1627,7 @@ async function _approveOne(){
   try{
     let data;
     try {
-      // Single pack job: 360 first → snapshot 4 from video (1 img + 6s video credits)
+      // Single pack job: 360 first → snapshot 4 from video (1 image + 6s of video)
       data = await PercfectStudioJobs.postQueued('/studios/percfectcharacter/pack', fd, {
         kind: 'character_pack',
         deadlineMs: 600000,
@@ -1683,7 +1679,7 @@ async function _approveOne(){
     else paintGenSlotsFromState();
     syncPreviewWatermark();
     paintGenSlotsFromState();
-    if (data.charged) adjCredit('img-credits', -data.charged);
+    if (data.charged) adjCredit('credits-balance', -data.charged);
     loadRoster();
     document.getElementById('final-section')?.scrollIntoView({behavior:'smooth',block:'start'});
     if (spinUrl) showCharacterPack(data.download_url);
@@ -1743,7 +1739,7 @@ function setHeroCardCta(character) {
 async function runCharacterSpin(packIncluded){
   const epoch = builderEpoch;
   if(!state.savedId){ return; }
-  if(!packIncluded && getImgCredits()<REGEN_COST){
+  if(!packIncluded && getCredits()<REGEN_COST){
     openCreditPayModal({needed:REGEN_COST,onPaid:()=>runCharacterSpin(false)});
     return;
   }
@@ -1788,13 +1784,13 @@ async function runCharacterSpin(packIncluded){
       if(v){ v.src=spinUrl; v.style.display='block'; v.play().catch(()=>{}); }
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(d2.charged){
-        adjCredit('img-credits',-d2.charged);
-        if(d2.picture_credits!=null){
-          const el=document.getElementById('img-credits');
-          if(el) el.textContent=d2.picture_credits;
+        adjCredit('credits-balance',-d2.charged);
+        if(d2.credits!=null){
+          const el=document.getElementById('credits-balance');
+          if(el) el.textContent=d2.credits;
         }
       } else if(!packIncluded) {
-        adjCredit('img-credits',-REGEN_COST);
+        adjCredit('credits-balance',-REGEN_COST);
       }
       // Keep local roster in sync so hover 360 works immediately
       if(state.savedId && CharProfile.charById){
@@ -1931,7 +1927,7 @@ async function applyRefine(){
     if (epoch !== builderEpoch) return;
     state.shots = data.images;
     renderFinalShots(state.shots);
-    adjCredit('img-credits',-1);
+    adjCredit('credits-balance',-1);
     // re-run 360 from the (possibly updated) primary shot
     setFinLabel('Re-rendering the 360° spin…');
     document.getElementById('final-spin').style.display='none';
@@ -1965,7 +1961,7 @@ async function applyRefine(){
       const v=document.getElementById('final-spin'); v.src=d2.url; v.style.display='block';
       document.getElementById('final-spin-ph').style.display='none';
       v.play().catch(()=>{});
-      adjCredit('img-credits',-REGEN_COST);
+      adjCredit('credits-balance',-REGEN_COST);
       hide('refine-section');
       showCharacterPack(d2.download_url || ('/studios/percfectcharacter/download/'+state.savedId));
     } else {

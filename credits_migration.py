@@ -1,7 +1,7 @@
 """
 credits_migration.py — one-time switch from 10-cent credits to 1-cent credits.
 
-Every balance (picture_credits, video_credits) and every free-credit promo code
+Every user balance (`credits`) and every free-credit promo code
 in the database is multiplied by 10, exactly once.
 
 Lock + progress live in one promo_codes row (code is UNIQUE, row is inactive so
@@ -35,8 +35,7 @@ def _claim(sb) -> bool:
         sb.table("promo_codes").insert({
             "code": MIGRATION_CODE,
             "description": "running",
-            "image_credits": 0,
-            "video_credits": 0,
+            "credits": 0,
             "max_uses": 0,
             "uses_count": 0,
             "active": False,
@@ -56,7 +55,7 @@ def _convert(sb) -> dict:
     converted = 0
     while True:
         batch = (
-            sb.table("users").select("id,picture_credits,video_credits")
+            sb.table("users").select("id,credits")
             .gt("id", last_id).order("id").limit(200).execute().data or []
         )
         if not batch:
@@ -64,19 +63,17 @@ def _convert(sb) -> dict:
         for u in batch:
             uid = int(u["id"])
             sb.table("users").update({
-                "picture_credits": int(u.get("picture_credits") or 0) * FACTOR,
-                "video_credits": int(u.get("video_credits") or 0) * FACTOR,
+                "credits": int(u.get("credits") or 0) * FACTOR,
             }).eq("id", uid).execute()
             # progress after every user, so a crash never converts anyone twice
             sb.table("promo_codes").update({"uses_count": uid}).eq("code", MIGRATION_CODE).execute()
             last_id = uid
             converted += 1
     # free-credit promo codes stored in the DB (canonical ones are synced from code)
-    promos = sb.table("promo_codes").select("id,code,image_credits,video_credits").neq("code", MIGRATION_CODE).execute().data or []
+    promos = sb.table("promo_codes").select("id,code,credits").neq("code", MIGRATION_CODE).execute().data or []
     for p in promos:
         sb.table("promo_codes").update({
-            "image_credits": int(p.get("image_credits") or 0) * FACTOR,
-            "video_credits": int(p.get("video_credits") or 0) * FACTOR,
+            "credits": int(p.get("credits") or 0) * FACTOR,
         }).eq("id", p["id"]).execute()
     sb.table("promo_codes").update({"description": "done"}).eq("code", MIGRATION_CODE).execute()
     log.warning("credits-to-cents migration finished: %s users this pass", converted)

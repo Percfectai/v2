@@ -32,22 +32,22 @@ def _studio_user():
 @percfect_pics_bp.route("/percfectstudios/photos")
 def percfect_pics():
     """Photo generation board."""
-    from app import VIDEO_CREDITS_PER_SECOND
+    from app import VIDEO_COST_PER_SECOND
     return render_template(
         "percfectstudios.html",
         user=_studio_user(),
         studio_mode="photos",
-        video_rate=VIDEO_CREDITS_PER_SECOND,
+        video_rate=VIDEO_COST_PER_SECOND,
     )
 
 
 @percfect_pics_bp.route("/api/pics/cost", methods=["POST"])
 def pics_cost():
     """Return credit cost for a photo request."""
-    from credit_wallet import photo_generate_cost
+    from credit_wallet import image_generate_cost
     body = request.get_json(silent=True) or {}
     refs = int(body.get("references") or 0)
-    return jsonify({"credits": photo_generate_cost(refs)})
+    return jsonify({"credits": image_generate_cost(refs)})
 
 
 @percfect_pics_bp.route("/api/pics/generate", methods=["POST"])

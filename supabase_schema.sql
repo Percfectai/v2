@@ -14,14 +14,14 @@ create table if not exists users (
   images_today     int default 0,
   videos_today     int default 0,
   last_reset       timestamptz default now(),
-  picture_credits  int default 0,
-  video_credits    int default 0,
+  credits          int not null default 0,
   tickets          int default 0,
   tickets_daily_at date,
   created_at       timestamptz default now()
 );
 
--- Run these if upgrading an existing database:
+-- Run these if upgrading an existing database
+-- (credits: run migrations/20261206_unify_credits.sql):
 alter table users add column if not exists email text;
 alter table users add column if not exists display_name text;
 alter table users add column if not exists is_adult boolean default false;
@@ -62,8 +62,7 @@ create table if not exists promo_codes (
   id                 bigserial primary key,
   code               text unique not null,
   description        text,
-  image_credits      int default 0,
-  video_credits      int default 0,
+  credits            int default 0,
   max_uses           int,
   uses_count         int default 0,
   max_uses_per_user  int default 1,
@@ -81,18 +80,17 @@ create table if not exists promo_redemptions (
 );
 
 -- Private promo ladder (never list codes on public UI).
--- image_credits = unified wallet credits (1 credit = 1 image · ~6 credits = 1s video).
+-- credits = unified wallet credits granted by the code.
 -- Ladder: Launch 25 · Sultan 50 · DA VIP 75 (= Try pack) · Motion 60 (~10s video).
-insert into promo_codes (code, description, image_credits, video_credits, max_uses, max_uses_per_user, active)
+insert into promo_codes (code, description, credits, max_uses, max_uses_per_user, active)
 values
-  ('LAUNCH', 'Launch welcome — 25 wallet credits', 25, 0, null, 1, true),
-  ('SULTANSPECIAL', 'Sultan VIP — 50 wallet credits', 50, 0, null, 1, true),
-  ('DEVIANTVIP', 'DeviantArt VIP — 75 wallet credits (full Try pack)', 75, 0, null, 1, true),
-  ('MOTIONLAUNCH', 'Motion launch — 60 wallet credits (~10s video or 60 images)', 60, 0, null, 1, true)
+  ('LAUNCH', 'Launch welcome — 25 wallet credits', 25, null, 1, true),
+  ('SULTANSPECIAL', 'Sultan VIP — 50 wallet credits', 50, null, 1, true),
+  ('DEVIANTVIP', 'DeviantArt VIP — 75 wallet credits (full Try pack)', 75, null, 1, true),
+  ('MOTIONLAUNCH', 'Motion launch — 60 wallet credits (~10s video or 60 images)', 60, null, 1, true)
 on conflict (code) do update set
   description = excluded.description,
-  image_credits = excluded.image_credits,
-  video_credits = excluded.video_credits,
+  credits = excluded.credits,
   max_uses_per_user = excluded.max_uses_per_user,
   active = excluded.active;
 

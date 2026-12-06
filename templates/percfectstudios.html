@@ -14,8 +14,7 @@
     <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT PHOTOS</h1>
     {% endif %}
     {# Hidden balance hooks for gen cost math (not shown on page) #}
-    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
-    <span id="vid-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.video_credits }}{% else %}0{% endif %}</span>
+    <span id="credits-balance" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.credits }}{% else %}0{% endif %}</span>
   </div>
 </div>
 
@@ -1485,7 +1484,7 @@ let _extendSec = 6;
 // to them, which left the price and charge stuck at 6s regardless of the chip.
 window._duration = 6;
 window._extendSec = 6;
-function videoCreditCost(secs) {
+function videoGenerateCost(secs) {
   const s = VIDEO_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
   const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
   const rate = n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
@@ -1498,7 +1497,7 @@ function videoGenRate() {
 function updateVidCostUI() {
   if (window.PercfectPrices) { PercfectPrices.refresh(); return; }
   const rate = videoGenRate();
-  const cost = videoCreditCost(_duration || 6);
+  const cost = videoGenerateCost(_duration || 6);
   const vc = document.getElementById('vid-cost');
   if (vc) vc.textContent = String(cost);
   const rateNote = document.getElementById('vid-rate-note');
@@ -2055,10 +2054,8 @@ function ensureAnimatePrompt() {
 function onAuthSuccess(data) {
   window.LOGGED_IN = true;
   // Wallet is in the site nav — only sync hidden hooks for cost math
-  const imgC = document.getElementById('img-credits');
-  const vidC = document.getElementById('vid-credits');
-  if (imgC && data && data.picture_credits != null) imgC.textContent = data.picture_credits;
-  if (vidC && data && data.video_credits != null) vidC.textContent = data.video_credits;
+  const creditsEl = document.getElementById('credits-balance');
+  if (creditsEl && data && data.credits != null) creditsEl.textContent = data.credits;
   document.querySelectorAll('.credit-note a').forEach(a => a.style.display='none');
   if (window._pendingGenerate) { window._pendingGenerate(); window._pendingGenerate = null; }
   loadGallery();
@@ -2314,7 +2311,7 @@ async function _generateImage() {
       return;
     }
     showImgResult(url);
-    const el = document.getElementById('img-credits');
+    const el = document.getElementById('credits-balance');
     if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || photoCost()));
     showToast('img-toast', '✓ Finished — 1 image ready below');
     await loadGallery();
@@ -2907,7 +2904,7 @@ async function _generateBatch(batchN) {
       return;
     }
     showBatchResults(urls);
-    const el = document.getElementById('img-credits');
+    const el = document.getElementById('credits-balance');
     if (el) {
       const bal = parseInt(el.textContent, 10);
       if (!isNaN(bal)) el.textContent = Math.max(0, bal - charged);
@@ -3374,8 +3371,8 @@ async function _generateVideo() {
         note.textContent = 'Private run — not saved to library. Download now; the link may expire.';
       }
     }
-    const el = document.getElementById('vid-credits');
-    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || videoCreditCost(_duration)));
+    const el = document.getElementById('credits-balance');
+    if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged || videoGenerateCost(_duration)));
     loadGallery();
   } catch (e) {
     settled = true;
@@ -3914,7 +3911,7 @@ const studioExtend = (window.PercfectVideoExtend ? PercfectVideoExtend.bind({
   progressBar: 'extend-progress-bar',
   progressElapsed: null, // no second counter
   videoId: 'extend-drop-preview', // bottom/extend player only — never top
-  creditsId: 'vid-credits',
+  creditsId: 'credits-balance',
   noSourceMsg: 'Generate a video above, or drop / paste your own MP4 below.',
   getSource: () => window._extendInput,
   onBefore: hideExtendError,
@@ -4126,7 +4123,7 @@ async function extendVideo() {
           generation_id: data.generation_id,
           prompt: extra ? ('[+extend] ' + extra) : '[+extend]',
         });
-        const el = document.getElementById('vid-credits');
+        const el = document.getElementById('credits-balance');
         if (el) el.textContent = Math.max(0, parseInt(el.textContent) - (data.charged != null ? data.charged : extendCreditCost(_extendSec)));
         loadGallery();
       }

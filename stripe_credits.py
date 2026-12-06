@@ -125,12 +125,12 @@ def buy_credits():
         CREDIT_PACKAGES, SUBSCRIPTION_PLANS, TRIAL_PACKAGE, TRIAL_PACKAGE_KEY,
         CUSTOM_PACKAGE_KEY, CUSTOM_MIN_USD, CUSTOM_MAX_USD,
     )
-    VIDEO_CREDITS_PER_SECOND = 8
+    VIDEO_COST_PER_SECOND = 8
     return render_template(
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
         subscriptions=SUBSCRIPTION_PLANS,
-        video_rate=VIDEO_CREDITS_PER_SECOND,
+        video_rate=VIDEO_COST_PER_SECOND,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
         checkout_promo=session.get("stripe_promo_code"),
         trial_package=TRIAL_PACKAGE,
@@ -274,15 +274,13 @@ def create_embedded_checkout_session():
 @login_required
 def api_user_credits():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("credits,picture_credits,video_credits").eq(
+    res = supabase.table("users").select("credits").eq(
         "id", current_user.id
     ).single().execute()
     u = res.data or {}
     bal = _user_credits(u)
     return jsonify({
         "credits": bal,
-        "picture_credits": bal,
-        "video_credits": bal,
     })
 
 
@@ -300,8 +298,7 @@ def _grant_credits_once(payment_id, user_id, credits: int, *, package_key: str =
             "session_id": payment_id,
             "user_id": uid,
             "package": package_key or (meta or {}).get("subscription_plan") or "credits",
-            "image_credits": int(credits),
-            "video_credits": 0,
+            "credits": int(credits),
         }).execute()
     except Exception:
         return False

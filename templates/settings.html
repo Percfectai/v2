@@ -3,7 +3,7 @@
 {% block content %}
 {% set tab = active_tab or 'personal' %}
 <h1>SETTINGS</h1>
-<p class="sub">{{ user.display_name or user.username }} · {{ "{:,}".format((user.picture_credits or 0) + (user.video_credits or 0)) }} credits</p>
+<p class="sub">{{ user.display_name or user.username }} · {{ "{:,}".format((user.credits or 0)) }} credits</p>
 
 <div style="max-width:760px;margin:0 auto">
   {% if success %}<div class="flash" style="padding:0"><div class="success">{{ success }}</div></div>{% endif %}
@@ -74,7 +74,7 @@
   </section>
 
   <section class="tab-panel panel {{ 'on' if tab == 'offers' }}" id="tab-offers">
-    <div class="kv"><span>Balance</span><span class="amount">{{ "{:,}".format((user.picture_credits or 0) + (user.video_credits or 0)) }} credits</span></div>
+    <div class="kv"><span>Balance</span><span class="amount">{{ "{:,}".format((user.credits or 0)) }} credits</span></div>
     {% if user.stripe_subscription_plan %}<div class="kv"><span>Monthly plan</span><span>{{ user.stripe_subscription_plan|title }}</span></div>{% endif %}
     <p style="margin:14px 0"><a class="btn" href="/credits">Buy credits</a></p>
     <form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">

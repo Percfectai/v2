@@ -32,7 +32,7 @@ CHARACTER_SPIN_DURATION_SEC = 6
 
 
 def character_pack_credit_cost() -> int:
-    """Pack buy = 1 img + 6s 480p video credits (snapshots free after spin)."""
+    """Pack buy = 1 image + 6s of 480p video (snapshots free after spin)."""
     return int(IMAGE_CREDIT_COST) + int(video_cost(CHARACTER_SPIN_DURATION_SEC))
 
 

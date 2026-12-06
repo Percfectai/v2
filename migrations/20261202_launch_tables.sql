@@ -6,8 +6,7 @@ create table if not exists public.processed_payments (
   session_id     text primary key,
   user_id        bigint references public.users(id) on delete set null,
   package        text,
-  image_credits  int default 0,
-  video_credits  int default 0,
+  credits        int default 0,
   created_at     timestamptz default now()
 );
 

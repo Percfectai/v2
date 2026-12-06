@@ -286,7 +286,7 @@
   <div class="modal-bg" id="qr-modal" onclick="if(event.target===this)closePhone()">
     <div class="modal">
       <h2>📱 Connect your phone</h2>
-      <p>Scan to type prompts on your phone keyboard — sends straight to this screen.<br>Also sign up / log in for video credits.</p>
+      <p>Scan to type prompts on your phone keyboard — sends straight to this screen.<br>Also sign up / log in for credits.</p>
       <img id="qr-img" src="" alt="QR code" width="220" height="220" />
       <div class="code" id="qr-url"></div>
       <p style="font-size:0.75rem;color:var(--muted)">Waiting for phone…</p>
@@ -445,7 +445,7 @@ function startPoll() {
       if (d.status === 'activated') {
         apiKey = d.api_key;
         localStorage.setItem('percfect_api_key', apiKey);
-        updateCredits(d.video_credits, d.username);
+        updateCredits(d.credits, d.username);
         closePhone();
       }
     } catch {}
@@ -476,9 +476,9 @@ function dismissPrompt() {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('has-prompt'));
 }
 
-function updateCredits(vid, user) {
+function updateCredits(credits, user) {
   const el = document.getElementById('credits-display');
-  if (apiKey) el.textContent = (user ? user + ' · ' : '') + (vid ?? '?') + 's video';
+  if (apiKey) el.textContent = (user ? user + ' · ' : '') + (credits ?? '?') + ' credits';
   else el.textContent = '';
 }
 
@@ -487,7 +487,7 @@ async function refreshCredits() {
   try {
     const r = await fetch(API + '/api/kodi/credits', { headers: { 'X-API-Key': apiKey } });
     const d = await r.json();
-    updateCredits(d.video_credits, d.username);
+    updateCredits(d.credits, d.username);
   } catch {}
 }
 
@@ -498,7 +498,7 @@ function setDur(el, s) {
   el.classList.add('on');
 }
 async function generateVideo() {
-  if (!apiKey) { openPhone(); alert('Connect your phone first to get video credits.'); return; }
+  if (!apiKey) { openPhone(); alert('Connect your phone first to get credits.'); return; }
   if (!selectedPic) { alert('Pick an image from MY PICS first.'); return; }
   const prompt = document.getElementById('vid-prompt').value.trim();
   if (!prompt) { alert('Enter a video prompt.'); return; }

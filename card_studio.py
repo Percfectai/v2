@@ -449,7 +449,7 @@ def stamp_hero_card(
     app_mod.reset_daily_if_needed(user_id)
     u = (
         app_mod.supabase.table("users")
-        .select("credits,picture_credits,video_credits,images_today,is_admin")
+        .select("credits,images_today,is_admin")
         .eq("id", user_id)
         .single()
         .execute()
@@ -628,7 +628,7 @@ def from_upload():
     app_mod.reset_daily_if_needed(current_user.id)
     res = (
         app_mod.supabase.table("users")
-        .select("credits,picture_credits,video_credits,images_today,is_admin")
+        .select("credits,images_today,is_admin")
         .eq("id", current_user.id)
         .single()
         .execute()
@@ -895,7 +895,7 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
     exact: Nick's own prompt; nothing is added to it (no reference line, no proportions guard).
     """
     import app as app_mod
-    from credit_wallet import credit_balance, photo_generate_cost
+    from credit_wallet import credit_balance, image_generate_cost
     from studio_enqueue import enqueue
 
     if exact:
@@ -905,14 +905,14 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
     app_mod.reset_daily_if_needed(current_user.id)
     u = (
         app_mod.supabase.table("users")
-        .select("credits,picture_credits,video_credits,images_today,is_admin")
+        .select("credits,images_today,is_admin")
         .eq("id", current_user.id)
         .single()
         .execute()
         .data
         or {}
     )
-    cost = photo_generate_cost(len(refs))
+    cost = image_generate_cost(len(refs))
     bal = credit_balance(u)
     if not current_user.is_admin and bal < cost:
         return jsonify({"ok": False, "error": f"Needs {cost} credits — you have {bal}.", "needed": cost}), 402

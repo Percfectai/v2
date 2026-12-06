@@ -284,7 +284,6 @@ def _finish_signup(data):
     row = {
         "username": username, "email": email, "password": data["pw"],
         "birthday": data.get("birthday"),
-        "picture_credits": signup_bonus, "video_credits": 0,
         "credits": signup_bonus,
         "signup_ip": data.get("ip"),
         "images_today": 0, "videos_today": 0, "last_reset": now,
@@ -513,9 +512,8 @@ def auth_verify_code():
     if err:
         return jsonify({"error": err}), 400
     login_user(user, remember=True)
-    total = int(user.credits or 0)
-    return jsonify({"ok": True, "username": user.username, "credits": total,
-                    "picture_credits": total, "video_credits": 0, "tickets": 0})
+    return jsonify({"ok": True, "username": user.username,
+                    "credits": int(user.credits or 0), "tickets": 0})
 
 
 @bp.route("/verify-signup/<token>")
@@ -638,8 +636,6 @@ def auth_login_ajax():
         pass
     return jsonify({"ok": True, "username": user.username,
                     "credits": int(user.credits or 0),
-                    "picture_credits": int(user.credits or 0),
-                    "video_credits": 0,
                     "tickets": tix})
 
 
