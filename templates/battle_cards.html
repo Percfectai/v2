@@ -26,11 +26,11 @@
         <button type="button" data-step="5"><i>05</i>Result</button>
       </nav>
       <div class="bt-wallet">
-        <span class="bt-tix" title="Your tickets. Daily tickets land when you sign in.">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg>
-          <b id="tixBal">{{ tickets|default(0) }}</b><small>tickets</small>
+        <span class="bt-tix" title="Your credits. A battle costs the price of its video.">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h5"/></svg>
+          <b id="credBal">{{ balance|default(0) }}</b><small>credits</small>
         </span>
-        <button type="button" class="bt-buy" id="buyTix" title="Buy 5 tickets with credits">+5 · {{ (credits_per_ticket|default(5)) * 5 }} cr</button>
+        <a class="bt-buy" href="/buy-credits" title="Buy credits">+ Buy credits</a>
       </div>
     </header>
 
@@ -44,15 +44,13 @@
     window.BATTLE_CFG = {
       loggedIn: {{ 'true' if logged_in else 'false' }},
       isAdmin: {{ 'true' if (current_user.is_authenticated and current_user.is_admin) else 'false' }},
-      tickets: {{ tickets|default(0)|int }},
-      cost: {{ ticket_cost|default({'6':5,'10':7,'15':15})|tojson }},
-      win: {{ ticket_win|default({'6':8,'10':12,'15':24})|tojson }},
+      credits: {{ balance|default(0)|int }},
+      cost: {{ battle_cost|default({'6':48,'10':80,'15':120})|tojson }},
       arenas: {{ backgrounds|default([])|tojson }},
-      levelXp: [0, 1000, 3000, 7000],
-      creditsPerTicket: {{ credits_per_ticket|default(5)|int }}
+      levelXp: [0, 1000, 3000, 7000]
     };
   </script>
-  <script src="/static/js/battle-cards.js?v=b3"></script>
+  <script src="/static/js/battle-cards.js?v=b4"></script>
 {% include 'partials/site_music.html' %}
 </body>
 </html>

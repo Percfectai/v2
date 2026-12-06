@@ -1193,10 +1193,7 @@ def init_app(flask_app) -> None:
 # Battle Cards page and its generate / buy-tickets calls 404. Copied function by
 # function. The fight video runs in the "arena" task handler (source=battle_cards).
 from flask import render_template
-from app_shared import (
-    _grant_tickets, _persist_data_uri, _spend_tickets, _user_tickets, app,
-    reset_daily_if_needed, studio_jobs, supabase,
-)
+from app_shared import _persist_data_uri, app, reset_daily_if_needed, studio_jobs, supabase
 from arena_helpers import (
     ARENA_BG_BY_KEY, BATTLE_ARENAS, _apply_spend, _load_background_image,
     composite_characters, composite_on_background,
@@ -1204,91 +1201,39 @@ from arena_helpers import (
 from card_helpers import CARD_BATTLE_XP, character_card_stats
 from card_progress import CARD_MAX_LEVEL, _card_abilities_catalog, character_card_progress
 from character_helpers import _primaries_for_ids, _serialize_character
-from credit_wallet import (
-    CREDITS_PER_TICKET, DAILY_FREE_TICKETS, STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND,
-    _user_credits, battle_loss_refund, battle_ticket_cost, battle_ticket_payout, battle_ticket_win,
-)
+from credit_wallet import STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND, _user_credits, video_cost
+
+
+def battle_credit_cost(duration: int) -> int:
+    """Credits for one Battle Cards fight: the price of its video (same rate as Pics/Arena video).
+    6s = 48 · 10s = 80 · 15s = 120. Charged only when the fight video is ready (arena handler)."""
+    d = int(duration)
+    return video_cost(6 if d <= 6 else (10 if d <= 10 else 15))
+
 from studio_enqueue import async_payload, enqueue
 
 
 @bp.route("/studios/battle-cards")
 def battle_cards_page():
-    """Battle Cards — fight with tickets. Human vs Human (2 cards) or vs AI."""
-    # templates/battle_cards.html is still the 11-line stub from the v2 clean build
-    # (battle-cards.js needs #steps, #main, #grid ... and throws), and Tickets are
-    # under construction, so users see the under-construction page; admins ?preview=1.
-    if not (request.args.get("preview") == "1" and current_user.is_authenticated and current_user.is_admin):
-        return render_template("under_construction.html", product="Battle Cards")
+    """Battle Cards — fight with credits. Human vs Human (2 cards), vs the house AI, or 3v3 teams."""
     user_data = None
     bal = 0
-    tickets = 0
     if current_user.is_authenticated:
-        reset_daily_if_needed(current_user.id)
         try:
             res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
-            tickets = _user_tickets(user_data)
         except Exception:
-            try:
-                res = supabase.table("users").select(
-                    "picture_credits,video_credits"
-                ).eq("id", current_user.id).single().execute()
-                user_data = res.data
-                bal = _user_credits(user_data)
-            except Exception:
-                user_data = None
+            user_data = None
     backgrounds = [{"key": k, "label": ARENA_BG_BY_KEY[k]["label"]} for k in BATTLE_ARENAS]
     return render_template(
         "battle_cards.html",
         user=user_data,
         balance=bal,
-        tickets=tickets,
         backgrounds=backgrounds,
-        video_rate=VIDEO_CREDITS_PER_SECOND,
         logged_in=bool(current_user.is_authenticated),
-        ticket_cost={6: battle_ticket_cost(6), 10: battle_ticket_cost(10), 15: battle_ticket_cost(15)},
-        ticket_win={6: battle_ticket_win(6), 10: battle_ticket_win(10), 15: battle_ticket_win(15)},
-        credits_per_ticket=CREDITS_PER_TICKET,
-        daily_free_tickets=DAILY_FREE_TICKETS,
+        battle_cost={d: battle_credit_cost(d) for d in (6, 10, 15)},
     )
-
-
-@bp.route("/studios/battle-cards/buy-tickets", methods=["POST"])
-@login_required
-def battle_cards_buy_tickets():
-    """Spend credits → tickets. Default 5 credits per ticket."""
-    reset_daily_if_needed(current_user.id)
-    body = request.get_json(silent=True) or {}
-    try:
-        n = int(body.get("amount") or request.form.get("amount") or 1)
-    except (TypeError, ValueError):
-        n = 1
-    n = max(1, min(100, n))
-    rate = int(CREDITS_PER_TICKET)
-    cost = n * rate
-    res = supabase.table("users").select(
-        "picture_credits,video_credits,tickets"
-    ).eq("id", current_user.id).single().execute()
-    user_data = res.data or {}
-    if not current_user.is_admin and _user_credits(user_data) < cost:
-        return jsonify({
-            "error": f"Need {cost} credits for {n} ticket(s) ({rate} cr each) — you have {_user_credits(user_data)}.",
-            "needed": cost,
-            "balance": _user_credits(user_data),
-        }), 402
-    if not current_user.is_admin:
-        if not _apply_spend(current_user.id, user_data, cost):
-            return jsonify({"error": "Could not charge credits."}), 402
-    new_tix = _grant_tickets(current_user.id, n, "bought")
-    return jsonify({
-        "ok": True,
-        "bought": n,
-        "credits_spent": 0 if current_user.is_admin else cost,
-        "tickets": new_tix,
-        "credits": max(0, _user_credits(user_data) - (0 if current_user.is_admin else cost)),
-        "message": f"+{n} ticket(s) · {cost} credits",
-    })
 
 
 def _battle_ai_opponent(exclude_id=None) -> dict:
@@ -1486,28 +1431,21 @@ def _battle_ai_fighter(mine: dict) -> dict:
 @bp.route("/studios/battle-cards/generate", methods=["POST"])
 @login_required
 def battle_cards_generate():
-    """Battle Cards fight video. Tickets, never credits (Battle Cards Build Spec, 2026-09-19).
+    """Battle Cards fight video. Priced in credits (no tickets): the fight video's price, charged by the
+    arena task handler only once the video is ready, so a failed fight costs nothing.
 
     mode=human → 2 of your cards (blue vs red) · mode=ai → 1 card vs a fair house AI card ·
     mode=teams → 6 of your cards, 3 blue vs 3 red, fought in a server-shuffled order.
     Real dice are rolled in code, the rules engine rules on them, and the live agent writes the story
-    that becomes the video prompt (battle_agent.py). Entry: 6s=5 · 10s=7 · 15s=15 tickets.
-    Only a card that beats the house AI wins tickets: two of YOUR cards fighting each other is
-    XP only, otherwise every self-fight would print tickets (and free videos).
+    that becomes the video prompt (battle_agent.py). Price: 6s=48 · 10s=80 · 15s=120 credits.
+    Every card that fights earns XP, win or lose. There are no credit winnings.
     """
     import secrets
 
     import battle_agent
 
     reset_daily_if_needed(current_user.id)
-    try:
-        res = supabase.table("users").select(
-            "picture_credits,video_credits,videos_today,tickets,tickets_daily_at"
-        ).eq("id", current_user.id).single().execute()
-    except Exception:
-        res = supabase.table("users").select(
-            "picture_credits,video_credits,videos_today"
-        ).eq("id", current_user.id).single().execute()
+    res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
     user_data = res.data or {}
 
     mode = (request.form.get("mode") or "human").strip().lower()
@@ -1545,17 +1483,13 @@ def battle_cards_generate():
     if duration not in (6, 10, 15):
         duration = 6 if duration < 10 else (10 if duration < 15 else 15)
 
-    tix_cost = battle_ticket_cost(duration)
-    tix_bal = _user_tickets(user_data)
-    if not current_user.is_admin and tix_bal < tix_cost:
+    cost = battle_credit_cost(duration)
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
         return jsonify({
-            "error": (
-                f"Battle needs {tix_cost} tickets ({duration}s) — you have {tix_bal}. "
-                f"Daily free: {DAILY_FREE_TICKETS} · buy tickets with credits."
-            ),
-            "needed_tickets": tix_cost,
-            "tickets": tix_bal,
-            "credits_per_ticket": CREDITS_PER_TICKET,
+            "error": f"Battle needs {cost} credits ({duration}s). You have {bal}. Buy credits or redeem a coupon code.",
+            "needed": cost,
+            "credits": bal,
         }), 402
 
     cres = (
@@ -1603,13 +1537,6 @@ def battle_cards_generate():
     else:
         winner_name = (blue if winner_side == 0 else red)[0]["name"]
 
-    # Money: only a card that beats the house AI wins tickets.
-    tix_win = tix_refund = 0
-    if mode == "ai":
-        if winner_side == 0:
-            tix_win = battle_ticket_payout(duration, blue[0]["level"], red[0]["level"])
-        else:
-            tix_refund = battle_loss_refund(duration, blue[0]["level"], red[0]["level"])
     # XP: every one of your cards earns it, win or lose (never withheld for a loss).
     xp_awards = []
     for (fb, fr), d in zip(duels, outcome["duels"]):
@@ -1621,15 +1548,9 @@ def battle_cards_generate():
             if not fighter.get("is_ai"):
                 xp_awards.append({"char_id": fighter["id"], "xp": int(xp)})
 
-    if not current_user.is_admin:
-        if not _spend_tickets(current_user.id, tix_cost, user_data, "battle entry"):
-            return jsonify({
-                "error": f"Could not spend {tix_cost} tickets.",
-                "tickets": _user_tickets(user_data),
-            }), 402
     battle_agent.log_battle(
         current_user.id, mode, duration, duels, outcome,
-        {"entry": tix_cost, "win": tix_win, "refund": tix_refund, "admin": bool(current_user.is_admin)},
+        {"entry_credits": cost, "admin": bool(current_user.is_admin)},
     )
 
     d0 = outcome["duels"][0]
@@ -1640,12 +1561,9 @@ def battle_cards_generate():
         "prompt": outcome["video_prompt"],
         "composite": _persist_data_uri(composite),
         "duration": duration,
-        "cost": 0,  # tickets already charged — do not burn credits
+        "cost": cost,  # credits, charged by the arena handler only after the video is ready
         "is_admin": current_user.is_admin,
         "source": "battle_cards",
-        "ticket_cost": tix_cost,
-        "ticket_win": tix_win,
-        "ticket_refund": tix_refund,
         "dice_line": dice_line,
         "winner_name": winner_name,
         "winner_side": winner_side,
@@ -1664,10 +1582,8 @@ def battle_cards_generate():
         "battle_mode": mode,
         "duration": duration,
         "arena": arena_label,
-        "ticket_cost": tix_cost,
-        "ticket_win": tix_win,
-        "ticket_refund": tix_refund,
-        "tickets": max(0, tix_bal - (0 if current_user.is_admin else tix_cost)),
+        "credit_cost": cost,
+        "credits": bal,  # balance now; the fight is charged when its video is ready
         "self_fight": mode != "ai",
         "winner": {"side": winner_side, "name": winner_name},
         "user_wins": (winner_side == 0) if mode == "ai" else None,

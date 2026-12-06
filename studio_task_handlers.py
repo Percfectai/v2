@@ -695,26 +695,17 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
-    # Battle Cards: tickets charged at enqueue; cost is 0 credits
+    # Battle Cards: credits (payload cost), charged below only after the video exists
     is_battle = (payload.get("source") or "") == "battle_cards"
 
     res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    try:
-        result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        video_url = a._persist_video(video_url)
-    except Exception:
-        # Battle entry tickets are charged up front: no fight video means they go back.
-        if is_battle and not is_admin:
-            try:
-                a._grant_tickets(user_id, int(payload.get("ticket_cost") or 0), "battle entry refunded (video failed)")
-            except Exception:
-                pass
-        raise
+    result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
 
     if not is_admin and cost > 0:
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
@@ -726,31 +717,14 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    out = {"url": video_url, "charged": cost if not is_battle else 0}
+    out = {"url": video_url, "charged": cost if not is_admin else 0}
     if is_battle:
-        out["ticket_cost"] = int(payload.get("ticket_cost") or 0)
-        win = int(payload.get("ticket_win") or 0)
-        out["ticket_win"] = win
+        out["credit_cost"] = cost
         out["winner_name"] = payload.get("winner_name")
         out["battle_mode"] = payload.get("battle_mode")
         out["winner_char_id"] = payload.get("winner_char_id")
         out["loser_char_id"] = payload.get("loser_char_id")
         msgs = []
-        if win > 0 and not is_admin:
-            try:
-                new_tix = a._grant_tickets(user_id, win, "battle win")
-                out["tickets"] = new_tix
-                msgs.append(f"+{win} tickets")
-            except Exception:
-                pass
-        # Lost while fighting a higher level: half the entry back (handoff 4.5).
-        refund = int(payload.get("ticket_refund") or 0)
-        if refund > 0 and not is_admin:
-            try:
-                out["tickets"] = a._grant_tickets(user_id, refund, "battle refund (fought up)")
-                msgs.append(f"+{refund} tickets back for fighting up")
-            except Exception:
-                pass
         # Card XP / levels — abilities unlock at 1, 2, 3, 4
         progress_notes = []
         try:
