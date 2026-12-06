@@ -36,3 +36,7 @@ HANDOFFS/keys.txt
 
 # Mac archives
 __MACOSX/
+
+# Backups
+*.bak
+*.orig

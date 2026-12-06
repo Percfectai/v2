@@ -1,0 +1,7 @@
+# scripts/
+
+Stand-alone helper scripts run by hand from a laptop or a bot. They are not imported by the Flask app and are not run on Render.
+
+| Script | What it does |
+|---|---|
+| `percfect_site_upload.py` | Uploads bot-generated JPEGs to the percfectai.com preview grid. Reads credentials from a local keys file; never commit that file. |
