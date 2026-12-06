@@ -1024,6 +1024,7 @@ def _arena_page_context():
             res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
             user_data = dict(res.data or {})
             user_data["has_purchased"] = bool(user_data.get("is_admin"))
+            user_data["credits"] = _user_credits(user_data)
         except Exception:
             user_data = None
     backgrounds = []
