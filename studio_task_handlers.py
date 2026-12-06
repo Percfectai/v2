@@ -162,6 +162,7 @@ _SPICYAPI_ASPECT_MAP = {"3:4": "2:3", "4:3": "3:2", "square": "1:1", "portrait":
 _SPICYAPI_EDIT_MAX_REFS = 5
 _SPICYAPI_WAIT_SECS = 30
 _SPICYAPI_TOTAL_TIMEOUT = 120
+_SPICYAPI_IN_FLIGHT = ("queued", "running", "accepted", "pending", "processing", "waiting", "created")
 
 _spicy_named_key = _re.compile(r"^spicy(?:_?api)?(?:_?keys?)?_?\d*$", _re.IGNORECASE)
 _spicy_keys_cache = None
@@ -280,13 +281,24 @@ def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout:
     body = r.json()
     _spicyapi_check_http(r, body)
     task = body.get("data") or {}
-    task_id = task.get("taskId")
+    task_id = task.get("taskId") or task.get("task_id")
     delay = 2.0
-    while str(task.get("state") or "queued").lower() in ("queued", "running", "accepted"):
+
+    def _state(t):
+        return str(t.get("state") or t.get("status") or "queued").lower()
+
+    def _asset_url(t):
+        out = t.get("output") or t.get("result") or {}
+        for asset in (out.get("assets") or []):
+            if asset.get("url") and not asset.get("unavailable"):
+                return asset["url"]
+        return None
+
+    while not _asset_url(task) and _state(task) in _SPICYAPI_IN_FLIGHT:
         if not task_id:
             raise Exception("SpicyAPI returned no taskId")
         if _t.time() > deadline:
-            raise Exception(f"SpicyAPI task {task_id} timed out")
+            raise Exception(f"SpicyAPI task {task_id} timed out; last state={_state(task)} keys={sorted(task.keys())}"[:300])
         sleep(delay)
         delay = min(delay * 1.5, 10.0)
         pr = requests_mod.get(f"{SPICYAPI_BASE}/jobs/recordInfo", params={"taskId": task_id},
@@ -300,13 +312,10 @@ def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout:
             continue
         _spicyapi_check_http(pr, pb)
         task = pb.get("data") or {}
-    state = str(task.get("state") or "").lower()
-    if state != "succeeded":
-        raise Exception(f"SpicyAPI xAI task {state}: {task.get('errorCode') or ''} {task.get('errorMessage') or ''}".strip()[:300])
-    for asset in ((task.get("output") or {}).get("assets") or []):
-        if asset.get("url") and not asset.get("unavailable"):
-            return asset["url"]
-    raise Exception("SpicyAPI xAI task succeeded but returned no image")
+    url = _asset_url(task)
+    if url:
+        return url
+    raise Exception(f"SpicyAPI xAI task {_state(task)}: {task.get('errorCode') or ''} {task.get('errorMessage') or ''}".strip()[:300])
 
 
 def _generate_photo_spicyapi_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", log=None,
