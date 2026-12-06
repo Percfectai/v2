@@ -515,7 +515,8 @@ PAID_EDIT_CREDITS = {"edit": 8, "remake": 16}
 def _charge_credits(cost: int):
     try:
         from flask_login import current_user
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         if not current_user.is_authenticated:
             return 0, "Log in to buy more edits."
         if getattr(current_user, "is_admin", False):
@@ -532,7 +533,8 @@ def _charge_credits(cost: int):
 def _refund_credits(cost: int) -> None:
     try:
         from flask_login import current_user
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         if current_user.is_authenticated and not getattr(current_user, "is_admin", False):
             app_mod._grant_credits(current_user.id, cost)
     except Exception as e:
@@ -690,7 +692,9 @@ def comics_turnaround():
         return jsonify({"ok": False, "error": "Add a description or a photo first."}), 400
     refs = [photo] if photo.startswith("http") or photo.startswith("data:") else []
 
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     if refs:
         if pose_key == "front":
             prompt = app_mod.CHARACTER_PROMPT
@@ -747,7 +751,8 @@ def comics_unlock():
     free = bool(payload.get("free"))
     cost = 0 if free else COMICS_ISSUE_CREDIT_COST
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         app_mod.reset_daily_if_needed(current_user.id)
         res = (
             app_mod.supabase.table("users")
@@ -789,7 +794,8 @@ def comics_save_character():
     if len(images) < 4:
         return jsonify({"ok": False, "error": "Four shots are required: front, left side, right side, back."}), 400
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         stored = [app_mod._persist_image(src) for src in images]
     except Exception as e:
         log.warning("comics save character persist failed: %s", e)
@@ -806,7 +812,8 @@ def comics_save_character():
         "source_mode": "comic",
     }
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         row = app_mod.supabase.table("characters").insert(insert_row).execute()
         saved = (row.data or [None])[0]
     except Exception as e:

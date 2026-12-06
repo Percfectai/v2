@@ -363,8 +363,8 @@ def _write_plate_spec(prompt: str, role: str, theme: str, rarity: str, name: str
     stats_obj = spec.get("stats") if isinstance(spec.get("stats"), dict) else {}
     if not stats_obj:
         try:
-            import app as app_mod
-
+            from studio_task_handlers import _app as _resolve_app
+            app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
             gmap = {"women": "female", "men": "male", "villains": "villain"}
             stats_obj = app_mod._trading_card_stats_for_gender(gmap.get(role, "male"), spec_name)
         except Exception:
@@ -394,8 +394,8 @@ def _write_plate_spec(prompt: str, role: str, theme: str, rarity: str, name: str
 
 
 def _imagine_portrait(art_prompt: str, reference: Optional[str]) -> Optional[str]:
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     prompt = IMAGINE_TEMPLATE.format(art=(art_prompt or "")[:700])
     refs = [reference] if reference else []
     result = app_mod.generate_image_xai(
@@ -443,7 +443,8 @@ def stamp_hero_card(
     tagline: str = "",
 ) -> dict:
     """Stamp Card Studio chrome. Imagine restyle only if restyle=True (image pool)."""
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     from credit_wallet import credit_balance
 
     app_mod.reset_daily_if_needed(user_id)
@@ -588,7 +589,8 @@ def _cutout_rgba(im: Image.Image) -> Image.Image:
 @bp.route("/studios/trading-cards/cutout", methods=["POST"])
 @login_required
 def cutout():
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     import base64
 
     data = request.get_json(silent=True) or {}
@@ -621,7 +623,8 @@ def cutout():
 @login_required
 def from_upload():
     """Run an upload through Characters (3D animated, white studio) then return the job."""
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     from credit_wallet import character_generate_cost, credit_balance
     from studio_enqueue import enqueue
 
@@ -668,7 +671,8 @@ def from_upload():
 
 def _hosted_image(src: str) -> str:
     """Data URL → public URL so Imagine can fetch it; http URLs pass through."""
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     import base64
 
     if not src.startswith("data:"):
@@ -685,8 +689,8 @@ def scene_shot():
 
     Auto = character only; mine = character + background.
     """
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     character = (data.get("character") or "").strip()
     if not character:
@@ -766,8 +770,8 @@ def pose_sheet():
     name = (data.get("name") or "").strip()[:40]
     details = [(data.get("details") or "").strip()[:400]]
     if data.get("characterId"):
-        import app as app_mod
-
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         try:
             rows = (
                 app_mod.supabase.table("characters")
@@ -814,8 +818,8 @@ def pose_sheet():
 @login_required
 def report_sheet():
     """Report a problem with a six-pose sheet: kept in Supabase + the support inbox."""
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     sheet = (data.get("sheet") or "").strip()[:600]
     note = (data.get("note") or "").strip()[:1000]
@@ -845,8 +849,8 @@ def report_sheet():
 @login_required
 def pose_pick():
     """Re-render the picked panel as one full-resolution 2:3 image; the crop is only a reference."""
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     character = (data.get("character") or "").strip()
     sheet = (data.get("sheet") or "").strip()
@@ -894,7 +898,8 @@ def _enqueue_card_image(prompt: str, refs: list, aspect: str, exact: bool = Fals
 
     exact: Nick's own prompt; nothing is added to it (no reference line, no proportions guard).
     """
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     from credit_wallet import credit_balance, photo_generate_cost
     from studio_enqueue import enqueue
 
@@ -958,8 +963,8 @@ def forge():
 @bp.route("/studios/trading-cards/save", methods=["POST"])
 @login_required
 def save():
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     card = data.get("card") or {}
     char_id = card.get("characterId") or card.get("character_id") or card.get("char_id")
@@ -1036,8 +1041,8 @@ def save():
 @login_required
 def skills():
     """Skills agent: writes this character's four skills and saves them for Battle."""
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     char_id = data.get("characterId")
     name = (data.get("name") or "").strip()[:40]
@@ -1088,8 +1093,8 @@ def skills():
 @login_required
 def describe():
     """✍ AI description on the back of the card: from the character's pictures + build description."""
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()[:40]
     built = ""
@@ -1141,8 +1146,8 @@ def roster():
     Only select columns that exist on `characters` (no card_* columns yet),
     or the whole query fails and the roster comes back empty.
     """
-    import app as app_mod
-
+    from studio_task_handlers import _app as _resolve_app
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     def fetch(cols: str) -> list:
         q = app_mod.supabase.table("characters").select(cols).eq("user_id", current_user.id)
         one = (request.args.get("id") or "").strip()
