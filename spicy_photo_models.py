@@ -18,7 +18,7 @@ DEFAULT_PHOTO_MODEL = "sd45"
 # Fields
 #   id        short id the page sends as `photo_model` (server allow-list key)
 #   tier      1, 2, 3 ... (the page groups by this; empty tiers are not shown)
-#   name      shown on the button;  short = the short tag ("SD4.5")
+#   name      full name (button tooltip only);  short = the owner's code shown on the button ("SD4.5")
 #   legacy    True = today's built-in path in studio_jobs_spicy.run_spicy_image (Seedream 4.5 for
 #             photos, Z-Image Spicy Pro for words only). Nothing here changes for it.
 #   edit      model id used when the person adds at least one photo (image-to-image)
@@ -126,15 +126,15 @@ def quote(photo_model, n_refs):
             ok, hint = True, ""
         else:
             kind, model, usd = "edit", spec["edit"], float(spec["edit_usd"])
-            ok, hint = False, "%s needs a photo. Add one to use it." % spec["name"]
+            ok, hint = False, "%s needs a photo. Add one to use it." % spec["short"]
     else:
         kind, model, usd = "edit", spec["edit"], float(spec["edit_usd"])
         ok, hint = True, ""
         if n > max_refs:
             ok = False
-            hint = ("%s takes one photo only. Remove the extra photos to use it." % spec["name"]
+            hint = ("%s takes one photo only. Remove the extra photos to use it." % spec["short"]
                     if max_refs == 1 else
-                    "%s takes up to %d photos. Remove some to use it." % (spec["name"], max_refs))
+                    "%s takes up to %d photos. Remove some to use it." % (spec["short"], max_refs))
     notes = []
     if n == 0 and spec["t2i"] and spec.get("t2i_name") and spec["t2i_name"] != spec["name"]:
         notes.append("With no photo, words only: %s makes the picture." % spec["t2i_name"])

@@ -15,17 +15,17 @@ buttons are shown but can't be chosen.
 """
 from __future__ import annotations
 
-# (tier id in VIDEO_TIER_MODELS, tier number, name shown on the button, one-line note or "")
+# (tier id in VIDEO_TIER_MODELS, tier number, owner's code shown on the button, full name (tooltip only), note or "")
 VIDEO_TIER_LAYOUT = [
     # Grouping and order set by the owner 2026-12-06. Tier ids are stable keys (saved browser picks, the
     # server allow-list); only the tier number and the order here decide where a button shows.
-    ("t3_lora", 1, "LTX 2.3 Spicy LoRA", "Up to 20 seconds. One photo."),
-    ("t3_low", 1, "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
-    ("t3_high", 1, "MiniMax H3 Spicy", "Up to 15 seconds."),
-    ("t1_high", 2, "Seedance 2.5 Spicy", ""),
-    ("t2_low", 2, "Seedance 2.0 Mini Spicy", "Up to 720p."),
-    ("t2_high", 3, "Wan 3.0 Spicy", ""),
-    ("t1_low", 3, "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
+    ("t3_lora", 1, "LX", "LTX 2.3 Spicy LoRA", "Up to 20 seconds. One photo."),
+    ("t3_low", 1, "LX2", "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
+    ("t3_high", 1, "MH3", "MiniMax H3 Spicy", "Up to 15 seconds."),
+    ("t1_high", 2, "SD2.5", "Seedance 2.5 Spicy", ""),
+    ("t2_low", 2, "SD2", "Seedance 2.0 Mini Spicy", "Up to 720p."),
+    ("t2_high", 3, "W3", "Wan 3.0 Spicy", ""),
+    ("t1_low", 3, "W27", "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
 ]
 
 
@@ -48,13 +48,13 @@ def catalog(n_refs=0, duration=6, resolution="480p"):
 
     multi = int(n_refs or 0) >= 2
     tiers = {}
-    for tid, tier, name, note in VIDEO_TIER_LAYOUT:
+    for tid, tier, short, name, note in VIDEO_TIER_LAYOUT:
         if tid not in VIDEO_TIER_MODELS:
             continue
         q = video_quote(1, duration, resolution, tier_id=tid)
         lo, hi = VIDEO_MODELS[VIDEO_TIER_MODELS[tid]]["secs"]
         tiers.setdefault(tier, []).append({
-            "id": tid, "name": name, "usd": q["usd"], "usd_text": _usd_text(q["usd"]),
+            "id": tid, "short": short, "name": name, "usd": q["usd"], "usd_text": _usd_text(q["usd"]),
             "credits": q["credits"], "seconds": q["duration"], "resolution": q["resolution"],
             "min_seconds": lo, "max_seconds": hi,
             "enabled": not multi,

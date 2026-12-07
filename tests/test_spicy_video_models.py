@@ -61,6 +61,8 @@ def test_owner_grouping():
     assert got == [("Tier 1", ["LTX 2.3 Spicy LoRA", "LTX 2.3 Spicy", "MiniMax H3 Spicy"]),
                    ("Tier 2", ["Seedance 2.5 Spicy", "Seedance 2.0 Mini Spicy"]),
                    ("Tier 3", ["Wan 3.0 Spicy", "Wan 2.7 Spicy"])], got
+    shorts = [m["short"] for t in vm.catalog(1)["tiers"] for m in t["models"]]
+    assert shorts == ["LX", "LX2", "MH3", "SD2.5", "SD2", "W3", "W27"], shorts
     # ids stay the same keys the server accepts (saved picks keep working)
     assert {m["id"] for t in vm.catalog(1)["tiers"] for m in t["models"]} == set(sj.VIDEO_TIER_MODELS)
 
@@ -71,6 +73,14 @@ def test_request_fields_match_spicyapi():
     inp = {}
     sj._video_extras(LORA, {"look": "original", "seed": 7, "last_image_url": "https://x/y.png", "sound": "on"}, inp)
     assert inp == {"seed": 7, "preset": "original"}   # no closing frame, no audio flag; `loras` is never sent
+
+
+
+
+def test_photo_codes_on_buttons_and_hints():
+    import spicy_photo_models as pm
+    assert [m["short"] for t in pm.catalog(1) for m in t["models"]] == ["SD4.5", "SD5.5", "Q", "Q2T"]
+    assert pm.quote("qes", 0)["hint"].startswith("Q needs a photo") and pm.quote("qes", 2)["hint"].startswith("Q takes one photo")
 
 
 if __name__ == "__main__":

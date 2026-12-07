@@ -1,5 +1,5 @@
 /**
- * Spicy Photos: model tiers (Tier 1, Tier 2, ...). Each button shows the model name, its
+ * Spicy Photos: model tiers (Tier 1, Tier 2, ...). Each button shows the owner's short code (full name in the tooltip), its
  * price in dollars and its price in credits, and they change live with the number of photos.
  *
  * Nothing about the models is written here. The list, prices, photo limits and "needs a photo"
@@ -101,8 +101,9 @@
       t.models.forEach(function (m) {
         var on = m.id === model;
         html += '<button type="button" class="style-chip pf-pm' + (on ? ' active' : '') + '" data-val="' + m.id + '"' +
-          (m.enabled ? '' : ' disabled') + (m.hint ? ' title="' + m.hint.replace(/"/g, '&quot;') + '"' : '') + '>' +
-          '<span class="pf-pm-name">' + m.name + '</span>' +
+          (m.enabled ? '' : ' disabled') + ' title="' + (m.name + (m.hint ? ' · ' + m.hint : '')).replace(/"/g, '&quot;') + '"' +
+          '>' +
+          '<span class="pf-pm-name">' + (m.short || m.name) + '</span>' +
           '<span class="pf-pm-price">' + m.usd_text + ' · ' + creditsText(m.credits) + '</span>' +
           (m.enabled ? '' : '<span class="pf-pm-hint">' + m.hint + '</span>') +
           '</button>';
