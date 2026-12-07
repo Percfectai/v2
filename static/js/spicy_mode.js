@@ -251,6 +251,14 @@
   }
   function vaultNotes() {
     var v = window.PF_VAULT || { name: 'pornvault.si', url: 'https://pornvault.si' };
+    var here = v.here || String(location.hostname || '').toLowerCase().replace(/^www\./, '') === 'pornvault.si';
+    if (here) {
+      // Already on the vault: creations land in this site's Library, nothing to go to.
+      ['pf-vault-img', 'pf-vault-vid'].forEach(function (id) { var el = $(id); if (el && !el.firstChild) el.innerHTML = '<b>Private by design.</b> Your creations are saved to your <a href="/library/">Library</a> on this site.'; });
+      var ext0 = $('pf-vault-ext');
+      if (ext0 && !ext0.firstChild) ext0.innerHTML = '<b>Extending a Spicy creation?</b> Open it in your <a href="/library/">Library</a> and press Extend there.';
+      return;
+    }
     var html = '<b>Private by design.</b> Spicy creations never show on this site. They are kept on ' +
       '<a href="' + v.url + '" target="_blank" rel="noopener">' + v.name + '</a> and open with your same PercfectAI username and password, ' +
       'so your personal content stays completely private.';
