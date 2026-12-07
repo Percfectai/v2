@@ -56,6 +56,15 @@ def test_catalog_shape_and_updates_with_settings():
     assert multi["multi_photo"] and not any(m["enabled"] for t in multi["tiers"] for m in t["models"])
 
 
+def test_owner_grouping():
+    got = [(t["label"], [m["name"] for m in t["models"]]) for t in vm.catalog(1)["tiers"]]
+    assert got == [("Tier 1", ["LTX 2.3 Spicy LoRA", "LTX 2.3 Spicy", "MiniMax H3 Spicy"]),
+                   ("Tier 2", ["Seedance 2.5 Spicy", "Seedance 2.0 Mini Spicy"]),
+                   ("Tier 3", ["Wan 3.0 Spicy", "Wan 2.7 Spicy"])], got
+    # ids stay the same keys the server accepts (saved picks keep working)
+    assert {m["id"] for t in vm.catalog(1)["tiers"] for m in t["models"]} == set(sj.VIDEO_TIER_MODELS)
+
+
 def test_request_fields_match_spicyapi():
     # SpicyAPI inputFields for LTX 2.3 Spicy LoRA i2v: duration_seconds, image_url, loras, preset, prompt, resolution, seed.
     assert LORA in sj.LTX_VIDEO_MODELS and LORA in sj.NO_LAST_FRAME_MODELS and LORA not in sj.AUDIO_VIDEO_MODELS

@@ -252,7 +252,8 @@ NO_LAST_FRAME_MODELS = (
 # the tier is cosmetic, this id just chooses the model. Within a tier, "_low" is the
 # cheaper "$" and "_high" the pricier "$$". Ordered priciest→cheapest across tiers.
 # If the user picks nothing, DEFAULT_VIDEO_TIER (LTX 2.3 Spicy LoRA, owner's choice 2026-12-06) is used.
-# The Videos page buttons come from spicy_video_models.py, which reads this table.
+# The Videos page buttons come from spicy_video_models.py, which reads this table. The ids are stable keys;
+# the tier a button shows under is set in spicy_video_models.VIDEO_TIER_LAYOUT, not by the id's prefix.
 VIDEO_TIER_MODELS = {
     "t1_high": "bytedance/seedance-2.5-spicy/image-to-video",       # Tier 1 · $$  (0.216/s)
     "t1_low":  "alibaba/wan-2.7-spicy/image-to-video",              # Tier 1 · $   (0.1235/s, 720p+)

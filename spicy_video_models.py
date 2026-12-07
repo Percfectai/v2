@@ -1,4 +1,5 @@
 """Spicy Videos: the model buttons on the Videos page (Tier 1, Tier 2, Tier 3).
+The tier ids (t1_high, t3_lora, ...) are old internal keys and don't match the tier shown.
 
 The models, their prices, lengths and resolutions live in studio_jobs_spicy.py (VIDEO_MODELS and
 VIDEO_TIER_MODELS), the same table the server charges with. This file only adds what the page shows:
@@ -16,13 +17,15 @@ from __future__ import annotations
 
 # (tier id in VIDEO_TIER_MODELS, tier number, name shown on the button, one-line note or "")
 VIDEO_TIER_LAYOUT = [
-    ("t1_high", 1, "Seedance 2.5 Spicy", ""),
-    ("t1_low", 1, "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
-    ("t2_high", 2, "Wan 3.0 Spicy", ""),
+    # Grouping and order set by the owner 2026-12-06. Tier ids are stable keys (saved browser picks, the
+    # server allow-list); only the tier number and the order here decide where a button shows.
+    ("t3_lora", 1, "LTX 2.3 Spicy LoRA", "Up to 20 seconds. One photo."),
+    ("t3_low", 1, "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
+    ("t3_high", 1, "MiniMax H3 Spicy", "Up to 15 seconds."),
+    ("t1_high", 2, "Seedance 2.5 Spicy", ""),
     ("t2_low", 2, "Seedance 2.0 Mini Spicy", "Up to 720p."),
-    ("t3_lora", 3, "LTX 2.3 Spicy LoRA", "Up to 20 seconds. One photo."),
-    ("t3_low", 3, "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
-    ("t3_high", 3, "MiniMax H3 Spicy", "Up to 15 seconds."),
+    ("t2_high", 3, "Wan 3.0 Spicy", ""),
+    ("t1_low", 3, "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
 ]
 
 
