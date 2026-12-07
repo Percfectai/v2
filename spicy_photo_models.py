@@ -73,6 +73,18 @@ PHOTO_MODELS = [
         "auto": "omit", "seed": True,
         "note": "",
     },
+    {
+        # Owner's pick 2026-12-06. SpicyAPI lists it as policyTier "unrestricted" but mature: false.
+        "id": "q3", "tier": 2, "name": "Qwen Image 3.0", "short": "Q3",
+        "edit": "alibaba/qwen-image-3.0/edit", "edit_usd": 0.03,
+        "t2i": "alibaba/qwen-image-3.0/text-to-image", "t2i_usd": 0.03, "t2i_name": "Qwen Image 3.0",
+        "max_refs": 3, "min_refs": 1, "ref_field": "image_urls",
+        # 1k and 2k are both $0.03: always ask for 2k.
+        "edit_in": {"resolution": "2k"}, "t2i_in": {"resolution": "2k"},
+        "aspects": ("1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"), "auto": "omit",
+        "seed": True,
+        "note": "",
+    },
     # TIER 3 goes here: copy a dict above, set "tier": 3, and fill in the SpicyAPI model ids, prices and limits.
 ]
 

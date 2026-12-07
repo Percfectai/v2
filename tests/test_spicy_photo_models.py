@@ -39,7 +39,7 @@ def test_catalog_groups_tiers_and_hides_empty():
     cat = pm.catalog(1)
     assert [t["tier"] for t in cat] == [1, 2]
     assert [m["id"] for m in cat[0]["models"]] == ["sd45", "sd55"]
-    assert [m["id"] for m in cat[1]["models"]] == ["qes", "q2t"]
+    assert [m["id"] for m in cat[1]["models"]] == ["qes", "q2t", "q3"]
     m = cat[1]["models"][1]
     assert m["usd_text"] == "$0.0144" and m["credits"] == 6 and m["name"] == "Qwen Image 2.1 Turbo"
     assert cat[0]["models"][0]["usd_text"] == "$0.04" and cat[0]["models"][1]["usd_text"] == "$0.02"
