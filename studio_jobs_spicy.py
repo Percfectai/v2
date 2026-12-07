@@ -25,6 +25,7 @@ import math
 from flask import current_app
 import spicy_keys
 import spicy_media
+import spicy_photo_models
 from credit_wallet import CREDIT_USD, credit_balance, deduct_update, add_credits_update
 
 log = logging.getLogger("studio_jobs_spicy")
@@ -327,7 +328,14 @@ def extend_model_for(secs: int) -> str:
     return "bytedance/seedance-2.5-spicy/video-extend"
 
 
-def image_quote(n_refs: int) -> dict:
+def image_quote(n_refs: int, photo_model: str | None = None) -> dict:
+    """Price of a Spicy picture. `photo_model` is a tier pick from spicy_photo_models; unset or the
+    default "sd45" is today's built-in routing (Seedream 4.5 with photos, Z-Image Spicy Pro without)."""
+    spec = spicy_photo_models.get(photo_model)
+    if spec is not None and not spec.get("legacy"):
+        q = spicy_photo_models.quote(spec["id"], n_refs)
+        return {"model": q["model"], "credits": q["credits"], "usd": q["usd"], "ok": q["ok"],
+                "hint": q["hint"], "notes": q["notes"]}
     model = image_model_for(n_refs)
     return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model]), "usd": IMAGE_RATES[model]}
 
@@ -393,7 +401,10 @@ def _release(user_id, held: int) -> None:
         return
     
     try:
-        add_credits_update(user_id, held)
+        # add_credits_update(row, n) only builds the new balance; _grant_credits reads the
+        # current balance and writes it. (Calling add_credits_update(user_id, ...) refunded nothing.)
+        from credit_wallet import _grant_credits
+        _grant_credits(user_id, held)
     except Exception:
         log.exception("spicy hold refund failed user=%s amount=%s", user_id, held)
 
@@ -548,6 +559,20 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
     prompt = _styled(prompt, payload)
     aspect = (payload.get("aspect_ratio") or "").strip()
+
+    # A tier pick from the Photos page (spicy_photo_models). Unset or "sd45" keeps the built-in path below.
+    pick = spicy_photo_models.from_request(payload)
+    spec = spicy_photo_models.get(pick) if pick else None
+    if pick and spec is None:
+        raise SpicyUserError("That photo model isn't available. You were not charged.")
+    if spec is not None and not spec.get("legacy"):
+        q = spicy_photo_models.quote(spec["id"], len(refs))
+        if not q["ok"]:
+            raise SpicyUserError(q["hint"] + " You were not charged.")
+        inp = spicy_photo_models.input_for(spec, q["kind"], prompt, refs, aspect, _seed(payload), _nearest_aspect)
+        result, held = _create(user_id, payload, "image", q["model"], inp, q["credits"],
+                               {"refs": len(refs), "photo_model": spec["id"]}, q["usd"])
+        return {"task_id": result["task_id"], "status": "rendering", "credits": held}
 
     if refs:
         model = IMAGE_MULTI_REF_MODEL
