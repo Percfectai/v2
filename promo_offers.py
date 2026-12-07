@@ -35,6 +35,8 @@ _PROMO_ALIASES = {
     "DEVIANT": "DEVIANTVIP",
     "DEVIANTART": "DEVIANTVIP",
     "DAVIP": "DEVIANTVIP",
+    "400TEST": "TEST400",
+    "500TEST": "TEST500",
 }
 
 # Free promo codes — private (never list on public pages).
@@ -52,6 +54,23 @@ _CANONICAL_PROMO_CODES = {
     "300TEST": {
         "description": "Test code — 300 wallet credits ($3.00)",
         "image_credits": 300,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    # Owner test codes. "test 400", "TEST400", "Test 400" all normalize to TEST400.
+    "TEST400": {
+        "description": "Test code — 400 wallet credits ($4.00)",
+        "image_credits": 400,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "TEST500": {
+        "description": "Test code — 500 wallet credits ($5.00)",
+        "image_credits": 500,
         "video_credits": 0,
         "max_uses": None,
         "max_uses_per_user": 1,
