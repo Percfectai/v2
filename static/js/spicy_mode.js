@@ -42,7 +42,8 @@
     vid1080: function (s) { return !(s.vid >= 2 && s.vs <= 15); },
     vidSeed: function (s) { return s.vid < 2; },
     vidSound: function (s) { return s.vid < 2 && s.vs > 20; },
-    vidLook: function (s) { return s.vid < 2 && s.vs > 15 && s.vs <= 20; },
+    // Look (Tuned / Original) is an LTX setting: any length when an LTX model is picked, else 16 to 20 seconds.
+    vidLook: function (s) { return s.vid < 2 && ((window.pfVideoTierHasLook && window.pfVideoTierHasLook()) || (s.vs > 15 && s.vs <= 20)); },
     vidClosing: function (s) { return s.vid < 2 && !(s.vs > 15 && s.vs <= 20); },
     vidAudio: function (s) { return s.vid >= 2; },
     extClosing: function (s) { return !(s.es > 15 && s.es <= 20); },

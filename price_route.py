@@ -18,6 +18,7 @@ def init_app(flask_app) -> None:
 @price_bp.route("/api/price", methods=["GET"])
 def api_price():
     import spicy_photo_models
+    import spicy_video_models
     from studio_jobs_spicy import image_quote, video_quote
     from credit_wallet import (
         STANDARD_IMAGE_CREDITS,
@@ -47,6 +48,7 @@ def api_price():
         "extend_spicy": ext_q["credits"],
         "image_spicy_notes": img_q.get("notes") or [],
         "photo_models": spicy_photo_models.catalog(img_refs),
+        "video_models": spicy_video_models.catalog(vid_refs, duration, resolution),
         "photo_model": spicy_photo_models.get(photo_model)["id"] if spicy_photo_models.get(photo_model) else "sd45",
         "video_spicy_notes": vid_q.get("notes") or [],
         "extend_spicy_notes": ext_q.get("notes") or [],

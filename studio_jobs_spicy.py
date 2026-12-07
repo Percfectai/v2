@@ -4,7 +4,7 @@ studio_jobs_spicy.py — Spicy generate, extend and their prices.
 Routing (picked automatically from how many reference images the user loaded):
   Image  · no reference   → alibaba/z-image-spicy-pro/text-to-image
   Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
-  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
+  Video  · 1 reference    → the model picked on the Videos page (default LTX 2.3 Spicy LoRA, ≤20s; see VIDEO_TIER_MODELS)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
   Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Site resolutions 480p/720p/1080p map onto each model's own tiers (VIDEO_MODELS["res"]).
@@ -58,6 +58,13 @@ VIDEO_MODELS = {
     "lightricks/ltx-2.3-spicy/image-to-video": {
         "secs": (3, 20), "kind": "i2v",
         "usd": {"480p": 0.019, "720p": 0.038, "1080p": 0.057},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    # LTX 2.3 Spicy LoRA (verified on SpicyAPI 2026-12-06, policyTier "unrestricted"). Same request fields as
+    # LTX 2.3 Spicy plus an optional `loras` list we don't send (the "tuned" preset's built-in LoRA set applies).
+    "lightricks/ltx-2.3-spicy-lora/image-to-video": {
+        "secs": (3, 20), "kind": "i2v",
+        "usd": {"480p": 0.0285, "720p": 0.0475, "1080p": 0.0665},
         "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
     },
     "bytedance/seedance-2.5-spicy/image-to-video": {
@@ -223,7 +230,8 @@ IMAGE_SIZES = {
     "16:9": (1536, 864), "4:3": (1536, 1152), "3:2": (1536, 1024),
     "2:3": (1024, 1536), "21:9": (1536, 656),
 }
-LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend")
+LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend",
+                    "lightricks/ltx-2.3-spicy-lora/image-to-video")
 SEEDANCE_VIDEO_MODELS = ("bytedance/seedance-2.5-spicy/image-to-video", "bytedance/seedance-2.5-spicy/video-extend")
 # Models that accept a generate_audio flag.
 AUDIO_VIDEO_MODELS = (
@@ -235,6 +243,7 @@ AUDIO_VIDEO_MODELS = (
 # Models with NO closing-frame (last_image_url) field — sending one would be rejected.
 NO_LAST_FRAME_MODELS = (
     "lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend",
+    "lightricks/ltx-2.3-spicy-lora/image-to-video",
     "alibaba/wan-2.7-spicy/image-to-video",
 )
 
@@ -242,19 +251,21 @@ NO_LAST_FRAME_MODELS = (
 # The front end shows ONLY an anonymized label ("Tier 1 · $" … "Tier 3 · $$");
 # the tier is cosmetic, this id just chooses the model. Within a tier, "_low" is the
 # cheaper "$" and "_high" the pricier "$$". Ordered priciest→cheapest across tiers.
-# If the user picks nothing, DEFAULT_VIDEO_TIER (the cheapest, LTX) is used.
+# If the user picks nothing, DEFAULT_VIDEO_TIER (LTX 2.3 Spicy LoRA, owner's choice 2026-12-06) is used.
+# The Videos page buttons come from spicy_video_models.py, which reads this table.
 VIDEO_TIER_MODELS = {
     "t1_high": "bytedance/seedance-2.5-spicy/image-to-video",       # Tier 1 · $$  (0.216/s)
     "t1_low":  "alibaba/wan-2.7-spicy/image-to-video",              # Tier 1 · $   (0.1235/s, 720p+)
     "t2_high": "alibaba/wan-3.0-spicy/image-to-video",              # Tier 2 · $$  (0.057/s)
     "t2_low":  "bytedance/seedance-2.0-mini-spicy/image-to-video",  # Tier 2 · $   (0.0387/s)
     "t3_high": "minimax/h3-spicy/image-to-video",                   # Tier 3 · $$  (0.038/s)
-    "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)  DEFAULT
+    "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)
+    "t3_lora": "lightricks/ltx-2.3-spicy-lora/image-to-video",      # Tier 3 · LTX 2.3 Spicy LoRA (0.0285/s)  DEFAULT
 }
-DEFAULT_VIDEO_TIER = "t3_low"
+DEFAULT_VIDEO_TIER = "t3_lora"
 
 def tier_model(tier_id: str | None) -> str:
-    """Resolve a front-end tier id to a real model; default to LTX when unset/unknown."""
+    """Resolve a front-end tier id to a real model; default to LTX 2.3 Spicy LoRA when unset/unknown."""
     return VIDEO_TIER_MODELS.get((tier_id or "").strip(), VIDEO_TIER_MODELS[DEFAULT_VIDEO_TIER])
 
 
@@ -347,7 +358,7 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
     elif n_refs >= 2:
         model = video_model_for(n_refs, secs)   # 2+ references → reference-to-video (auto)
     else:
-        model = tier_model(tier_id)              # single image → user-picked model (default LTX)
+        model = tier_model(tier_id)              # single image → user-picked model (default LTX 2.3 Spicy LoRA)
     spec = VIDEO_MODELS[model]
     lo, hi = spec["secs"]
     secs = max(lo, min(hi, secs))

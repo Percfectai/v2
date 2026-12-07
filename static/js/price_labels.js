@@ -68,6 +68,7 @@
   function apply(p) {
     var res = p.resolution || '480p';
     if (window.PF_PHOTO_MODELS) window.PF_PHOTO_MODELS.update(p);
+    if (window.PF_VIDEO_MODELS) window.PF_VIDEO_MODELS.update(p);
     var dur = num(window._duration, 6);
     var ext = num(window._extendSec, 6);
     // The price sits next to the button's words, and only once there is a prompt to price
@@ -108,7 +109,8 @@
         '&vid_refs=' + vd.all + '&vid_url_refs=' + vd.all +
         '&duration=' + dur + '&ext_duration=' + ext +
         '&resolution=' + encodeURIComponent(window._vidRes || '480p') +
-        '&photo_model=' + encodeURIComponent(window._photoModel || '');
+        '&photo_model=' + encodeURIComponent(window._photoModel || '') +
+        '&tier_id=' + encodeURIComponent(window._videoTier || '');
       fetch('/api/price?' + q, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (p) { if (my === seq && p && p.ok) apply(p); })

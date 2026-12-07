@@ -549,6 +549,7 @@ def price_all():
     functions the charge uses. Query: img_refs, img_url_refs, vid_refs,
     vid_url_refs, duration, ext_duration, resolution."""
     import spicy_photo_models
+    import spicy_video_models
     from credit_wallet import extend_video_cost, photo_generate_cost, video_cost
     from studio_jobs_spicy import image_quote, video_quote
 
@@ -581,6 +582,7 @@ def price_all():
         "image": photo_generate_cost(_int("img_refs")),
         "image_spicy": img_q["credits"],
         "photo_models": spicy_photo_models.catalog(img_url_refs),
+        "video_models": spicy_video_models.catalog(vid_url_refs, dur, res),
         "photo_model": spicy_photo_models.get(photo_model)["id"] if spicy_photo_models.get(photo_model) else "sd45",
         "video": video_cost(dur, num_reference_images=_int("vid_refs")),
         "video_spicy": spicy_vid["credits"],
