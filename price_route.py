@@ -17,6 +17,7 @@ def init_app(flask_app) -> None:
 
 @price_bp.route("/api/price", methods=["GET"])
 def api_price():
+    import spicy_photo_models
     from studio_jobs_spicy import image_quote, video_quote
     from credit_wallet import (
         STANDARD_IMAGE_CREDITS,
@@ -30,7 +31,8 @@ def api_price():
     ext_duration = int(request.args.get("ext_duration") or 6)
     resolution = (request.args.get("resolution") or "480p").strip()
 
-    img_q = image_quote(img_refs)
+    photo_model = (request.args.get("photo_model") or "").strip().lower() or None
+    img_q = image_quote(img_refs, photo_model)
     tier_id = (request.args.get("tier_id") or request.args.get("model_tier") or "").strip() or None
     vid_q = video_quote(vid_refs, duration, resolution, tier_id=tier_id)
     ext_q = video_quote(vid_refs, ext_duration, resolution, extend=True)
@@ -44,6 +46,8 @@ def api_price():
         "video_spicy": vid_q["credits"],
         "extend_spicy": ext_q["credits"],
         "image_spicy_notes": img_q.get("notes") or [],
+        "photo_models": spicy_photo_models.catalog(img_refs),
+        "photo_model": spicy_photo_models.get(photo_model)["id"] if spicy_photo_models.get(photo_model) else "sd45",
         "video_spicy_notes": vid_q.get("notes") or [],
         "extend_spicy_notes": ext_q.get("notes") or [],
         "resolution": resolution,

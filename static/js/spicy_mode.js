@@ -280,7 +280,7 @@
     if (!spicy) fixGroup('vid-aspect-chips', true);
     tick();
     // Photo slots: Normal allows 3, Spicy 4. The extra slot is crossed out, and emptied if switching back.
-    window.photoLimit = spicy ? 4 : 3;
+    window.photoLimit = spicy ? (window.pfPhotoMaxRefs ? window.pfPhotoMaxRefs() : 4) : 3;
     try { if (!spicy && photoRefs[3]) photoRefs[3] = null; } catch (e) {}
     try { photoPaintSlots(); } catch (e) {}
     var onVideos = !!$('vid-panel');
