@@ -14,7 +14,10 @@
 {% if current_user.is_authenticated %}
 <script>
 (function(){var el=document.getElementById('pfCredits');if(!el)return;
-fetch('/api/user-credits',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null})
-.then(function(d){el.textContent=d?Number(d.credits||0).toLocaleString():'0'}).catch(function(){el.textContent='0'});})();
+function load(){fetch('/api/user-credits',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():null})
+.then(function(d){if(d)el.textContent=Number(d.credits||0).toLocaleString();else if(el.textContent==='…')el.textContent='0'}).catch(function(){if(el.textContent==='…')el.textContent='0'});}
+window.pfRefreshCredits=load;
+window.addEventListener('pf:credits-changed',load);
+load();})();
 </script>
 {% endif %}

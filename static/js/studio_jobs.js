@@ -218,6 +218,7 @@
         throw new Error(errMsg);
       }
       if (st === 'done' || st === 'completed' || st === 'success') {
+        try { window.dispatchEvent(new Event('pf:credits-changed')); } catch (_e) {}
         return flattenDone(data);
       }
       // Media payload without a running status → treat as done (proxy edge cases)
@@ -227,6 +228,7 @@
           (data.result && (data.result.url || (Array.isArray(data.result.urls) && data.result.urls.length))));
       const stillRunning = !st || st === 'queued' || st === 'pending' || st === 'processing' || st === 'running';
       if (hasMedia && !stillRunning) {
+        try { window.dispatchEvent(new Event('pf:credits-changed')); } catch (_e) {}
         return flattenDone(data);
       }
       await new Promise((r) => setTimeout(r, interval));

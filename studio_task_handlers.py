@@ -350,6 +350,25 @@ def _generate_photo_spicyapi_xai(a, full_prompt: str, refs: list, aspect_ratio: 
     raise Exception(f"All SpicyAPI keys failed: {last}")
 
 
+def _fresh_wallet_row(a, user_id, fallback: dict) -> dict:
+    """Re-read the wallet right before charging.
+
+    A photo job can run for minutes; the balance snapshot taken when the job started
+    may be stale by then (another job, a promo, a purchase). Charging from the stale
+    snapshot writes an old balance back and the credits seem not to have been deducted.
+    Falls back to the start-of-job row if the read fails."""
+    try:
+        res = a.supabase.table("users").select(
+            "credits,picture_credits,video_credits,images_today,videos_today"
+        ).eq("id", user_id).single().execute()
+        row = dict(res.data or {})
+        if row:
+            return row
+    except Exception:
+        pass
+    return dict(fallback or {})
+
+
 @register("image")
 def handle_image(user_id: int, payload: dict) -> dict:
     a = _app()
@@ -429,6 +448,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
     except Exception:
         cost = 10
     if not is_admin:
+        user_data = _fresh_wallet_row(a, user_id, user_data)
         if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
@@ -521,6 +541,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     urls = urls[:batch_n]
     made = len(urls)
     if made and not is_admin:
+        user_data = _fresh_wallet_row(a, user_id, user_data)
         a._apply_spend(user_id, user_data, made, {"images_today": int(user_data.get("images_today") or 0) + made})
 
     now = datetime.datetime.utcnow().isoformat()
