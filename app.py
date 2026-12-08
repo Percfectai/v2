@@ -2197,6 +2197,16 @@ def admin_credits_migration():
 
 # ── Share app-level helpers with the blueprint modules split out of app.py ──────
 # studios_hub, card_shop, character_shop, stripe_credits, arena, … reference shared
+def _grant_credits(user_id, amount: int):
+    amount = int(amount)
+    if amount <= 0:
+        return
+    res = supabase.table("users").select("picture_credits,video_credits").eq("id", int(user_id)).single().execute()
+    row = res.data or {}
+    updates = add_credits_update(row, amount)
+    supabase.table("users").update(updates).eq("id", int(user_id)).execute()
+
+
 # helpers (supabase, reset_daily_if_needed, _reclaim_pending_videos, requests, …) as
 # bare names. They are imported during startup (via studio_enqueue) BEFORE those
 # helpers are defined here, and there is no other import wiring, so at request time
