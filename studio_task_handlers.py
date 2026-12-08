@@ -541,7 +541,8 @@ def handle_image(user_id: int, payload: dict) -> dict:
         cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
     except Exception:
         cost = 10
-    if not is_admin:
+    # Credits are taken at click by the prepaid wrapper (_PREPAID_KINDS["image"]); skip the old charge.
+    if not is_admin and not payload.get("_prepaid"):
         user_data = _fresh_wallet_row(a, user_id, user_data)
         if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
@@ -3108,7 +3109,16 @@ def _cost_motion_pack(a, p):
 # charge_admin is True everywhere: owner rule (2026-12-08) — no free generations, admins pay P×4
 # like any user. (dispatch() also forces is_admin=False for the whole pipeline; this keeps the
 # reserve-on-submit wrapper correct on its own, e.g. when a handler is called directly in tests.)
+def _cost_image(a, p):
+    # P×4 photo price (credit_wallet.photo_generate_cost); the client's cost is used when sent.
+    if p.get("cost"):
+        return int(p["cost"])
+    from credit_wallet import photo_generate_cost
+    return int(photo_generate_cost(len(p.get("source_images") or [])))
+
+
 _PREPAID_KINDS = {
+    "image": (_cost_image, {"images_today": 1}, True),
     "video": (_cost_by_duration, {"videos_today": 1}, True),
     "extend": (_cost_extend, {"videos_today": 1}, True),
     "arena": (_cost_by_duration, {"videos_today": 1}, True),
