@@ -89,6 +89,10 @@ def env(monkeypatch):
         app = FakeApp(db, **kw)
         monkeypatch.setattr(sth, "_app", lambda: app)
         monkeypatch.setattr(sth, "_job_media_key", lambda: "k")
+        # Normal videos fall back to SpicyAPI's xAI model when xAI direct fails; never touch the network here.
+        def _spicy_video(*a, **k):
+            raise Exception("spicy fallback refused too")
+        monkeypatch.setattr(sth, "_generate_video_spicyapi_xai", _spicy_video)
         import video_chains
         monkeypatch.setattr(video_chains, "insert_video_generation", lambda *a, **k: {"id": 1, "chain_id": "c"})
         return db, app
