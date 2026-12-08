@@ -4544,6 +4544,18 @@ document.addEventListener("DOMContentLoaded", () => {
   try { applyExtendHandoff(); } catch (_e) {}
 });
 
+/* ── Universal Saved Prompts ────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initSavedPromptsUniversal === 'function') {
+    initSavedPromptsUniversal({
+      selectors: [
+        { selector: '#img-prompt', type: 'photos' },
+        { selector: '#vid-prompt', type: 'videos' },
+      ],
+    });
+  }
+});
+
 // Corner library must call these — attach after all defs exist
 window.vidAddUrl = vidAddUrl;
 window.vidPlaceRef = vidPlaceRef;
@@ -4555,5 +4567,8 @@ window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty
 window.ensureAnimatePrompt = ensureAnimatePrompt;
 window.updateVidCostUI = updateVidCostUI;
 window.sendToVideo = sendToVideo;
+window.savePrompt = savePrompt;
+window.loadPrompt = loadPrompt;
+window.togglePromptList = togglePromptList;
 </script>
 {% endblock %}
