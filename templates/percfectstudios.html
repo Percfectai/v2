@@ -487,6 +487,7 @@
     </div>
   </div>
 </div>
+<script src="{{ url_for('static', filename='js/photo_crop.js') }}?v=1"></script>
 {% endif %}
 
 {% endblock %}
@@ -4573,8 +4574,9 @@ window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty
 window.ensureAnimatePrompt = ensureAnimatePrompt;
 window.updateVidCostUI = updateVidCostUI;
 window.sendToVideo = sendToVideo;
-window.savePrompt = savePrompt;
-window.loadPrompt = loadPrompt;
-window.togglePromptList = togglePromptList;
+// Saved prompts live in saved-prompts-universal.js; these names only exist on older builds.
+if (typeof savePrompt === 'function') window.savePrompt = savePrompt;
+if (typeof loadPrompt === 'function') window.loadPrompt = loadPrompt;
+if (typeof togglePromptList === 'function') window.togglePromptList = togglePromptList;
 </script>
 {% endblock %}
