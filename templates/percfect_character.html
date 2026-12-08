@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block title %}PERCFECT CHARACTERS{% endblock %}
+{% block title %}BUILD YOUR CHARACTER{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap"><link rel="stylesheet" href="/static/css/char-console.css?v=1">{% endblock %}
 {% block body_class %}theme-characters{% endblock %}
 
 {% block content %}
@@ -7,7 +8,7 @@
 <!-- Title only (same DNA as Photos / Videos) -->
 <div class="studio-hero char-hero-top">
   <div class="container">
-    <h1 class="hero-grad char-page-title">PERCFECT CHARACTERS</h1>
+    <h1 class="hero-grad char-page-title">BUILD YOUR CHARACTER</h1>
     {# Wallet hooks for spend UI (credits also in nav) #}
     <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
     <span id="vid-credits" style="display:none" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
