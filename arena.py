@@ -761,6 +761,17 @@ def _poll_xai_video_job(
     )
 
 
+XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS = 10
+
+
+def zero_based_image_tags(prompt: str) -> str:
+    """The site writes reference tags 1-based (<IMAGE_1> is the first photo). xAI's reference-to-video counts from
+    0 (<IMAGE_0> is the first photo), so with 2 photos "<IMAGE_2>" pointed at nothing and the request was rejected.
+    Shift every tag down by one just before it goes to xAI."""
+    import re as _re
+    return _re.sub(r"<IMAGE_(\d+)>", lambda m: "<IMAGE_%d>" % max(0, int(m.group(1)) - 1), prompt or "")
+
+
 def generate_video_xai(
     prompt: str,
     image_url: str = None,
@@ -832,6 +843,9 @@ def generate_video_xai(
                 preferred.append(m)
         models = preferred
 
+    if use_reference_to_video:
+        prompt = zero_based_image_tags(prompt)
+
     last_submit_err = None
     job = None
     mode_label = "reference-to-video" if use_reference_to_video else (
@@ -844,6 +858,8 @@ def generate_video_xai(
             "duration": duration,
             "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
+        if use_reference_to_video and model != "grok-imagine-video-1.5":
+            payload["duration"] = min(int(duration or 6), XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS)  # older model: 10s with references
         if aspect_ratio in ("16:9", "9:16", "1:1") and not safe_image:
             payload["aspect_ratio"] = aspect_ratio
         if use_reference_to_video:

@@ -39,6 +39,10 @@ IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
 IMAGE_MULTI_REF_MODEL = "bytedance/seedream-4.5/edit"
 IMAGE_MULTI_REF_MAX = 14
 VIDEO_MULTI_REF_MAX = 9
+# Reference-to-video (H3 / H3 Lite): the first 5 photos are in the price, each one after adds a charge the price
+# table doesn't include, so more than this is refused with a message instead of being cut or charged wrong.
+VIDEO_R2V_REF_LIMIT = 5
+R2V_LONG_SECONDS = 15  # past this the provider doubles the price and 2k is not allowed
 
 IMAGE_RATES = {
     IMAGE_TEXT_MODEL: 0.019,
@@ -203,10 +207,22 @@ def _clean_refs(payload: dict, user_id=None) -> list:
         if not u or u.endswith("#") or u in seen:
             continue
         seen.add(u)
+        if u.startswith("/") and not u.startswith("//"):  # a library link from this site
+            import os
+            u = (os.environ.get("PUBLIC_BASE_URL") or "https://percfectai.com").rstrip("/") + u
         signed = _app._prepare_spicy_ref(u, user_id=user_id)
         if signed and signed not in out:
             out.append(signed)
     return out
+
+
+def _distinct_refs(payload: dict) -> int:
+    """How many different reference photos the person sent (the same link twice counts once)."""
+    refs = payload.get("image_urls") or []
+    if isinstance(refs, str):
+        refs = [refs]
+    refs = list(refs) + ([payload["image_url"]] if payload.get("image_url") else [])
+    return len({(u or "").strip() for u in refs if (u or "").strip() and not (u or "").strip().endswith("#")})
 
 
 def image_model_for(n_refs: int) -> str:
@@ -367,6 +383,9 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
     if site_res not in SITE_RESOLUTIONS:
         site_res = "480p"
     tier = spec["res"][site_res]
+    long_r2v = spec["kind"] == "r2v" and secs > R2V_LONG_SECONDS
+    if long_r2v and tier == "2k":
+        tier = "768p"  # 2k is limited to 15 seconds on the reference-to-video models
     asked_secs = _secs(duration)
     what = "Spicy Extend" if extend else ("Spicy video with 2+ references" if n_refs >= 2 else "Spicy video")
     notes = []
@@ -376,6 +395,8 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
         notes.append(f"{what} goes up to {hi} seconds, so it will make {hi}s.")
     elif asked_secs < lo:
         notes.append(f"{what} needs at least {lo} seconds, so it will make {lo}s.")
+    if long_r2v:
+        notes.append(f"Videos with several photos cost double past {R2V_LONG_SECONDS} seconds.")
     if not extend and spec["kind"] == "i2v":
         notes.append("With one reference, the video keeps your image's shape.")
     return {
@@ -384,8 +405,9 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
         "resolution": tier,
         "site_resolution": site_res,
         "duration": secs,
-        "credits": usd_to_credits(spec["usd"][tier] * secs),
-        "usd": round(spec["usd"][tier] * secs, 6),
+        # past 15 seconds the provider bills the whole reference-to-video clip at twice the rate
+        "credits": usd_to_credits(spec["usd"][tier] * secs * (2 if long_r2v else 1)),
+        "usd": round(spec["usd"][tier] * secs * (2 if long_r2v else 1), 6),
         "notes": notes,
     }
 
@@ -625,15 +647,19 @@ def run_spicy_video(user_id, payload: dict) -> dict:
     _tid = str(payload.get("tier_id") or "").strip()
     if _tid and _tid not in VIDEO_TIER_MODELS:
         raise SpicyUserError("That video model isn't available. You were not charged.")
+    given = _distinct_refs(payload)
     refs = _model_https(_clean_refs(payload, user_id))[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
+    if len(refs) < min(given, VIDEO_MULTI_REF_MAX):
+        # A photo that can't be read must not quietly turn a multi-photo video into a one-photo video.
+        raise SpicyUserError("One of your reference photos couldn't be read. Please re-add it and try again. You were not charged.")
+    if len(refs) > VIDEO_R2V_REF_LIMIT:
+        raise SpicyUserError(f"Videos take up to {VIDEO_R2V_REF_LIMIT} reference photos. Remove {len(refs) - VIDEO_R2V_REF_LIMIT} and try again. You were not charged.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"),
                     tier_id=payload.get("tier_id"))
     if VIDEO_MODELS[q["model"]].get("requires_prompt") and not prompt:
         raise SpicyUserError("This video option needs a prompt — describe the motion you want, then try again.")
-    if q["model"] == "minimax/h3-lite/reference-to-video" and len(refs) > 5:
-        refs = refs[:5]  # images past the fifth carry an extra charge the price table doesn't include
     if q["kind"] == "i2v":
         inp = {"image_url": refs[0], "duration_seconds": q["duration"], "resolution": q["resolution"]}
         if prompt:
