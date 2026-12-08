@@ -95,7 +95,7 @@
       t.models.forEach(function (m) {
         var on = m.id === cur;
         html += '<button type="button" class="style-chip pf-pm' + (on ? ' active' : '') + '" data-val="' + esc(m.id) + '"' +
-          (m.enabled ? '' : ' disabled') + ' title="' + esc(m.name + (m.note ? ' · ' + m.note : '')) + '"' +
+          (m.enabled ? '' : ' disabled') + (m.note ? ' title="' + esc(m.note) + '"' : '') +
           '>' +
           '<span class="pf-pm-name">' + esc(m.short || m.name) + '</span>' +
           '<span class="pf-pm-price">' + esc(m.usd_text) + ' · ' + creditsText(m.credits) + '</span>' +

@@ -1,21 +1,17 @@
 {% extends "base.html" %}
 {% set mode = studio_mode|default('photos') %}
 {% block title %}{% if mode == 'videos' %}PERCFECT VIDEOS{% else %}PERCFECT PHOTOS{% endif %}{% endblock %}
-{% block body_class %}{% if mode == 'videos' %}theme-videos{% else %}theme-photos{% endif %}{% endblock %}
+{% block body_class %}{% if mode == 'videos' %}theme-videos{% else %}theme-photos{% endif %} studios-v3 sv3-{{ mode }}{% endblock %}
 
 {% block content %}
 
 <!-- ── Hero: title only (big + colorful). Credits live in the top nav. ── -->
 <div class="studio-hero">
   <div class="container">
-    {% if mode == 'videos' %}
-    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT VIDEOS</h1>
-    {% else %}
-    <h1 class="hero-grad" style="letter-spacing:-.03em;">PERCFECT PHOTOS</h1>
-    {% endif %}
+    {% set sv3_mode = mode %}{% include "partials/studios_v3_tabs.html" %}
     {# Hidden balance hooks for gen cost math (not shown on page) #}
-    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
-    <span id="vid-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.video_credits }}{% else %}0{% endif %}</span>
+    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.credits or 0 }}{% else %}0{% endif %}</span>
+    <span id="vid-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.credits or 0 }}{% else %}0{% endif %}</span>
   </div>
 </div>
 
@@ -32,6 +28,7 @@
           <textarea class="form-control photos-prompt" id="img-prompt" rows="4"
             placeholder="Describe / paste…"
             aria-label="Prompt"></textarea>
+          <div class="sv3-cost" data-sv3-cost="image" aria-live="polite"></div>
           <button class="generate-btn photos-gen-btn pf-normal-only" id="img-btn" onclick="generateImage()">
             <span id="img-btn-text">Generate <span id="img-cost-label"></span></span>
             <span id="img-btn-spinner" style="display:none">Generating…</span>
@@ -132,6 +129,9 @@
         <div id="img-drop-zone" style="display:none" aria-hidden="true"></div>
         <input type="hidden" id="img-image-url" value="" />
 
+        <div class="sv3-stage" id="img-sv3-stage">
+        <div class="sv3-stage-head"><span class="sv3-lbl">Result</span></div>
+        <div class="sv3-empty"><b>Your picture shows up here</b><small>Words only makes a brand-new picture. Add a photo to build on it.</small></div>
         {# Results: no frame box — images just appear underneath #}
         <div class="photos-results" id="img-output-area">
           <div class="output-placeholder" id="img-placeholder" style="display:none"></div>
@@ -150,6 +150,7 @@
           <button type="button" class="btn-share-x btn-sm" onclick="shareToX(document.getElementById('img-result').src,'image',document.getElementById('img-prompt').value)">𝕏 Post to X</button>
           <button onclick="sendToVideoFromResult()" class="btn-accent btn-sm">▶ Animate</button>
         </div>
+        </div>{# /sv3-stage #}
       </div>
     </div>
     {% endif %}{# photos image panel #}
@@ -200,6 +201,7 @@
               <small class="pf-fine pf-fine-wide">Up to 3 clips (MP3 or WAV), 2 to 15 seconds each and 15 seconds in all. Say in your prompt what each clip is for.</small></div>
           </div>
           <p class="credit-note" id="duration-note" style="text-align:center;margin:0;">6s · <span id="vid-rate-note">3</span> credits/sec · 480p</p>
+          <div class="sv3-cost" data-sv3-cost="video" aria-live="polite"></div>
           <button class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="vid-btn" onclick="generateVideo()">
             <span id="vid-btn-text">Generate<span id="vid-cost-label"></span><span id="vid-cost" hidden>18</span></span>
             <span id="vid-btn-spinner" style="display:none">Generating…</span>
@@ -308,6 +310,7 @@
             <div class="extend-prefix">extend this video</div>
             <textarea id="extend-prompt" class="form-control extend-prompt-extra" rows="4" maxlength="2000" placeholder="(optional — e.g. camera pulls back slowly)"></textarea>
           </div>
+          <div class="sv3-cost" data-sv3-cost="extend" aria-live="polite"></div>
           <button type="button" class="generate-btn photos-gen-btn generate-btn-video pf-normal-only" id="extend-btn" onclick="extendVideo()">
             ⤢ Extend<span id="extend-cost-label"></span><span id="extend-cost" hidden>36</span>
           </button>
@@ -2059,8 +2062,8 @@ function onAuthSuccess(data) {
   // Wallet is in the site nav — only sync hidden hooks for cost math
   const imgC = document.getElementById('img-credits');
   const vidC = document.getElementById('vid-credits');
-  if (imgC && data && data.picture_credits != null) imgC.textContent = data.picture_credits;
-  if (vidC && data && data.video_credits != null) vidC.textContent = data.video_credits;
+  if (imgC && data && data.credits != null) imgC.textContent = data.credits;
+  if (vidC && data && data.credits != null) vidC.textContent = data.credits;
   document.querySelectorAll('.credit-note a').forEach(a => a.style.display='none');
   if (window._pendingGenerate) { window._pendingGenerate(); window._pendingGenerate = null; }
   loadGallery();
@@ -4573,8 +4576,9 @@ window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty
 window.ensureAnimatePrompt = ensureAnimatePrompt;
 window.updateVidCostUI = updateVidCostUI;
 window.sendToVideo = sendToVideo;
-window.savePrompt = savePrompt;
-window.loadPrompt = loadPrompt;
-window.togglePromptList = togglePromptList;
+// Legacy names: only export if defined (savePrompt was undefined and threw at page load).
+if (typeof savePrompt === 'function') window.savePrompt = savePrompt;
+if (typeof loadPrompt === 'function') window.loadPrompt = loadPrompt;
+if (typeof togglePromptList === 'function') window.togglePromptList = togglePromptList;
 </script>
 {% endblock %}

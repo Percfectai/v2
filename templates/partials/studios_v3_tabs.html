@@ -1,0 +1,19 @@
+{# Percfect Studios: one title + Photos / Videos / Characters tabs, shared by
+   percfectstudios.html (photos, videos) and percfect_character.html.
+   Set sv3_mode before including. Tabs are plain links, so each mode keeps its own
+   page JS and endpoints untouched. Styles: static/css/studios_v3.css #}
+{% set sv3_mode = sv3_mode|default('photos') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/studios_v3.css') }}?v=2" />
+<script src="{{ url_for('static', filename='js/studios_v3.js') }}?v=2" defer></script>
+<p class="sv3-eyebrow">PercfectAI</p>
+<h1 class="sv3-title">Percfect <em>Studios</em></h1>
+<nav class="sv3-tabs" aria-label="Studio mode" style="--i:{{ {'photos':0,'videos':1,'characters':2}[sv3_mode] }}">
+  <span class="sv3-ind" aria-hidden="true"></span>
+  <a href="/percfectstudios/photos" class="sv3-tab{% if sv3_mode == 'photos' %} on{% endif %}"{% if sv3_mode == 'photos' %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg><span>Photos</span></a>
+  <a href="/percfectstudios/videos" class="sv3-tab{% if sv3_mode == 'videos' %} on{% endif %}"{% if sv3_mode == 'videos' %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg><span>Videos</span></a>
+  <a href="/studios/percfectcharacter" class="sv3-tab{% if sv3_mode == 'characters' %} on{% endif %}"{% if sv3_mode == 'characters' %} aria-current="page"{% endif %}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2"/><path d="M5.5 21c.4-4.2 3-6.5 6.5-6.5s6.1 2.3 6.5 6.5"/></svg><span>Characters</span></a>
+</nav>
+<p class="sv3-sub">{% if sv3_mode == 'videos' %}Turn words or photos into motion.{% elif sv3_mode == 'characters' %}Build a character: 4 stills, then a 360° spin.{% else %}Describe it, add reference photos, pick a model.{% endif %}</p>

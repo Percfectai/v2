@@ -66,6 +66,9 @@
   }
 
   function apply(p) {
+    // Studios cost row (studios_v3.js) reads the latest server price from here.
+    if (window.PercfectPrices) window.PercfectPrices.last = p;
+    try { document.dispatchEvent(new CustomEvent('pf:price', { detail: p })); } catch (e) {}
     var res = p.resolution || '480p';
     if (window.PF_PHOTO_MODELS) window.PF_PHOTO_MODELS.update(p);
     if (window.PF_VIDEO_MODELS) window.PF_VIDEO_MODELS.update(p);

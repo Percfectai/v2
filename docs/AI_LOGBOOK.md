@@ -74,6 +74,19 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
+### 2026-12-08 08:45 ET · Haru · Pics/Vids + Characters · Percfect Studios one page (Photos / Videos / Characters tabs), cleaner front end (branch percfect-studios-v3, NOT merged)
+
+- What/why: Nick asked for one "Percfect Studios" page with three toggles and a cleaner front end, keeping every existing feature. Tabs are links between the existing pages (Photos and Videos share percfectstudios.html, Characters is percfect_character.html) via one shared partial, so all existing JS and endpoints stay as they are. Arena not touched.
+- New look (studios_v3.css, scoped to body.studios-v3): per-tab colours/fonts, segmented tab bar, header is a fixed toolbar at the top that does not follow scroll (on these pages only), Photos = create column + sticky Result stage, Videos = settings + sticky result (one centred column in Spicy, where the on-site result column is hidden), 4-in-a-row refs, calmer chips/tier cards.
+- Cost row before every Generate ("X credits · Y left after", amber when low, "Get credits" link when short), from /api/price via a new `pf:price` event in price_labels.js and /api/user-credits `credits`. Characters uses genCost().
+- Credits shown from the single `credits` column (#img-credits/#vid-credits and Characters no longer read picture_credits/video_credits).
+- Prompt bar (saved-prompts-universal.js, used site-wide): footer with Clear, n/max counter, wand (disabled, "coming soon", no endpoint), saved-prompts list, save. Same Supabase-backed /saved-prompts endpoints.
+- Copy: no provider model names in tier tooltips; vault note says "your private vault" instead of the domain; fixed pre-existing `savePrompt is not defined` error at the end of percfectstudios.html.
+- Files: templates/partials/studios_v3_tabs.html (new), static/css/studios_v3.css (new), static/js/studios_v3.js (new), templates/percfectstudios.html, templates/percfect_character.html, static/js/saved-prompts-universal.js, static/js/price_labels.js, static/js/spicy_mode.js, static/js/spicy_photo_tiers.js, static/js/spicy_video_tiers.js, spicy_photo_models.py (one note string), docs/previews/studios_*.png.
+- Commit/PR: branch percfect-studios-v3 → PR to main (see PR). Status: PR open, NOT merged, NOT deployed.
+- Tested: local app with fake Supabase, headless Chrome at 1440 and 390 for all three tabs: tabs, cost rows (tier change updates cost), saved-prompts list, wand disabled, header not sticky, credits 1234 from `credits`, no horizontal scroll at 390, Generate fires the real endpoints (/percfectstudios/generate-image, /generate-video, /studios/percfectcharacter/generate-one) intercepted with a mock, nothing charged. No console errors (only favicon 404).
+- Needs Nick: approve the look before merge. Prices follow the server: SD4.5 is $0.04 · 16 credits with a photo but $0.019 · 8 credits words-only. Server video tiers also include LX2, W3, W27 beyond the LX/MH3/SD2.5/SD2 list; left in (keep every feature) — say if they should go.
+
 ### 2026-12-08 ET · Haru (Claude) · Credits · ⚠️ SHARED studio_task_handlers.py, studio_jobs_spicy.py, percfect_vids.py · Admins pay like users (branch fix-admin-credit-charge, NOT deployed)
 
 - Owner rule: every generation costs P×4 credits and admins pay too. Found admin-exempt billing in `dispatch()` (forced free path), `_PREPAID_KINDS` (charge_admin False), `_cost_spin` (admin = 0), spicy `_hold` (is_admin returned 0), and the vids pre-check (skipped for admin).

@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% block title %}PERCFECT CHARACTERS{% endblock %}
-{% block body_class %}theme-characters{% endblock %}
+{% block body_class %}theme-characters studios-v3 sv3-characters{% endblock %}
 
 {% block content %}
 
 <!-- Title only (same DNA as Photos / Videos) -->
 <div class="studio-hero char-hero-top">
   <div class="container">
-    <h1 class="hero-grad char-page-title">PERCFECT CHARACTERS</h1>
+    {% set sv3_mode = "characters" %}{% include "partials/studios_v3_tabs.html" %}
     {# Wallet hooks for spend UI (credits also in nav) #}
-    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
-    <span id="vid-credits" style="display:none" aria-hidden="true">{% if user %}{{ user.picture_credits }}{% else %}0{% endif %}</span>
+    <span id="img-credits" class="visually-hidden" aria-hidden="true">{% if user %}{{ user.credits or 0 }}{% else %}0{% endif %}</span>
+    <span id="vid-credits" style="display:none" aria-hidden="true">{% if user %}{{ user.credits or 0 }}{% else %}0{% endif %}</span>
   </div>
 </div>
 
@@ -31,6 +31,7 @@
 
       <input type="hidden" id="gen-engine-provider" name="provider" value="xai" />
 
+      <div class="sv3-cost" data-sv3-cost="character" aria-live="polite"></div>
       <button class="generate-btn chars-start-btn" id="gen-btn" onclick="generateOne()">
         <span class="btn-text" id="gen-btn-label">Start building</span>
         <span class="btn-spinner" style="display:none">Building…</span>
@@ -898,7 +899,7 @@ function onAuthSuccess(data){
   window.LOGGED_IN = true;
   const c = document.querySelector('.hero-credits');
   if (c) c.innerHTML = `
-    <span class="credit-badge" title="Unified wallet"><span class="dot"></span><span id="img-credits">${data.picture_credits ?? data.credits ?? 0}</span> credits</span>
+    <span class="credit-badge" title="Unified wallet"><span class="dot"></span><span id="img-credits">${data.credits ?? 0}</span> credits</span>
     <a href="/buy-credits" class="btn-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">+ Buy credits</a>
     <a href="/settings?tab=offers" class="btn-outline-accent" style="padding:.45rem 1.2rem;font-size:.85rem;">Redeem coupon</a>`;
   loadRoster();
@@ -916,7 +917,6 @@ function getImgCredits(){ const e=document.getElementById('img-credits'); return
 function creditFromPayload(d){
   if(!d) return 0;
   if(d.credits!=null) return parseInt(d.credits,10)||0;
-  if(d.picture_credits!=null) return parseInt(d.picture_credits,10)||0;
   return 0;
 }
 function updateCreditBadges(d){
@@ -1789,9 +1789,9 @@ async function runCharacterSpin(packIncluded){
       if(d2.images && d2.images.length) renderFinalShots(d2.images);
       if(d2.charged){
         adjCredit('img-credits',-d2.charged);
-        if(d2.picture_credits!=null){
+        if(d2.credits!=null){
           const el=document.getElementById('img-credits');
-          if(el) el.textContent=d2.picture_credits;
+          if(el) el.textContent=d2.credits;
         }
       } else if(!packIncluded) {
         adjCredit('img-credits',-REGEN_COST);

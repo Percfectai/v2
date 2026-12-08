@@ -101,7 +101,7 @@
       t.models.forEach(function (m) {
         var on = m.id === model;
         html += '<button type="button" class="style-chip pf-pm' + (on ? ' active' : '') + '" data-val="' + m.id + '"' +
-          (m.enabled ? '' : ' disabled') + ' title="' + (m.name + (m.hint ? ' · ' + m.hint : '')).replace(/"/g, '&quot;') + '"' +
+          (m.enabled ? '' : ' disabled') + (m.hint ? ' title="' + m.hint.replace(/"/g, '&quot;') + '"' : '') +
           '>' +
           '<span class="pf-pm-name">' + (m.short || m.name) + '</span>' +
           '<span class="pf-pm-price">' + m.usd_text + ' · ' + creditsText(m.credits) + '</span>' +
@@ -114,7 +114,7 @@
     var note = $('pf-photo-model-note');
     if (note) {
       var m = find(model);
-      note.textContent = pending || (m && m.via && m.via !== m.name ? 'With no photo, ' + m.via + ' makes the picture.' : '');
+      note.textContent = pending || (m && m.via && m.via !== m.name ? 'With no photo, a brand-new picture is made from your words.' : '');
     }
   }
 

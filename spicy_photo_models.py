@@ -149,7 +149,7 @@ def quote(photo_model, n_refs):
                     "%s takes up to %d photos. Remove some to use it." % (spec["short"], max_refs))
     notes = []
     if n == 0 and spec["t2i"] and spec.get("t2i_name") and spec["t2i_name"] != spec["name"]:
-        notes.append("With no photo, words only: %s makes the picture." % spec["t2i_name"])
+        notes.append("With no photo, words only: a brand-new picture is made from your words.")
     if spec.get("note") and ok:
         notes.append(spec["note"])
     return {"id": spec["id"], "model": model, "kind": kind, "usd": usd, "credits": _credits(usd),

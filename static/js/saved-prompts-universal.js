@@ -127,72 +127,55 @@
     textarea.parentNode.insertBefore(wrapper, textarea);
     wrapper.appendChild(textarea);
 
-    // Buttons container (bottom-right of textarea)
+    // Prompt-bar footer: Clear + character count on the left; wand, book (saved) and floppy (save) icons on the right.
+    const ICONS = {
+      wand: '<path d="M4 20 15.5 8.5"/><path d="m14 4 .8 1.7 1.7.8-1.7.8L14 9l-.8-1.7-1.7-.8 1.7-.8z"/><path d="m19 11 .6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6z"/>',
+      book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v16H6.5A1.5 1.5 0 0 0 5 20.5z"/><path d="M5 20.5A1.5 1.5 0 0 0 6.5 22H19"/><path d="M9 7h6M9 11h4"/>',
+      save: '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+    };
+    const icon = (k) => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[k] + '</svg>';
+    const mkTool = (cls, k, label) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'prompt-tool ' + cls; b.innerHTML = icon(k);
+      b.setAttribute('aria-label', label); b.title = label;
+      return b;
+    };
+
+    wrapper.classList.add('prompt-bar-universal');
     const buttonContainer = document.createElement('div');
     buttonContainer.className = 'prompt-controls-universal';
-    buttonContainer.style.cssText = `
-      display: flex;
-      gap: 0.5rem;
-      margin-top: 0.5rem;
-      align-items: center;
-      justify-content: flex-end;
-    `;
 
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.textContent = '💾 Save';
-    saveBtn.className = 'prompt-save-btn-universal';
-    saveBtn.style.cssText = `
-      padding: 0.4rem 0.8rem;
-      border: 1px solid var(--border, #444);
-      background: var(--bg-2, #222);
-      color: var(--text, #fff);
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      transition: all 0.2s;
-    `;
-    saveBtn.onmouseover = () => {
-      saveBtn.style.background = 'var(--bg-3, #333)';
-      saveBtn.style.boxShadow = '0 0 8px rgba(255, 255, 255, 0.1)';
-    };
-    saveBtn.onmouseout = () => {
-      saveBtn.style.background = 'var(--bg-2, #222)';
-      saveBtn.style.boxShadow = 'none';
-    };
+    const left = document.createElement('div');
+    left.className = 'prompt-foot-left';
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button'; clearBtn.className = 'prompt-clear-universal'; clearBtn.textContent = 'Clear';
+    clearBtn.onclick = () => { textarea.value = ''; textarea.dispatchEvent(new Event('input', { bubbles: true })); textarea.focus(); };
+    const count = document.createElement('span');
+    count.className = 'prompt-count-universal';
+    const max = parseInt(textarea.getAttribute('maxlength'), 10) || 2000;
+    const updateCount = () => { count.textContent = (textarea.value || '').length + '/' + max; };
+    textarea.addEventListener('input', updateCount); updateCount();
+    left.appendChild(clearBtn); left.appendChild(count);
+
+    const right = document.createElement('div');
+    right.className = 'prompt-foot-right';
+    // Wand: no prompt-writing backend yet, so it is shown but disabled.
+    const wandBtn = mkTool('prompt-wand-btn-universal', 'wand', 'Write or polish my prompt — coming soon');
+    wandBtn.disabled = true; wandBtn.setAttribute('aria-disabled', 'true');
+    const listBtn = mkTool('prompt-list-btn-universal', 'book', 'Saved prompts');
+    listBtn.setAttribute('aria-expanded', 'false');
+    listBtn.onclick = async () => { await showPromptList(textarea, listBtn, promptType); };
+    const saveBtn = mkTool('prompt-save-btn-universal', 'save', 'Save this prompt');
     saveBtn.onclick = () => {
       const text = (textarea.value || '').trim();
       if (text) savePrompt(text, promptType);
     };
 
-    const listBtn = document.createElement('button');
-    listBtn.type = 'button';
-    listBtn.textContent = '📋 Saved';
-    listBtn.className = 'prompt-list-btn-universal';
-    listBtn.style.cssText = `
-      padding: 0.4rem 0.8rem;
-      border: 1px solid var(--border, #444);
-      background: var(--bg-2, #222);
-      color: var(--text, #fff);
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      transition: all 0.2s;
-    `;
-    listBtn.onmouseover = () => {
-      listBtn.style.background = 'var(--bg-3, #333)';
-      listBtn.style.boxShadow = '0 0 8px rgba(255, 255, 255, 0.1)';
-    };
-    listBtn.onmouseout = () => {
-      listBtn.style.background = 'var(--bg-2, #222)';
-      listBtn.style.boxShadow = 'none';
-    };
-    listBtn.onclick = async () => {
-      await showPromptList(textarea, listBtn, promptType);
-    };
-
-    buttonContainer.appendChild(saveBtn);
-    buttonContainer.appendChild(listBtn);
+    right.appendChild(wandBtn);
+    right.appendChild(listBtn);
+    right.appendChild(saveBtn);
+    buttonContainer.appendChild(left);
+    buttonContainer.appendChild(right);
     wrapper.appendChild(buttonContainer);
   }
 
@@ -202,11 +185,11 @@
     if (list && list.classList.contains('prompt-list-dropdown-universal')) {
       if (list.style.display !== 'none') {
         list.style.display = 'none';
-        toggleBtn.textContent = '📋 Saved';
+        toggleBtn.setAttribute('aria-expanded', 'false');
         return;
       }
       list.style.display = 'block';
-      toggleBtn.textContent = '📋 Saved ▲';
+      toggleBtn.setAttribute('aria-expanded', 'true');
       return;
     }
 
@@ -231,7 +214,7 @@
 
     list.innerHTML = '<div style="padding: 1rem; text-align: center; color: var(--text-muted, #888);">Loading…</div>';
     toggleBtn.parentNode.insertBefore(list, toggleBtn.nextSibling);
-    toggleBtn.textContent = '📋 Saved ▲';
+    toggleBtn.setAttribute('aria-expanded', 'true');
 
     const prompts = await fetchPrompts();
     const filtered = promptType ? prompts.filter(p => !p.prompt_type || p.prompt_type === promptType) : prompts;
@@ -283,7 +266,7 @@
         textarea.value = prompt.prompt_text;
         textarea.focus();
         list.style.display = 'none';
-        toggleBtn.textContent = '📋 Saved';
+        toggleBtn.setAttribute('aria-expanded', 'false');
       };
 
       const deleteBtn = document.createElement('button');

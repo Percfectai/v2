@@ -261,11 +261,11 @@
       return;
     }
     var html = '<b>Private by design.</b> Spicy creations never show on this site. They are kept on ' +
-      '<a href="' + v.url + '" target="_blank" rel="noopener">' + v.name + '</a> and open with your same PercfectAI username and password, ' +
+      'your <a href="' + v.url + '" target="_blank" rel="noopener">private vault</a> and open with your same PercfectAI username and password, ' +
       'so your personal content stays completely private.';
     ['pf-vault-img', 'pf-vault-vid'].forEach(function (id) { var el = $(id); if (el && !el.firstChild) el.innerHTML = html; });
     var ext = $('pf-vault-ext');
-    if (ext && !ext.firstChild) ext.innerHTML = '<b>Extending a Spicy creation?</b> Open it in <a href="' + v.url + '" target="_blank" rel="noopener">' + v.name +
+    if (ext && !ext.firstChild) ext.innerHTML = '<b>Extending a Spicy creation?</b> Open it in your <a href="' + v.url + '" target="_blank" rel="noopener">private vault' +
       '</a> and press Extend there. Your PercfectAI credits are checked and held first. A video from your computer or library works here too.';
   }
 
