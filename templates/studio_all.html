@@ -35,14 +35,17 @@ body{margin:0;color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow-x
 .rules{max-width:1240px;margin:8px auto 100px;border-radius:18px;border:1px solid var(--line2);background:rgba(2,6,11,.55);padding:16px 20px}
 .rules h3{font:800 14px Orbitron;letter-spacing:.05em;margin:0 0 8px;color:var(--vh)}
 .rules ul{margin:0;padding-left:18px;font-size:14px;color:#cfdbe6;columns:2 320px}.rules li{margin:6px 0;break-inside:avoid}
-.libfab{position:fixed;right:22px;bottom:22px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(10,18,27,.86);border:1px solid var(--line2);box-shadow:0 12px 30px rgba(0,0,0,.55),0 0 22px rgba(var(--rgb),.4);text-decoration:none;font-size:24px}
+.libfab{position:fixed;right:22px;bottom:22px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(10,18,27,.86);border:1px solid var(--line2);box-shadow:0 12px 30px rgba(0,0,0,.55),0 0 22px rgba(var(--rgb),.4);text-decoration:none;perspective:420px}
+.libfab img{width:38px;animation:spinY 6s linear infinite;filter:drop-shadow(0 0 8px rgba(var(--rgb),.6))}
+@keyframes spinY{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+@media(prefers-reduced-motion:reduce){.libfab img{animation:none}}
 @media(max-width:560px){.modes button{padding:10px 12px}.logo-btn img{height:42px}}
 </style></head>
 <body data-m="pictures">
 <header class="topline">
  <div class="logo-nav" id="nav"><button class="logo-btn" id="logoBtn" aria-haspopup="true"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI — menu" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PERCFECT AI',style:'font:900 20px Orbitron;color:#fff'}))"></button>
   <div class="dropdown"><a href="/">Home</a><a href="/studios/create">Create</a><a href="/library">Library</a><a href="/buy-credits">Re-Up credits</a><a href="/settings">Settings</a></div></div>
- <div class="wallet"><span class="chip-w" title="One balance for pictures, videos and characters"><span class="dot"></span><span id="cr">—</span>&nbsp;credits</span><a href="/buy-credits" class="reup">Re-Up</a></div>
+ <div class="wallet">{% if current_user.is_authenticated %}<span class="chip-w" title="One balance for pictures, videos and characters"><span class="dot"></span><span id="cr">—</span>&nbsp;credits</span><a href="/buy-credits" class="reup">Re-Up</a>{% else %}<a href="/register?next=/studios/all" class="chip-w" style="text-decoration:none">Create account</a><a href="/login?next=/studios/all" class="reup">Login</a>{% endif %}</div>
 </header>
 <section class="greeting">
  <p class="gtag" id="tag">Imagine · Generate · Create</p>
@@ -51,7 +54,7 @@ body{margin:0;color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow-x
 </section>
 <div class="stage" id="stage"></div>
 <aside class="rules" id="rules"></aside>
-<a class="libfab" href="/library" aria-label="Open Library">📚</a>
+<a class="libfab" href="/library" aria-label="Open Library"><img src="/static/layouts/percfect-site/home/crownp.png" alt=""></a>
 <script>
 {
 const M={
@@ -83,7 +86,7 @@ function show(m){const d=M[m];document.body.dataset.m=m;$("title").textContent=d
  for(const k in frames)frames[k].classList.toggle("on",k==m);
  $("rules").innerHTML="<h3>RULES</h3><ul>"+d.rules.map(r=>"<li>"+r+"</li>").join("")+"</ul>";
  try{history.replaceState(null,"","#"+m)}catch(e){}}
-async function credits(){try{const r=await fetch("/api/user-credits",{credentials:"same-origin"});if(r.ok){const j=await r.json();$("cr").textContent=Number(j.credits||0).toLocaleString()}}catch(e){}}
+async function credits(){if(!$("cr"))return;try{const r=await fetch("/api/user-credits",{credentials:"same-origin"});if(r.ok){const j=await r.json();$("cr").textContent=Number(j.credits||0).toLocaleString()}}catch(e){}}
 $("modes").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.m)};
 const nav=$("nav");$("logoBtn").onclick=e=>{e.stopPropagation();nav.classList.toggle("open")};document.addEventListener("click",()=>nav.classList.remove("open"));
 show(M[location.hash.slice(1)]?location.hash.slice(1):"pictures");credits();setInterval(credits,30000);
