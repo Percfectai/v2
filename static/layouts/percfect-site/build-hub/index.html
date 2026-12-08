@@ -45,7 +45,7 @@
   .greeting .gtitle{ font-family:"Orbitron",sans-serif; font-weight:900; font-size:clamp(30px,5.5vw,52px); letter-spacing:.03em; margin:0; line-height:1;
     background:linear-gradient(180deg,#ffffff,#8fb6e6); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 2px 20px rgba(43,127,212,.3)); }
 
-  .cbanners{ display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:20px; align-items:start; }
+  .cbanners{ display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
   @media (max-width:860px){ .cbanners{ grid-template-columns:1fr; } }
   .ccell{ display:flex; flex-direction:column; gap:12px; }
   .cbanner-cap{ margin:0; text-align:center; font-family:"Rajdhani",sans-serif; font-weight:700; font-size:18px; letter-spacing:.02em; color:var(--ink); }
@@ -98,11 +98,15 @@
 
   <div class="cbanners">
     <div class="ccell">
+      <a href="/percfectproductions" class="cbanner feature"><img src="/static/layouts/percfect-site/build-hub/productions.jpg" alt="Percfect Productions"></a>
+      <p class="cbanner-cap">Productions</p>
+    </div>
+    <div class="ccell">
       <a href="/studios/trading-cards" class="cbanner"><img src="/static/layouts/percfect-site/build-hub/card.jpg" alt="Cards"></a>
       <p class="cbanner-cap">Cards</p>
     </div>
     <div class="ccell">
-      <a href="/build/comics" class="cbanner feature"><img src="/static/layouts/percfect-site/build-hub/comic.jpg" alt="Comics"></a>
+      <a href="/build/comics" class="cbanner"><img src="/static/layouts/percfect-site/build-hub/comic.jpg" alt="Comics"></a>
       <p class="cbanner-cap">Comics</p>
     </div>
     <div class="ccell">
