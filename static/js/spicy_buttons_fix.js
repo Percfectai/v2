@@ -5,8 +5,12 @@
 // Credits come from /api/price (4x provider cost, 1 credit = 1 cent).
 (function () {
   'use strict';
-  var VAULT_URL = 'https://pornvault.si';
-  var VAULT_NAME = 'pornvault.si';
+  var VAULT_HOST = 'pornvault.si';
+  var VAULT_URL = 'https://' + VAULT_HOST;
+  var VAULT_NAME = VAULT_HOST;
+  // pornvault.si serves a copy of this page. There the creation is already in the Library on
+  // the same site, so never point people at the vault again: link to /library/ in place.
+  var ON_VAULT = String(location.hostname || '').toLowerCase().replace(/^www\./, '') === VAULT_HOST;
   var MAX_RUNNING = 10;
   var POLL_MS = 4000;
   var GIVE_UP_MS = 45 * 60 * 1000;
@@ -128,9 +132,12 @@
     toastEl = document.createElement('div'); toastEl.id = 'spicyToast'; document.body.appendChild(toastEl);
     modal = document.createElement('div'); modal.id = 'spicyModal';
     modal.innerHTML = '<div class="card" role="dialog" aria-modal="true"><h3 id="spicyModalTitle">Your creation is ready</h3>' +
-      '<p>Spicy creations are private. They are kept on our companion site, not here.</p>' +
-      '<ol><li>Go to <b>' + VAULT_NAME + '</b></li><li>Log in with the <b>same username and password</b> you use on PercfectAI</li><li>Open <b>My Library</b>. It is waiting there.</li></ol>' +
-      '<div class="row"><a class="go" href="' + VAULT_URL + '" target="_blank" rel="noopener">Open ' + VAULT_NAME + '</a><button type="button" id="spicyModalClose">Got it</button></div></div>';
+      (ON_VAULT
+        ? '<p>It is saved in your private <b>Library</b> on this site.</p>' +
+          '<div class="row"><a class="go" href="/library/">Open My Library</a><button type="button" id="spicyModalClose">Keep creating</button></div></div>'
+        : '<p>Spicy creations are private. They are kept on our companion site, not here.</p>' +
+          '<ol><li>Go to <b>' + VAULT_NAME + '</b></li><li>Log in with the <b>same username and password</b> you use on PercfectAI</li><li>Open <b>My Library</b>. It is waiting there.</li></ol>' +
+          '<div class="row"><a class="go" href="' + VAULT_URL + '" target="_blank" rel="noopener">Open ' + VAULT_NAME + '</a><button type="button" id="spicyModalClose">Got it</button></div></div>');
     document.body.appendChild(modal);
     modal.querySelector('#spicyModalClose').onclick = function () { modal.style.display = 'none'; readyNow = 0; };
     modal.addEventListener('click', function (e) { if (e.target === modal) { modal.style.display = 'none'; readyNow = 0; } });
@@ -228,7 +235,7 @@
         '<div class="spt-checks">' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I am 18 or older.</span></label>' +
         '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I agree not to make any harmful or illegal content.</span></label>' +
-        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand that what I generate is my personal property. It is kept in my private vault on a separate domain, and I sign in there with my same login and password, found <a href="' + VAULT_URL + '" target="_blank" rel="noopener">here</a>.</span></label>' +
+        '<label class="spt-chk"><input type="checkbox" class="spc"><span class="spt-box"></span><span>I understand that what I generate is my personal property. ' + (ON_VAULT ? 'It is kept in my private Library on this site.' : 'It is kept in my private vault on a separate domain, and I sign in there with my same login and password, found <a href="' + VAULT_URL + '" target="_blank" rel="noopener">here</a>.') + '</span></label>' +
         '</div><div class="spt-err" id="spTermsErr" role="alert"></div>' +
         '<div class="spt-actions"><button type="button" class="spt-btn" id="spTermsNo">Cancel</button><button type="button" class="spt-btn spt-yes" id="spTermsYes" disabled>I agree and continue</button></div>' +
         '<p class="spt-fine">Generate at your own risk. PercfectAI LLC is not responsible for what you create or how you use it. By continuing you agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p></div>';
@@ -281,7 +288,7 @@
   }
 
   // Pictures and clips from this computer are saved privately first, so Spicy gets a link it can read.
-  window.PF_VAULT = { name: VAULT_NAME, url: VAULT_URL };
+  window.PF_VAULT = { name: VAULT_NAME, url: VAULT_URL, here: ON_VAULT };
   function upload(file, kind) {
     return window.pfUpload ? window.pfUpload(file, kind) : Promise.reject(new Error('Not ready yet. Refresh the page.'));
   }

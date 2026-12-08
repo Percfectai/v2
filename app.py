@@ -623,6 +623,9 @@ def _get_form_reference_slots(max_n: int = None) -> list:
     single = (request.form.get("image_url") or "").strip()
     if single:
         extras.append(single)
+    # The page also sends its first photo as the plain image_file / image_url field. That is the same photo as
+    # slot 0, so it must not be dropped into the next empty slot as a made-up extra reference.
+    extras = [u for u in extras if u not in slots]
     ei = 0
     for i in range(max_n):
         if slots[i] is None and ei < len(extras):
@@ -2189,6 +2192,11 @@ try:
     _card_shop.init_app(app)
 except Exception as _shop_err:
     app.logger.exception("card_shop init failed: %s", _shop_err)
+try:
+    import saved_prompts as _saved_prompts
+    _saved_prompts.init_app(app)
+except Exception as _prompts_err:
+    app.logger.exception("saved_prompts init failed: %s", _prompts_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)

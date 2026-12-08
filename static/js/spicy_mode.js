@@ -42,7 +42,8 @@
     vid1080: function (s) { return !(s.vid >= 2 && s.vs <= 15); },
     vidSeed: function (s) { return s.vid < 2; },
     vidSound: function (s) { return s.vid < 2 && s.vs > 20; },
-    vidLook: function (s) { return s.vid < 2 && s.vs > 15 && s.vs <= 20; },
+    // Look (Tuned / Original) is an LTX setting: any length when an LTX model is picked, else 16 to 20 seconds.
+    vidLook: function (s) { return s.vid < 2 && ((window.pfVideoTierHasLook && window.pfVideoTierHasLook()) || (s.vs > 15 && s.vs <= 20)); },
     vidClosing: function (s) { return s.vid < 2 && !(s.vs > 15 && s.vs <= 20); },
     vidAudio: function (s) { return s.vid >= 2; },
     extClosing: function (s) { return !(s.es > 15 && s.es <= 20); },
@@ -251,6 +252,14 @@
   }
   function vaultNotes() {
     var v = window.PF_VAULT || { name: 'pornvault.si', url: 'https://pornvault.si' };
+    var here = v.here || String(location.hostname || '').toLowerCase().replace(/^www\./, '') === 'pornvault.si';
+    if (here) {
+      // Already on the vault: creations land in this site's Library, nothing to go to.
+      ['pf-vault-img', 'pf-vault-vid'].forEach(function (id) { var el = $(id); if (el && !el.firstChild) el.innerHTML = '<b>Private by design.</b> Your creations are saved to your <a href="/library/">Library</a> on this site.'; });
+      var ext0 = $('pf-vault-ext');
+      if (ext0 && !ext0.firstChild) ext0.innerHTML = '<b>Extending a Spicy creation?</b> Open it in your <a href="/library/">Library</a> and press Extend there.';
+      return;
+    }
     var html = '<b>Private by design.</b> Spicy creations never show on this site. They are kept on ' +
       '<a href="' + v.url + '" target="_blank" rel="noopener">' + v.name + '</a> and open with your same PercfectAI username and password, ' +
       'so your personal content stays completely private.';
@@ -272,7 +281,7 @@
     if (!spicy) fixGroup('vid-aspect-chips', true);
     tick();
     // Photo slots: Normal allows 3, Spicy 4. The extra slot is crossed out, and emptied if switching back.
-    window.photoLimit = spicy ? 4 : 3;
+    window.photoLimit = spicy ? (window.pfPhotoMaxRefs ? window.pfPhotoMaxRefs() : 4) : 3;
     try { if (!spicy && photoRefs[3]) photoRefs[3] = null; } catch (e) {}
     try { photoPaintSlots(); } catch (e) {}
     var onVideos = !!$('vid-panel');

@@ -545,23 +545,25 @@ def _reclaim_pending_videos(user_id: int) -> int:
             url = _extract_video_url(result)
             if status in ("done", "succeeded", "completed", "complete") and url:
                 url = _persist_video(url)
-                supabase.table("generations").update(
-                    {"type": "video", "output_url": url}
-                ).eq("id", row["id"]).execute()
-                recovered += 1
                 if cost > 0:
-                    # Charge now — generation was never billed when it timed out.
-                    # Best-effort: the video is delivered either way.
-                    try:
-                        ures = supabase.table("users").select(
-                            "credits,picture_credits,video_credits,videos_today"
-                        ).eq("id", user_id).single().execute()
-                        udata = ures.data or {}
-                        _apply_spend(user_id, udata, cost, {
-                            "videos_today": int(udata.get("videos_today") or 0) + 1,
-                        })
-                    except Exception:
-                        app.logger.warning("reclaim: charge %s failed for user %s", cost, user_id)
+                    # Charge first, from a fresh balance. A video is only handed over once it is paid for;
+                    # if the wallet is short the row stays pending and the next sweep tries again.
+                    from credit_wallet import reserve_credits
+                    ok, _bal = reserve_credits(supabase, user_id, cost, {"videos_today": 1})
+                    if not ok:
+                        app.logger.info("reclaim: user %s can't pay %s yet; video stays pending", user_id, cost)
+                        continue
+                flipped = False
+                try:
+                    flipped = bool(supabase.table("generations").update(
+                        {"type": "video", "output_url": url}
+                    ).eq("id", row["id"]).eq("type", "video_pending").execute().data)
+                finally:
+                    if not flipped and cost > 0:  # failed, or another sweep already delivered it: give the charge back
+                        from credit_wallet import add_credits
+                        add_credits(supabase, user_id, cost, {"videos_today": -1})
+                if flipped:
+                    recovered += 1
             # any other status: still rendering — next sweep gets it
         except Exception as e:
             app.logger.warning("reclaim pending video row %s failed: %s", row.get("id"), e)
@@ -759,6 +761,17 @@ def _poll_xai_video_job(
     )
 
 
+XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS = 10
+
+
+def zero_based_image_tags(prompt: str) -> str:
+    """The site writes reference tags 1-based (<IMAGE_1> is the first photo). xAI's reference-to-video counts from
+    0 (<IMAGE_0> is the first photo), so with 2 photos "<IMAGE_2>" pointed at nothing and the request was rejected.
+    Shift every tag down by one just before it goes to xAI."""
+    import re as _re
+    return _re.sub(r"<IMAGE_(\d+)>", lambda m: "<IMAGE_%d>" % max(0, int(m.group(1)) - 1), prompt or "")
+
+
 def generate_video_xai(
     prompt: str,
     image_url: str = None,
@@ -830,6 +843,9 @@ def generate_video_xai(
                 preferred.append(m)
         models = preferred
 
+    if use_reference_to_video:
+        prompt = zero_based_image_tags(prompt)
+
     last_submit_err = None
     job = None
     mode_label = "reference-to-video" if use_reference_to_video else (
@@ -842,6 +858,8 @@ def generate_video_xai(
             "duration": duration,
             "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
+        if use_reference_to_video and model != "grok-imagine-video-1.5":
+            payload["duration"] = min(int(duration or 6), XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS)  # older model: 10s with references
         if aspect_ratio in ("16:9", "9:16", "1:1") and not safe_image:
             payload["aspect_ratio"] = aspect_ratio
         if use_reference_to_video:

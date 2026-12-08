@@ -8,7 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const TICKET = '<svg class="bt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg>';
+  const CREDIT = '<svg class="bt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h5"/></svg>';
   const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/><path d="M2 12h3M19 12h3" stroke="#39c0e6"/></svg>';
   const ARENA_LOOK = {
     neon_rooftop: "linear-gradient(160deg, rgba(160,92,255,.35), rgba(57,192,230,.18) 60%, rgba(4,9,13,.9))",
@@ -29,7 +29,7 @@
     arena: (CFG.arenas && CFG.arenas.length && CFG.arenas[CFG.arenas.length - 1].key) || "circuit_void",
     upload: null,
     uploadUrl: "",
-    tickets: CFG.tickets | 0,
+    credits: CFG.credits | 0,
     busy: false,
     rolled: null, // duels from the server, once the dice are rolled
     ack: null,
@@ -38,8 +38,7 @@
     typing: false,
   };
 
-  const cost = (d) => CFG.cost[d || state.duration] || CFG.cost[String(d || state.duration)] || 5;
-  const winFor = (d) => CFG.win[d || state.duration] || CFG.win[String(d || state.duration)] || 8;
+  const cost = (d) => CFG.cost[d || state.duration] || CFG.cost[String(d || state.duration)] || 48;
   const words = { 6: "six", 10: "ten", 15: "fifteen" };
 
   function setStatus(msg, cls) {
@@ -47,8 +46,9 @@
     el.className = "bt-status" + (cls ? " " + cls : "");
     el.innerHTML = msg || "";
   }
-  function renderTickets() {
-    $("tixBal").textContent = String(state.tickets);
+  function renderCredits() {
+    const el = $("credBal");
+    if (el) el.textContent = String(state.credits);
   }
 
   // ── pieces ───────────────────────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@
     const main = $("main");
     main.className = `bt-main bt-s${state.step}`;
     if (!CFG.loggedIn) {
-      main.innerHTML = `<div class="bt-gate"><div class="bt-h2">Battle Cards</div><p>Please <a href="/login?next=/studios/battle-cards">log in</a> to battle. Daily tickets land when you sign in.</p></div>`;
+      main.innerHTML = `<div class="bt-gate"><div class="bt-h2">Battle Cards</div><p>Please <a href="/login?next=/studios/battle-cards">log in</a> to battle.</p></div>`;
       return;
     }
     main.innerHTML = [null, pickHtml, lobbyHtml, syncHtml, directorHtml, resultHtml][state.step]();
@@ -154,7 +154,7 @@
         </div>
         <div class="bt-pick-foot">
           <div class="bt-cta"><button type="button" class="bt-btn blue" id="toLobby" ${ready ? "" : "disabled"}>Enter the lobby →</button>
-            <span class="bt-note">Tickets are only spent once both players agree.</span></div>
+            <span class="bt-note">Credits are only charged when your fight video is ready.</span></div>
           ${leeraHtml("Speaking", esc(tip))}
         </div>
       </section>`;
@@ -226,8 +226,8 @@
     const oppName = state.mode === "ai" ? "HOUSE" : n === 1 ? (state.red[0] ? state.red[0].name.toUpperCase() : "OPPONENT") : "RED TEAM";
     const money =
       state.mode === "ai"
-        ? "Beat the house card to win tickets. Your XP counts win or lose."
-        : "Your own cards fighting each other earn XP only, no ticket winnings.";
+        ? "Beat the house card for bragging rights. Your XP counts win or lose."
+        : "Your own cards fighting each other earn XP.";
     const leera =
       state.mode === "ai"
         ? "The house challenger is ready. Agree, and I'll load you both into the chamber."
@@ -251,7 +251,7 @@
       </section>
       <section class="bt-panel bt-chat" style="display:flex">
         <div class="bt-chat-head"><span class="bt-h3">Lobby chat</span><small>TEXT ONLY</small></div>
-        <div class="bt-chat-body">Live players join the lobby soon. Until then, challenge the house card for tickets, or fight your own cards for XP.</div>
+        <div class="bt-chat-body">Live players join the lobby soon. Until then, challenge the house card, or fight your own cards for XP.</div>
         <div class="bt-chat-foot"><input placeholder="Talk your talk…" disabled /><button type="button" disabled>Send</button></div>
       </section>`;
   }
@@ -301,8 +301,8 @@
     const lengths = [6, 10, 15]
       .map(
         (d) =>
-          `<button type="button" data-d="${d}" class="${d === state.duration ? "on" : ""}"><b>${d}s</b><span>${TICKET} Entry ${cost(d)}</span><em>${
-            state.mode === "ai" ? `Winner gets<i>+${winFor(d)}</i>` : "XP only"
+          `<button type="button" data-d="${d}" class="${d === state.duration ? "on" : ""}"><b>${d}s</b><span>${CREDIT} ${cost(d)} credits</span><em>${
+            state.mode === "ai" ? "vs the house" : "XP"
           }</em></button>`
       )
       .join("");
@@ -313,10 +313,10 @@
       state.upload ? "Your arena" : "+ Upload your own"
     }<input type="file" accept="image/*" id="bgFile" /></label>`;
     const lv4 = state.blue.some((c) => (c.level || 1) >= 4);
-    const short = !CFG.isAdmin && state.tickets < cost();
+    const short = !CFG.isAdmin && state.credits < cost();
     const label = state.busy
       ? "Rolling the dice…"
-      : `Battle · ${state.duration} seconds · ${cost()} tickets${CFG.isAdmin ? " · not charged" : ""}`;
+      : `Battle · ${state.duration} seconds · ${cost()} credits${CFG.isAdmin ? " · not charged" : ""}`;
     const arenaName = state.arena === "upload" ? "your arena" : ((CFG.arenas || []).find((a) => a.key === state.arena) || {}).label || "the arena";
     const leera = state.rolled ? rollLine() : `${esc(cap(words[state.duration] || state.duration))} seconds in ${esc(arenaName)}. Press Battle and I'll roll: each die picks the skill that fighter lands. Then I'll write the fight.`;
     return `
@@ -339,8 +339,8 @@
           <div class="bt-arenas" id="arenas">${arenas}${up}</div>
           ${lv4 ? `<input class="bt-finisher" id="finisher" maxlength="200" autocomplete="off" placeholder="Finisher (optional): how your level 4 card wins if it rolls a 6" value="${esc(state.finisher || "")}" />` : ""}
         </div>
-        <button type="button" class="bt-btn gold" id="battle" ${state.busy ? "disabled" : ""}>${TICKET.replace('class="bt-ico"', 'class="bt-ico" style="stroke:#1a1206"')} ${esc(label)}</button>
-        ${short ? `<p class="bt-note">You have ${state.tickets} tickets. <button type="button" class="bt-buy" data-buy="1">Buy 5 · ${CFG.creditsPerTicket * 5} credits</button> or come back for your free daily tickets.</p>` : ""}
+        <button type="button" class="bt-btn gold" id="battle" ${state.busy ? "disabled" : ""}>${esc(label)}</button>
+        ${short ? `<p class="bt-note">You have ${state.credits} credits and this battle costs ${cost()}. <a href="/buy-credits">Buy credits</a></p>` : ""}
       </section>`;
   }
   const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
@@ -389,8 +389,8 @@
   async function startBattle() {
     if (state.busy) return;
     if (state.blue.length !== need() || !opponentReady()) return go(2);
-    if (!CFG.isAdmin && state.tickets < cost()) {
-      setStatus(`You need ${cost()} tickets and have ${state.tickets}.`, "err");
+    if (!CFG.isAdmin && state.credits < cost()) {
+      setStatus(`You need ${cost()} credits and have ${state.credits}. <a href="/buy-credits">Buy credits</a>`, "err");
       return;
     }
     const fin = $("finisher");
@@ -400,8 +400,7 @@
     state.ack = null;
     state.job = null;
     render();
-    setStatus("Spending tickets and rolling the dice…");
-    let charged = false;
+    setStatus("Rolling the dice…");
     try {
       const fd = new FormData();
       fd.append("mode", state.mode);
@@ -413,18 +412,13 @@
       const res = await fetch("/studios/battle-cards/generate", { method: "POST", body: fd, credentials: "same-origin" });
       const ack = await res.clone().json().catch(() => ({}));
       if (!res.ok) {
-        if (ack.tickets != null) {
-          state.tickets = ack.tickets;
-          renderTickets();
+        if (ack.credits != null) {
+          state.credits = ack.credits;
+          renderCredits();
         }
         throw new Error(ack.error || "The fight failed to start.");
       }
-      charged = !CFG.isAdmin;
       state.ack = ack;
-      if (ack.tickets != null) {
-        state.tickets = ack.tickets;
-        renderTickets();
-      }
       if (state.mode === "teams" && ack.order) {
         const byId = {};
         [...state.blue, ...state.red].forEach((c) => (byId[c.id] = c));
@@ -447,12 +441,14 @@
           paintRender();
         },
       });
-      charged = false;
       state.job = Object.assign({}, job, (job && job.result) || {});
       state.render = { status: "delivered", pct: 100 };
-      if (state.job.tickets != null) {
-        state.tickets = state.job.tickets;
-        renderTickets();
+      if (state.job.credits != null) {
+        state.credits = state.job.credits;
+        renderCredits();
+      } else if (state.job.charged != null && !CFG.isAdmin) {
+        state.credits = Math.max(0, state.credits - Number(state.job.charged || 0));
+        renderCredits();
       }
       state.busy = false;
       state.reached = 5;
@@ -463,12 +459,8 @@
     } catch (e) {
       state.busy = false;
       let msg = esc((e && e.message) || "The fight failed.");
-      if (charged) {
-        state.tickets += cost();
-        renderTickets();
-        msg += " Your entry tickets were returned.";
-      }
-      if (e && e.message && /tickets/i.test(e.message)) msg += ` <a href="/buy-credits">Buy credits</a> or come back for your free daily tickets.`;
+      if (!CFG.isAdmin) msg += " You were not charged.";
+      if (e && e.message && /credits/i.test(e.message)) msg += ` <a href="/buy-credits">Buy credits</a>`;
       state.ack = null;
       state.rolled = null;
       state.step = 3;
@@ -593,14 +585,8 @@
     }
     const lost = state.mode === "ai" && w.side === 1;
     const rewards = [];
-    if (state.mode === "ai") {
-      if (ack.ticket_win) rewards.push(`<div class="r"><span>${TICKET} Tickets won</span><b>+${ack.ticket_win}</b></div>`);
-      else if (ack.ticket_refund) rewards.push(`<div class="r"><span>${TICKET} Back for fighting up</span><b>+${ack.ticket_refund}</b></div>`);
-      else rewards.push(`<div class="r"><span>${TICKET} Tickets won</span><b class="muted">0</b></div>`);
-    } else {
-      rewards.push(`<div class="r"><span>${TICKET} Tickets</span><b class="muted">XP only · your own cards</b></div>`);
-    }
-    rewards.push(`<div class="r"><span>Entry</span><b class="muted">${CFG.isAdmin ? "free (admin)" : "−" + (ack.ticket_cost || cost(dur)) + " tickets"}</b></div>`);
+    rewards.push(`<div class="r"><span>${CREDIT} Cost</span><b class="muted">${CFG.isAdmin ? "free (admin)" : (ack.credit_cost || cost(dur)) + " credits"}</b></div>`);
+    rewards.push(`<div class="r"><span>XP</span><b class="muted">${state.mode === "ai" ? "win or lose" : "your own cards"}</b></div>`);
     const names = {};
     (ack.duels || []).forEach((x) => {
       names[x.blue_fighter.id] = x.blue_fighter.name;
@@ -675,7 +661,6 @@
       state.arena = a.dataset.arena;
       return render();
     }
-    if (t.closest("[data-buy]")) return buyTickets();
     const id = (t.closest("button[id], a[id]") || {}).id;
     if (id === "toLobby" || id === "toLobby2") return go(2);
     if (id === "agree") return go(3);
@@ -700,34 +685,6 @@
     render();
   });
 
-  async function buyTickets() {
-    if (!CFG.loggedIn) {
-      location.href = "/login?next=/studios/battle-cards";
-      return;
-    }
-    try {
-      const res = await fetch("/studios/battle-cards/buy-tickets", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ amount: 5 }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setStatus(esc(data.error || "Could not buy tickets.") + (res.status === 402 ? ' <a href="/buy-credits">Buy credits</a>' : ""), "err");
-        return;
-      }
-      if (data.tickets != null) {
-        state.tickets = data.tickets;
-        renderTickets();
-      }
-      setStatus(esc(data.message || "+5 tickets"), "ok");
-      if (state.step === 3 && !state.busy) render();
-    } catch (_e) {
-      setStatus("Network error. Try again.", "err");
-    }
-  }
-  $("buyTix").addEventListener("click", buyTickets);
 
   // Library → "Battle with this card"
   window.percfectPickCard = function (card) {

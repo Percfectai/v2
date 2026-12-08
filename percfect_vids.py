@@ -68,15 +68,32 @@ def vids_cost():
 def vids_generate():
     """Queue a video generation job."""
     from app import studio_jobs, enqueue, async_payload
+    from credit_wallet import video_cost
     body = request.get_json(silent=True) or {}
+    refs = [u for u in (body.get("references") or []) if isinstance(u, str) and u.strip()]
+    seconds = int(body.get("seconds") or 6)
     payload = {
         "prompt": (body.get("prompt") or "").strip(),
-        "seconds": int(body.get("seconds") or 6),
-        "references": body.get("references") or [],
+        "duration": seconds,
+        "cost": video_cost(seconds, len(refs)),
+        # 2+ photos go to the multi-reference model; one photo is a start frame (what handle_video reads)
+        "reference_images": refs if len(refs) >= 2 else None,
+        "image_url": refs[0] if len(refs) == 1 else None,
         "is_admin": bool(getattr(current_user, "is_admin", False)),
     }
-    if not payload["prompt"] and not payload["references"]:
+    if not payload["prompt"] and not refs:
         return jsonify({"error": "Add a prompt or a reference."}), 400
+    if not payload["is_admin"]:
+        # Refuse up front when the (fresh) balance can't cover it. The job itself also takes its price first.
+        from credit_wallet import credit_balance
+        from flask import current_app
+        cost = video_cost(seconds, len(refs))
+        row = current_app.supabase.table("users").select("credits,picture_credits,video_credits").eq(
+            "id", current_user.id).single().execute().data or {}
+        bal = credit_balance(row)
+        if bal < cost:
+            return jsonify({"error": f"Not enough credits. This video needs {cost} credits and you have {bal}.",
+                            "redirect": "/buy-credits"}), 402
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
 

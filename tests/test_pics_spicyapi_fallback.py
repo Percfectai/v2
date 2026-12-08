@@ -128,6 +128,22 @@ def test_all_fail_no_charge_no_library_row():
     assert len([c for c in fr.calls if c[0] == "POST"]) == 10  # tried each key once
 
 
+def test_charge_uses_fresh_balance_not_job_start_snapshot():
+    """Balance changes while the job runs (promo / other job): the charge must be computed from the
+    balance at charge time, otherwise a stale value is written back and nothing seems deducted."""
+    app = FakeApp()
+    reads = []
+    def execute(self_):
+        reads.append(1)
+        return types.SimpleNamespace(data={"credits": 100 if len(reads) == 1 else 60, "images_today": 0})
+    T = type(app.supabase.table("users"))
+    T.execute = execute
+    seen_rows = []
+    app._apply_spend = lambda uid, row, amount, extra=None: seen_rows.append(dict(row)) or True
+    run(app, FakeRequests(lambda m, k, u: Resp(200, OK)))
+    assert seen_rows and seen_rows[0]["credits"] == 60, seen_rows
+
+
 def test_concurrent_generations_use_distinct_consecutive_keys():
     sth.reload_spicyapi_keys()
     got, lock = [], threading.Lock()

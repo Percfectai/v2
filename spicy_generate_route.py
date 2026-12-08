@@ -10,6 +10,7 @@ import logging
 from flask import Blueprint, current_app, request
 from flask_login import current_user, login_required
 from credit_wallet import credit_balance
+import spicy_photo_models
 
 log = logging.getLogger("spicy_generate_route")
 spicy_gen = Blueprint("spicy_generate", __name__)
@@ -319,8 +320,10 @@ def spicy_vault_generate():
 
     refs = [u for u in (d.get("image_urls") or []) if isinstance(u, str) and u.startswith("https://")][:5]
     if kind == "image_spicy":
-        q = image_quote(len(refs))
+        q = image_quote(len(refs), spicy_photo_models.from_request(d) or None)
         q.setdefault("duration", 0)
+        if q.get("ok") is False:
+            return {"ok": False, "error": q.get("hint") or "That photo model can't run with these photos."}, 400
     else:
         q = video_quote(len(refs), d.get("duration_seconds"), d.get("resolution"),
                         tier_id=d.get("tier_id"))
@@ -340,7 +343,7 @@ def spicy_vault_generate():
         "resolution": d.get("resolution") or "", "aspect_ratio": d.get("aspect_ratio") or "",
         "style": d.get("style") or "", "seed": d.get("seed"),
         "expand_prompt": d.get("expand_prompt"), "image_size": d.get("image_size") or "",
-        "look": d.get("look") or "", "sound": d.get("sound"),
+        "look": d.get("look") or "", "photo_model": d.get("photo_model"), "sound": d.get("sound"),
         "last_image_url": d.get("last_image_url") or "",
         "reference_audio_urls": d.get("reference_audio_urls") or [],
     }
@@ -525,6 +528,7 @@ def generate_spicy():
         "last_image_url": d.get("last_image_url") or "",
         "reference_audio_urls": d.get("reference_audio_urls") or [],
         "tier_id": d.get("tier_id"),
+        "photo_model": d.get("photo_model"),
         "is_admin": bool(getattr(user, "is_admin", False)),
     }
 
@@ -544,6 +548,8 @@ def price_all():
     """Every generate button's price for the current settings, from the same
     functions the charge uses. Query: img_refs, img_url_refs, vid_refs,
     vid_url_refs, duration, ext_duration, resolution."""
+    import spicy_photo_models
+    import spicy_video_models
     from credit_wallet import extend_video_cost, photo_generate_cost, video_cost
     from studio_jobs_spicy import image_quote, video_quote
 
@@ -561,16 +567,23 @@ def price_all():
     spicy_vid = video_quote(max(1, vid_url_refs), dur, res, tier_id=_tier)
     spicy_ext = video_quote(0, ext, res, extend=True)
     img_url_refs = _int("img_url_refs")
-    img_notes = []
-    if img_url_refs == 1:
+    photo_model = (request.args.get("photo_model") or "").strip().lower() or None
+    img_q = image_quote(img_url_refs, photo_model)
+    img_notes = list(img_q.get("notes") or [])
+    if img_url_refs == 1 and not img_notes:
         img_notes.append("With one reference, the picture keeps your image's shape.")
+    if img_q.get("ok") is False and img_q.get("hint"):
+        img_notes.append(img_q["hint"])
     return {
         "video_spicy_notes": spicy_vid["notes"],
         "extend_spicy_notes": spicy_ext["notes"],
         "image_spicy_notes": img_notes,
         "ok": True,
         "image": photo_generate_cost(_int("img_refs")),
-        "image_spicy": image_quote(_int("img_url_refs"))["credits"],
+        "image_spicy": img_q["credits"],
+        "photo_models": spicy_photo_models.catalog(img_url_refs),
+        "video_models": spicy_video_models.catalog(vid_url_refs, dur, res),
+        "photo_model": spicy_photo_models.get(photo_model)["id"] if spicy_photo_models.get(photo_model) else "sd45",
         "video": video_cost(dur, num_reference_images=_int("vid_refs")),
         "video_spicy": spicy_vid["credits"],
         "extend": extend_video_cost(ext),
@@ -590,7 +603,7 @@ def spicy_quote():
     except ValueError:
         refs = 0
     if kind == "image":
-        q = image_quote(refs)
+        q = image_quote(refs, (request.args.get("photo_model") or "").strip().lower() or None)
     else:
         q = video_quote(refs, request.args.get("duration") or 6, request.args.get("resolution"),
                         extend=(kind == "extend"), tier_id=request.args.get("tier_id"))

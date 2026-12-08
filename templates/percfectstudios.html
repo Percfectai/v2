@@ -1457,13 +1457,15 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
-<script src="/static/js/studio_jobs.js?v=vid-progress-live-2"></script>
+<script src="/static/js/studio_jobs.js?v=credits-refresh-1"></script>
 <script src="/static/js/video_extend.js"></script>
 <script src="/static/js/extend_byo.js"></script>
-<script src="{{ url_for('static', filename='js/price_labels.js') }}"></script>
+<script src="{{ url_for('static', filename='js/price_labels.js') }}?v=video-tiers-1"></script>
 <script src="{{ url_for('static', filename='js/spicy_buttons_fix.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/spicy_mode.css') }}?v=1">
-<script src="{{ url_for('static', filename='js/spicy_mode.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/spicy_mode.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/spicy_photo_tiers.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/spicy_video_tiers.js') }}?v=2"></script>
 
 
 <script>const STUDIO_MODE = {{ mode|tojson }};</script>
@@ -4542,6 +4544,18 @@ document.addEventListener("DOMContentLoaded", () => {
   try { applyExtendHandoff(); } catch (_e) {}
 });
 
+/* ── Universal Saved Prompts ────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initSavedPromptsUniversal === 'function') {
+    initSavedPromptsUniversal({
+      selectors: [
+        { selector: '#img-prompt', type: 'photos' },
+        { selector: '#vid-prompt', type: 'videos' },
+      ],
+    });
+  }
+});
+
 // Corner library must call these — attach after all defs exist
 window.vidAddUrl = vidAddUrl;
 window.vidPlaceRef = vidPlaceRef;
@@ -4553,5 +4567,8 @@ window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty
 window.ensureAnimatePrompt = ensureAnimatePrompt;
 window.updateVidCostUI = updateVidCostUI;
 window.sendToVideo = sendToVideo;
+window.savePrompt = savePrompt;
+window.loadPrompt = loadPrompt;
+window.togglePromptList = togglePromptList;
 </script>
 {% endblock %}
