@@ -537,6 +537,9 @@ def generate_spicy():
         return {"ok": True, **result}, 200
     except SpicyUserError as e:
         code = 402 if "credits" in str(e) else 400
+        # Not enough credits for the price on the button: send the person to the buy-credits page.
+        if code == 402:
+            return {"ok": False, "error": str(e), "redirect": "/buy-credits"}, 402
         return {"ok": False, "error": str(e)}, code
     except Exception as e:
         log.exception("spicy generate failed kind=%s user=%s: %s", kind, user_id, e)
