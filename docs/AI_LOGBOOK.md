@@ -362,3 +362,6 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 ## 2026-12-08 — Spicy photo pick: Z-Image Spicy (words only)
 - `spicy_photo_models.py`: new Tier 1 model `zs` = alibaba/z-image-spicy/text-to-image ($0.01235, 5 credits). Words only: with photos the button turns off and says to remove them. `quote()` handles models with no edit id.
 - Same day: `catalog(n)` now hides models that can't run. No photos: only Z-Image Spicy + Seedream 5.5. With photos: only models that take that many (Q only at exactly 1). `spicy_photo_tiers.js` falls back to the first offered model.
+
+## 2026-12-08 — Spicy photos: ref markers to words
+- `studio_jobs_spicy._photo_ref_words`: 📸1️⃣ / <IMAGE_1> in a Spicy photo prompt become "image 1" before it goes to Seedream / Qwen / Z-Image.
