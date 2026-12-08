@@ -1612,6 +1612,10 @@ def character_generate_spin():
     # right after finalize spent angle credits.
     pack_raw = (request.form.get("pack_included") or request.form.get("pack") or "").strip().lower()
     pack_included = pack_raw in ("1", "true", "yes", "on")
+    # The browser can send pack_included=1 for any character, so it is only believed for the bundled first
+    # spin: the character has its four angle shots and no 360 video yet. Anything else pays the video price.
+    if pack_included and (char.get("spin_video_url") or len([u for u in (char.get("images") or []) if u]) < 4):
+        pack_included = False
 
     # Spin is 6s video → unified rate (credits per second)
     duration = CHARACTER_SPIN_DURATION_SEC

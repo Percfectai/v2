@@ -620,7 +620,7 @@ def handle_video(user_id: int, payload: dict) -> dict:
         raise Exception("Video generator returned no URL.")
     video_url = a._persist_video(video_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits for this video length.")
 
@@ -677,7 +677,7 @@ def handle_extend(user_id: int, payload: dict) -> dict:
         raise Exception("no video url returned")
     new_url = a._persist_video(new_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits to extend this video.")
 
@@ -728,7 +728,7 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         or (result.get("data") or [{}])[0].get("url")
     video_url = a._persist_video(video_url)
 
-    if not is_admin and cost > 0:
+    if not is_admin and cost > 0 and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception(f"This needs {cost} credits — you don't have enough.")
 
@@ -929,7 +929,7 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < pack_cost:
+    if not is_admin and bal < pack_cost and not payload.get("_prepaid"):
         raise Exception(
             f"Full pack (sides + back + 360) needs {pack_cost} credits — you have {bal}."
         )
@@ -1023,7 +1023,9 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             spin_error = f"{spin_error + ' · ' if spin_error else ''}{e}"
 
     charged = 0
-    if video_url and not is_admin:
+    if video_url and not is_admin and payload.get("_prepaid"):
+        charged = pack_cost  # taken up front (see _install_credit_reservations); refunded below if no video
+    elif video_url and not is_admin:
         res2 = a.supabase.table("users").select(
             "credits,picture_credits,video_credits,images_today,videos_today"
         ).eq("id", user_id).single().execute()
@@ -1473,7 +1475,7 @@ def handle_spin(user_id: int, payload: dict) -> dict:
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)
-    if not free_spin and bal < cost:
+    if not free_spin and bal < cost and not payload.get("_prepaid"):
         raise Exception(f"360 spin needs {cost} credits — you have {bal}.")
 
     def _diy_spin_from_angles() -> str:
@@ -1613,7 +1615,7 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                 "You were NOT charged for the spin."
             ) from e
 
-    if not free_spin and cost > 0:
+    if not free_spin and cost > 0 and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, user_data, cost,
             {"videos_today": int(user_data.get("videos_today") or 0) + 1},
@@ -1663,7 +1665,7 @@ def handle_fight(user_id: int, payload: dict) -> dict:
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < cost:
+    if not is_admin and bal < cost and not payload.get("_prepaid"):
         raise Exception(f"A fight needs {cost} credits — you have {bal}.")
 
     cres = a.supabase.table("characters").select("*").in_("id", ids).eq("user_id", user_id).execute()
@@ -1683,7 +1685,7 @@ def handle_fight(user_id: int, payload: dict) -> dict:
         raise Exception("The fight video didn't generate. You were NOT charged.")
     video_url = a._persist_video(video_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, u, cost,
             {"videos_today": int(u.get("videos_today") or 0) + 1},
@@ -1712,7 +1714,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
     ).eq("id", user_id).single().execute()
     user = res.data or {}
     bal = credit_balance(user)
-    if bal < cost:
+    if bal < cost and not payload.get("_prepaid"):
         raise Exception(f"Not enough credits. You have {bal}, need {cost}.")
 
     result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
@@ -1721,7 +1723,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
         or (result.get("data") or [{}])[0].get("url")
     video_url = a._persist_video(video_url)
 
-    if not a._apply_spend(
+    if not payload.get("_prepaid") and not a._apply_spend(
         user_id, user, cost,
         {"videos_today": int(user.get("videos_today") or 0) + 1},
     ):
@@ -2100,7 +2102,7 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < pack_cost:
+    if not is_admin and bal < pack_cost and not payload.get("_prepaid"):
         raise Exception(
             f"Full pack (360 + 4 clean stills) needs {pack_cost} credits — you have {bal}."
         )
@@ -2219,7 +2221,7 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
             "spin_video_url": video_url,
         }).eq("id", char_id).execute()
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, u, pack_cost,
             {
@@ -2942,3 +2944,113 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
         "charged": 0 if is_admin else cost,
     }
 
+
+
+# ── Credits are taken BEFORE a video job spends provider money ──────────────────────────────────
+# These jobs used to check the balance when the job was queued, make the video, and only then charge from the
+# balance they had read at the start. Jobs that started together all passed the check and then each wrote back
+# "old balance - cost", so extra videos cost nothing, and a job that found the wallet short at the end still
+# handed over the video. Now every one of them takes its price first (a fresh balance, written only if nobody
+# changed it meanwhile: credit_wallet.reserve_credits) and gives it back if the job fails or makes less than it
+# was paid for. The handlers see payload["_prepaid"] and skip their own end-of-job charge.
+import logging as _logging
+
+_prepay_log = _logging.getLogger("studio_task_handlers.prepay")
+
+
+def _cost_by_duration(a, p):
+    return int(p.get("cost") or a.video_cost(int(p.get("duration") or 6)))
+
+
+def _cost_extend(a, p):
+    from credit_wallet import extend_video_cost
+    return int(p.get("cost") or extend_video_cost(int(p.get("secs") or a.EXTEND_SECONDS)))
+
+
+def _cost_spin(a, p):
+    if p.get("is_admin") or p.get("pack_included"):
+        return 0
+    return int(p.get("cost") or a.video_cost(int(p.get("duration") or getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)))
+
+
+def _cost_fight(a, p):
+    return int(p.get("cost") or a.video_cost(6))
+
+
+def _cost_pack(a, p):
+    return int(p.get("pack_cost") or getattr(a, "CHARACTER_PACK_CREDIT_COST", 40) or 40)
+
+
+def _cost_motion_pack(a, p):
+    return int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 500) or 500)
+
+
+# kind -> (what it costs, counters to bump with the charge, True if admins are charged too)
+_PREPAID_KINDS = {
+    "video": (_cost_by_duration, {"videos_today": 1}, False),
+    "extend": (_cost_extend, {"videos_today": 1}, False),
+    "arena": (_cost_by_duration, {"videos_today": 1}, False),
+    "spin": (_cost_spin, {"videos_today": 1}, False),
+    "fight": (_cost_fight, {"videos_today": 1}, False),
+    "api_video": (_cost_by_duration, {"videos_today": 1}, True),
+    "character_pack": (_cost_pack, {"images_today": 1, "videos_today": 1}, False),
+    "motion_build_character": (_cost_motion_pack, {"images_today": 4, "videos_today": 1}, False),
+}
+
+
+def _prepaid(kind: str, fn, cost_of, bump, charge_admin: bool):
+    def run(user_id, payload):
+        from credit_wallet import add_credits, reserve_credits
+
+        a = _app()
+        payload.pop("_prepaid", None)  # a value that came in with the request is never believed
+        held = 0
+        if charge_admin or not payload.get("is_admin"):
+            cost = int(cost_of(a, payload) or 0)
+            if cost > 0:
+                try:
+                    ok, bal = reserve_credits(a.supabase, user_id, cost, bump)
+                except RuntimeError:
+                    raise Exception("Your balance was being updated. Please try again in a moment. You were not charged.")
+                if not ok:
+                    raise Exception(f"Not enough credits. This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
+                held = cost
+                payload["_prepaid"] = held
+                if kind in ("video", "extend", "arena", "fight", "api_video"):
+                    payload.setdefault("cost", held)
+
+        def give_back(amount):
+            if amount <= 0:
+                return
+            try:
+                add_credits(a.supabase, user_id, amount, {k: -v for k, v in bump.items()})
+            except Exception:
+                _prepay_log.exception("PREPAID REFUND FAILED kind=%s user=%s amount=%s", kind, user_id, amount)
+
+        try:
+            result = fn(user_id, payload)
+        except BaseException:
+            give_back(held)
+            raise
+        if held and isinstance(result, dict):
+            try:
+                kept = int(result.get("charged"))
+            except (TypeError, ValueError):
+                kept = held
+            if kept < held:
+                give_back(held - kept)
+        return result
+
+    run._prepaid_wrapper = True
+    run.__wrapped__ = fn
+    return run
+
+
+def _install_prepaid_kinds() -> None:
+    for kind, (cost_of, bump, charge_admin) in _PREPAID_KINDS.items():
+        fn = TASK_HANDLERS.get(kind)
+        if fn is not None and not getattr(fn, "_prepaid_wrapper", False):
+            TASK_HANDLERS[kind] = _prepaid(kind, fn, cost_of, bump, charge_admin)
+
+
+_install_prepaid_kinds()

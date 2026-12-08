@@ -545,23 +545,25 @@ def _reclaim_pending_videos(user_id: int) -> int:
             url = _extract_video_url(result)
             if status in ("done", "succeeded", "completed", "complete") and url:
                 url = _persist_video(url)
-                supabase.table("generations").update(
-                    {"type": "video", "output_url": url}
-                ).eq("id", row["id"]).execute()
-                recovered += 1
                 if cost > 0:
-                    # Charge now — generation was never billed when it timed out.
-                    # Best-effort: the video is delivered either way.
-                    try:
-                        ures = supabase.table("users").select(
-                            "credits,picture_credits,video_credits,videos_today"
-                        ).eq("id", user_id).single().execute()
-                        udata = ures.data or {}
-                        _apply_spend(user_id, udata, cost, {
-                            "videos_today": int(udata.get("videos_today") or 0) + 1,
-                        })
-                    except Exception:
-                        app.logger.warning("reclaim: charge %s failed for user %s", cost, user_id)
+                    # Charge first, from a fresh balance. A video is only handed over once it is paid for;
+                    # if the wallet is short the row stays pending and the next sweep tries again.
+                    from credit_wallet import reserve_credits
+                    ok, _bal = reserve_credits(supabase, user_id, cost, {"videos_today": 1})
+                    if not ok:
+                        app.logger.info("reclaim: user %s can't pay %s yet; video stays pending", user_id, cost)
+                        continue
+                flipped = False
+                try:
+                    flipped = bool(supabase.table("generations").update(
+                        {"type": "video", "output_url": url}
+                    ).eq("id", row["id"]).eq("type", "video_pending").execute().data)
+                finally:
+                    if not flipped and cost > 0:  # failed, or another sweep already delivered it: give the charge back
+                        from credit_wallet import add_credits
+                        add_credits(supabase, user_id, cost, {"videos_today": -1})
+                if flipped:
+                    recovered += 1
             # any other status: still rendering — next sweep gets it
         except Exception as e:
             app.logger.warning("reclaim pending video row %s failed: %s", row.get("id"), e)

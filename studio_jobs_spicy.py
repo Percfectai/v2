@@ -393,18 +393,20 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
 # —— credit hold ——————————————————————————————————————————————
 
 def _hold(user_id, cost: int, is_admin: bool) -> int:
-    """Take the credits now. Returns the amount held (0 for admins)."""
+    """Take the credits now. Returns the amount held (0 for admins).
+
+    The balance is read fresh from the database and the new balance is written only if nobody changed it in
+    between (credit_wallet.reserve_credits), so two creations started together can't both spend the same credits."""
     if is_admin or cost <= 0:
         return 0
-    
-    row = current_app.supabase.table("users").select("credits,picture_credits,video_credits").eq(
-        "id", user_id
-    ).single().execute().data or {}
-    upd = deduct_update(row, cost)
-    if not upd:
-        bal = credit_balance(row)
+    from credit_wallet import reserve_credits
+
+    try:
+        ok, bal = reserve_credits(current_app.supabase, user_id, cost)
+    except RuntimeError:
+        raise SpicyUserError("Your balance was being updated. Please try again in a moment. You were not charged.")
+    if not ok:
         raise SpicyUserError(f"This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
-    current_app.supabase.table("users").update(upd).eq("id", user_id).execute()
     return cost
 
 
@@ -620,6 +622,9 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
 def run_spicy_video(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
+    _tid = str(payload.get("tier_id") or "").strip()
+    if _tid and _tid not in VIDEO_TIER_MODELS:
+        raise SpicyUserError("That video model isn't available. You were not charged.")
     refs = _model_https(_clean_refs(payload, user_id))[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
