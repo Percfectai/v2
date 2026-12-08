@@ -23,7 +23,7 @@ def test_nothing_was_removed():
                        "t3_high": "minimax/h3-spicy/image-to-video", "t3_low": LTX}.items():
         assert sj.VIDEO_TIER_MODELS[tid] == model and sj.video_quote(1, 5, "480p", tier_id=tid)["model"] == model
     ids = [m["id"] for t in vm.catalog(1)["tiers"] for m in t["models"]]
-    assert set(ids) == set(sj.VIDEO_TIER_MODELS) and len(ids) == 7
+    assert set(ids) == set(sj.VIDEO_TIER_MODELS) and len(ids) == 8
     assert sj.video_quote(2, 6, "480p")["model"] == "minimax/h3-lite/reference-to-video"   # 2+ photos unchanged
     assert sj.extend_model_for(18) == "lightricks/ltx-2.3-spicy/video-extend"            # extend unchanged
 
@@ -59,10 +59,10 @@ def test_catalog_shape_and_updates_with_settings():
 def test_owner_grouping():
     got = [(t["label"], [m["name"] for m in t["models"]]) for t in vm.catalog(1)["tiers"]]
     assert got == [("Tier 1", ["LTX 2.3 Spicy LoRA", "LTX 2.3 Spicy", "MiniMax H3 Spicy"]),
-                   ("Tier 2", ["Seedance 2.5 Spicy", "Seedance 2.0 Mini Spicy"]),
+                   ("Tier 2", ["Seedance 2.5 Spicy", "Seedance 2.0 Mini Spicy", "P-Video 2 Pro"]),
                    ("Tier 3", ["Wan 3.0 Spicy", "Wan 2.7 Spicy"])], got
     shorts = [m["short"] for t in vm.catalog(1)["tiers"] for m in t["models"]]
-    assert shorts == ["LX", "LX2", "MH3", "SD2.5", "SD2", "W3", "W27"], shorts
+    assert shorts == ["LX", "LX2", "MH3", "SD2.5", "SD2", "PV2", "W3", "W27"], shorts
     # ids stay the same keys the server accepts (saved picks keep working)
     assert {m["id"] for t in vm.catalog(1)["tiers"] for m in t["models"]} == set(sj.VIDEO_TIER_MODELS)
 
@@ -92,3 +92,11 @@ if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):
             f(); print("ok", k)
+
+
+def test_p_video_2_pro():
+    q = sj.video_quote(1, 6, "720p", tier_id="t2_pv2")
+    assert q["model"] == "pruna-ai/p-video-2-pro/image-to-video" and q["resolution"] == "768p"
+    assert abs(q["usd"] - 0.21) < 1e-9 and sj.video_quote(1, 3, "480p", tier_id="t2_pv2")["duration"] == 5
+    m = "pruna-ai/p-video-2-pro/image-to-video"
+    assert m not in sj.AUDIO_VIDEO_MODELS and m not in sj.LTX_VIDEO_MODELS   # no generate_audio / preset fields
