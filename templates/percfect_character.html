@@ -2162,4 +2162,23 @@ loadRoster();
 {% if stripe_pk %}
 <script src="https://js.stripe.com/v3/"></script>
 {% endif %}
+<script src="{{ url_for('static', filename='js/pf_carry.js') }}?v=1"></script>
+<script>
+(function(){
+  function reg(){
+    var d = document.getElementById('desc');
+    if (!window.pfCarry || !d) return;
+    pfCarry.register({
+      max: 1,
+      getPrompt: function(){ return d.value; },
+      setPrompt: function(v){ d.value = v; d.dispatchEvent(new Event('input', {bubbles:true})); },
+      getRefs: function(){ return state.refs || []; },
+      setRefs: function(r){ state.refs = [r[0] || null]; renderRefThumbs(); try { updateGenCostUI(); } catch(e){} }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(reg, 300); });
+  else setTimeout(reg, 300);
+})();
+</script>
+
 {% endblock %}

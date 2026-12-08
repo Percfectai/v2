@@ -488,8 +488,35 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/photo_crop.js') }}?v=1"></script>
+
 {% endif %}
 
+<script src="{{ url_for('static', filename='js/pf_carry.js') }}?v=1"></script>
+<script>
+(function(){
+  function ta(id){ return document.getElementById(id); }
+  function fill(arr, refs, n){ for (var i = 0; i < arr.length; i++) arr[i] = (i < n && refs[i]) ? refs[i] : null; }
+  function reg(){
+    if (!window.pfCarry) return;
+    if (ta('img-prompt') && typeof photoRefs !== 'undefined') pfCarry.register({
+      max: 4,
+      getPrompt: function(){ return ta('img-prompt').value; },
+      setPrompt: function(v){ ta('img-prompt').value = v; ta('img-prompt').dispatchEvent(new Event('input', {bubbles:true})); },
+      getRefs: function(){ return photoRefs; },
+      setRefs: function(r){ fill(photoRefs, r, window.photoLimit || 4); photoPaintSlots(); try { photoUpdateCostUI(); } catch(e){} }
+    });
+    if (ta('vid-prompt') && typeof videoRefs !== 'undefined') pfCarry.register({
+      max: 4,
+      getPrompt: function(){ return ta('vid-prompt').value; },
+      setPrompt: function(v){ ta('vid-prompt').value = v; ta('vid-prompt').dispatchEvent(new Event('input', {bubbles:true})); },
+      getRefs: function(){ return videoRefs; },
+      setRefs: function(r){ fill(videoRefs, r, (typeof VIDEO_MAX_REFS !== 'undefined' ? VIDEO_MAX_REFS : 4)); vidPaintSlots(); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(reg, 300); });
+  else setTimeout(reg, 300);
+})();
+</script>
 {% endblock %}
 
 {% block scripts %}
