@@ -2,6 +2,13 @@
 
 Built by reading the code and the live `app.url_map` on branch `repo-tidy` (based on `main` c0f3642, 2026-12-06 18:17 ET). Rules are in [../AGENTS.md](../AGENTS.md); what changed recently is in [AI_LOGBOOK.md](AI_LOGBOOK.md). Every URL with file:line is in [ROUTES.md](ROUTES.md) (regenerate with `python scripts/route_map.py > docs/ROUTES.md`).
 
+## ⛔ Normal vs Spicy boundary (one-way) — read first
+
+- Normal and Spicy are completely separate tracks and must never be mixed.
+- Mature content never appears on percfectai.com.
+- Spicy results always redirect to pornvault.si.
+- Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
+
 ## 0. How a request reaches code
 
 ```

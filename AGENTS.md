@@ -15,6 +15,13 @@ Read in this order (every session, no exceptions):
 
 ## 0. Generation providers (owner facts — never forget these)
 
+### ⛔ Normal vs Spicy boundary (one-way) — owner rule, 2026-12-08
+
+- Normal and Spicy are completely separate tracks and must never be mixed.
+- Mature content never appears on percfectai.com.
+- Spicy results always redirect to pornvault.si.
+- Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
+
 - **Nick has NO xAI credits.** Never blame xAI for a failure or ask him to top it up.
 - **Normal videos and images** try xAI direct, then **always fall back to SpicyAPI's xAI/Grok model** (Pics then Gemini). The fallback is what actually runs, so every fix must work on that path.
 - **Spicy** uses the other SpicyAPI models via `studio_jobs_spicy.py` (submit) + `spicy_callback.py` (webhook) + a settle sweep. Catalog: https://spicyapi.ai/api/agent. Tiers/prices: `spicy_photo_models.py`, `spicy_video_models.py`, served by `/api/price`.
