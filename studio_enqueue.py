@@ -8,6 +8,13 @@ from typing import Any, Dict
 def enqueue(runner, user_id: int, kind: str, payload: Dict[str, Any]) -> str:
     from studio_task_handlers import dispatch
 
+    # Spicy Characters (vault): carry the Spicy settings into the worker thread.
+    try:
+        from flask import g, has_request_context
+        if has_request_context() and getattr(g, "spicy_char", None) and isinstance(payload, dict):
+            payload["_spicy"] = dict(g.spicy_char)
+    except Exception:
+        pass
     job_id = runner.create(user_id, kind, payload)
     runner.start(job_id, lambda: dispatch(kind, user_id, payload))
     return job_id

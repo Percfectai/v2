@@ -28,6 +28,14 @@ def dispatch(kind: str, user_id: int, payload: dict) -> dict:
     # dispatch, so their deliberate is_admin=True (bill the pack once, not each sub-step) stands.
     if isinstance(payload, dict):
         payload["is_admin"] = False
+        sp = payload.get("_spicy")
+        if sp:
+            # Spicy Characters: same handler, Spicy models / private vault storage / spicy_characters.
+            import spicy_character_engine as _sce
+            if not _sce.active():
+                with _sce.spicy_mode(user_id, sp.get("photo_model"), sp.get("video_tier"),
+                                     sp.get("duration") or 6, sp.get("resolution") or "480p"):
+                    return fn(user_id, payload)
     return fn(user_id, payload)
 
 
@@ -81,6 +89,13 @@ _APP_RESOLVER = _AppResolver()
 
 
 def _app():
+    # Spicy Characters (vault): same handlers, Spicy models + private storage + spicy_characters.
+    try:
+        import spicy_character_engine as _sce
+        if _sce.active():
+            return _sce.SpicyApp(_APP_RESOLVER)
+    except ImportError:
+        pass
     return _APP_RESOLVER
 
 

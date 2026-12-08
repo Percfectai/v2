@@ -771,3 +771,8 @@ def admin_spicy_keys():
         "direct_callback": bool((os.environ.get("SPICY_CALLBACK_BASE") or "").strip()),
         "handlers": sorted(k for k in studio_task_handlers.TASK_HANDLERS if k.endswith("_spicy")),
     }
+
+
+# Spicy Characters (vault): /api/spicy/vault-character/<step>
+import spicy_character_engine as _sce  # noqa: E402
+_sce.register(spicy_gen)

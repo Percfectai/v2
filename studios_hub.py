@@ -1293,7 +1293,7 @@ def percfect_character_legacy():
         user_data["picture_credits"] = bal
         user_data["video_credits"] = bal
         try:
-            cres = supabase.table("characters").select("*").eq(
+            cres = _chars_table().select("*").eq(
                 "user_id", current_user.id
             ).order("created_at", desc=True).execute()
             initial_characters = []
@@ -1314,6 +1314,17 @@ def percfect_character_legacy():
         packages=CREDIT_PACKAGES,
         stripe_pk=os.getenv("STRIPE_PUBLISHABLE_KEY"),
     )
+
+
+def _spicy_char():
+    """Set only by the vault's Spicy Characters entry point (spicy_character_engine.vault_character)."""
+    from flask import g
+    return getattr(g, "spicy_char", None)
+
+
+def _chars_table():
+    """The roster: public.characters normally; spicy_characters for the vault (never mixed)."""
+    return supabase.table("spicy_characters" if _spicy_char() else "characters")
 
 
 @bp.route("/studios/percfectcharacter/generate-one", methods=["POST"])
@@ -1522,7 +1533,7 @@ def character_refine():
     if not correction:
         return jsonify({"error": "Describe what to change."}), 400
 
-    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
+    cres = _chars_table().select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
@@ -1570,7 +1581,7 @@ def character_restyle():
         }), 400
 
     cres = (
-        supabase.table("characters")
+        _chars_table()
         .select("id,primary_image_url")
         .eq("id", char_id if not str(char_id).isdigit() else int(char_id))
         .eq("user_id", current_user.id)
@@ -1582,7 +1593,7 @@ def character_restyle():
         # retry raw id if coerce path missed
         try:
             cres2 = (
-                supabase.table("characters")
+                _chars_table()
                 .select("id,primary_image_url")
                 .eq("id", int(char_id) if str(char_id).isdigit() else char_id)
                 .eq("user_id", current_user.id)
@@ -1674,7 +1685,7 @@ def character_generate_spin():
     except (TypeError, ValueError):
         cid = char_id
     cres = (
-        supabase.table("characters")
+        _chars_table()
         .select("*")
         .eq("id", cid)
         .eq("user_id", current_user.id)
@@ -1709,9 +1720,10 @@ def character_generate_spin():
 
     # Ensure primary is publicly fetchable before queueing (fixes pack 360 after angles)
     try:
-        fixed = _public_image_url_for_xai(char.get("primary_image_url") or "")
+        # Spicy: the primary is a private vault link — never re-host it to public storage.
+        fixed = None if _spicy_char() else _public_image_url_for_xai(char.get("primary_image_url") or "")
         if fixed and fixed != char.get("primary_image_url"):
-            supabase.table("characters").update({"primary_image_url": fixed}).eq("id", cid).execute()
+            _chars_table().update({"primary_image_url": fixed}).eq("id", cid).execute()
     except Exception as e:
         current_app.logger.warning("spin primary rehost skip: %s", e)
 
@@ -1740,7 +1752,7 @@ def character_edit():
 
     try:
         cres = (
-            supabase.table("characters")
+            _chars_table()
             .select("*")
             .eq("id", char_id)
             .eq("user_id", current_user.id)
@@ -1801,14 +1813,14 @@ def character_edit():
 
     bare = dict(updates)
     try:
-        supabase.table("characters").update(bare).eq("id", char_id).eq(
+        _chars_table().update(bare).eq("id", char_id).eq(
             "user_id", current_user.id
         ).execute()
     except Exception as e:
         current_app.logger.warning("character edit failed, retry without updated_at: %s", e)
         bare2 = {k: v for k, v in bare.items() if k != "updated_at"}
         try:
-            supabase.table("characters").update(bare2).eq("id", char_id).eq(
+            _chars_table().update(bare2).eq("id", char_id).eq(
                 "user_id", current_user.id
             ).execute()
         except Exception as e2:
@@ -1820,7 +1832,7 @@ def character_edit():
 
     try:
         reread = (
-            supabase.table("characters")
+            _chars_table()
             .select("*")
             .eq("id", char_id)
             .eq("user_id", current_user.id)
@@ -1863,7 +1875,7 @@ def character_list():
     """Same roster as library — never 500 the whole list if one row is messy."""
     try:
         res = (
-            supabase.table("characters")
+            _chars_table()
             .select("*")
             .eq("user_id", current_user.id)
             .order("created_at", desc=True)
@@ -1913,7 +1925,7 @@ def character_delete():
     if not char_id:
         return jsonify({"error": "character_id required"}), 400
     try:
-        supabase.table("characters").delete().eq("id", char_id).eq("user_id", current_user.id).execute()
+        _chars_table().delete().eq("id", char_id).eq("user_id", current_user.id).execute()
     except Exception as e:
         current_app.logger.exception("character_delete failed")
         return jsonify({"error": str(e)[:200]}), 500
@@ -1934,7 +1946,7 @@ def character_set_version():
     except (TypeError, ValueError):
         cid = char_id
     cres = (
-        supabase.table("characters")
+        _chars_table()
         .select("*")
         .eq("id", cid)
         .eq("user_id", current_user.id)
@@ -1966,7 +1978,7 @@ def character_set_version():
 @login_required
 def character_download(char_id):
     import zipfile, re
-    cres = supabase.table("characters").select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
+    cres = _chars_table().select("*").eq("id", char_id).eq("user_id", current_user.id).maybe_single().execute()
     char = cres.data if cres else None
     if not char:
         return jsonify({"error": "Character not found."}), 404
