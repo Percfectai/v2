@@ -5,7 +5,7 @@ This is the single entry point for every AI agent (Claude, Grok, Cursor, Codex, 
 Read in this order (every session, no exceptions):
 
 1. **This file** (rules, test, deploy).
-2. **[docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md): the latest 20 entries** (and every entry for your lane). Then `git log --oneline -15`. Others push to `main` daily; the logbook is how you stay current.
+2. **[docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md): the Generation providers section at the top, then the latest 20 entries** (and every entry for your lane). Then `git log --oneline -15`. Others push to `main` daily; the logbook is how you stay current.
 3. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
 4. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
 5. [README.md](README.md): the human overview (stack, setup, env var names).
@@ -13,11 +13,21 @@ Read in this order (every session, no exceptions):
 
 **When you finish, add an entry at the top of [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md)** (template and rules are at the top of that file): date/time ET, agent, lane, what and why, files, commit/PR, status, how you tested, and anything Nick must do. If it is not logged, it did not happen.
 
+## 0. Generation providers (owner facts — never forget these)
+
+- **Nick has NO xAI credits.** Never blame xAI for a failure or ask him to top it up.
+- **Normal videos and images** try xAI direct, then **always fall back to SpicyAPI's xAI/Grok model** (Pics then Gemini). The fallback is what actually runs, so every fix must work on that path.
+- **Spicy** uses the other SpicyAPI models via `studio_jobs_spicy.py` (submit) + `spicy_callback.py` (webhook) + a settle sweep. Catalog: https://spicyapi.ai/api/agent. Tiers/prices: `spicy_photo_models.py`, `spicy_video_models.py`, served by `/api/price`.
+- **Price rule:** provider cost rounded up to the cent, 4 credits per cent.
+- **Look changes need Nick's preview approval** (screenshots/previews) before going live. Functional bug fixes may ship.
+
+Details and history: [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md).
+
 ## 1. House rules
 
 | # | Rule |
 |---|---|
-| 1 | **Load the `percfectai-v2-backend` skill first** if your platform has it, and pass it on to every helper you start. |
+| 1 | **Read [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md) first, and add a dated entry with every push.** Before any work, read the Generation providers section and the latest entries. Every change you push (or PR) gets a dated entry at the top of the logbook **in the same push**; facts Nick tells you get logged too. Also load the `percfectai-v2-backend` skill if your platform has it, and pass all of this to every helper you start. |
 | 2 | **`main` auto-deploys to production** (Render service `percfectai-v2`). Work on a branch, open a PR, run the checks in §2. Never push untested code to `main`. Others push to `main` too: `git pull --rebase` before you push. |
 | 3 | **Keep `app.py` thin.** It creates the Flask app and registers modules. New routes go in the **existing blueprint file for that feature** (see NAVIGATION). Create a new blueprint only for a new feature, and register it explicitly (§4). |
 | 4 | **Never overwrite or "restore" a whole file** (especially `app.py`) from an old copy or another branch. Commits 39f2dd9 and 613b807 did this and deleted shared helpers; 8d2402c and baf2462 removed whole route groups (most restored 2026-12-06; see the logbook and NAVIGATION → Landmines). Edit surgically. |
@@ -58,7 +68,7 @@ From the repo root, in a Python 3.11 venv with `pip install -r requirements.txt 
 # 1. Syntax (same as CI)
 python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
 
-# 2. Undefined names (same as CI). Must print nothing except the known card_shop.py lines (issue #47).
+# 2. Undefined names (same as CI). Must print nothing.
 python -m pyflakes $(git ls-files '*.py') | grep "undefined name"
 
 # 3. Unit tests
@@ -72,7 +82,7 @@ SUPABASE_URL=https://placeholder.supabase.co SUPABASE_KEY=placeholder \
 python scripts/route_map.py > docs/ROUTES.md
 ```
 
-The route count should not drop unexpectedly (261 at the time of writing). `motion_analyzer/` has its own tests that need `opencv`; run them only if you touch that folder.
+The route count should not drop unexpectedly (310 on 2026-12-08). `motion_analyzer/` has its own tests that need `opencv`; run them only if you touch that folder.
 
 ## 3. Deploy and verify
 
@@ -101,11 +111,13 @@ The route count should not drop unexpectedly (261 at the time of writing). `moti
 |---|---|---|
 | Credits unification | Live code reads `credits` (falls back to `picture_credits + video_credits` when `credits` is null) and writes `credits`. Branch `unify-credits` + Supabase backfill/drop SQL pending owner sign-off. | #46 |
 | Stripe webhook | `STRIPE_WEBHOOK_SECRET` missing on Render → `/webhook` refuses events. | #42, #43 |
-| Pics provider | xAI credits exhausted; Pics falls back to SpicyAPI's xAI model (then Gemini). | #44 |
-| Spicy refunds | `studio_jobs_spicy._release()` never refunds (owner OK needed). | #45 |
-| CI | Red on `main` because of undefined `supabase` in `card_shop.py` (owner OK needed). | #47 |
+| Providers | No xAI credits. Normal Pics/Vids fall back to SpicyAPI's xAI model (Pics then Gemini); Spicy uses SpicyAPI models. See §0. | #44 |
+| Spicy refunds | Fixed 2026-12-08: failed webhook tasks refund exactly once (`32baaac`). | #45 |
+| CI | `card_shop.py` now imports `supabase` (`f666bc8`); pyflakes reports no undefined names. | #47 |
 | Restored pages | Character studio, Arena, Support chat, API Keys restored 2026-12-06. Battle Cards and 3-D routes exist but show Under Construction (stub template / missing `.fbx`). Character Shop, Motion API and premade characters still missing. Motion and Tickets parked on purpose. | Logbook 2026-12-06, NAVIGATION → Landmines |
 | Branch cleanup | Merged/stale branches listed for owner approval. Don't delete branches yourself. | #48 |
+| Video credits | Reserved up front, race-safe, refunded on failure; admins never charged (`19201f3`). | Logbook 2026-12-08 |
+| Open items | `unify-credits` (GB-2) needs Supabase SQL; pornvault `spicy-actions` edge function must forward `tier_id`; Q3P offered, no answer; confirm `saved_prompts` table exists. | Logbook 2026-12-08 |
 | Gemini | Render's `GEMINI_MODEL` names a retired model; Posts/Comics fall back automatically. Update the env var when convenient. | Logbook 2026-12-06 |
 
 ## 6. Where things are hosted

@@ -15,7 +15,7 @@ gunicorn app:app
      │                                           auth_routes, percfect_pics/vids/comics, arena, studios_hub,
      │                                           stripe_credits, promo_offers, card_shop, card_studio
      ├─ app.register_blueprint(...)           → percfect_posts_bp, percfect_productions_bp, percfect_api (api_bp)
-     └─ ~47 legacy routes still defined inline in app.py (308 routes total) (hubs, chatroom, picturepercfect, media, admin migration)
+     └─ ~47 legacy routes still defined inline in app.py (310 routes total) (hubs, chatroom, picturepercfect, media, admin migration)
 ```
 
 All blueprints use **no `url_prefix`**: every path is written out in full in `@bp.route(...)`. Search by path, not by prefix.
@@ -76,7 +76,7 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 - **Code:** `arena.py` (restored 2026-12-06: `/studios/percfectcharacter/arena`, `/arena/generate`, `/arena/street-picker|street-search|street-preview|street-capture`, `/studios/take-it-to-the-streets`; plus style presets and spend helpers), `arena_helpers.py`, `rivals_blueprint.py` (`/studios/3d/rivals`, `/studios/3d/board`, `/studios/3d/agent/command(s)`), `world_chat_api.py` (`/api/3d/world-chat/*`), `battle_agent.py`, `studios_hub.py` (`/studios/arena`, `/studios/the-arena` → redirect to the arena page; `/the-dome`), chatroom routes inline in `app.py` (`/studios/chatroom*`).
 - **UI:** `templates/proto_arena_stage.html` (data-driven stage, restored from the old repo in `9f7a3bf`), `arena_street_picker.html`, `the_dome.html`, `chatroom.html`; `static/js/rivals/`, `percfect_stage_3d.js`, `percfect_stage_overlay.js`, `world_group_chat.js`, `world_chat_boards_boot.js`. Older/unused: `percfect_arena.html`, `take_it_to_the_streets.html`.
 - **DB:** `generations`, `users`, `characters`, `chat_messages`, `chat_reports`, `battle_log`, `rivals_personas`. **Env:** `GEMINI_API_KEY`, `XAI_API_KEYS`, `XAI_VIDEO_MODEL_REF`, `FAL_KEY`, `THE_DOME_URL`, `DOME_APP_URL`.
-- **Note:** Arena videos need xAI credits; there is no Spicy fallback for video yet.
+- **Note:** Nick has no xAI credits and expects normal videos to fall back to SpicyAPI's xAI model. As of 2026-12-08 the video code calls xAI directly and no SpicyAPI video fallback was found; treat that as an open bug (see the logbook's Generation providers section).
 
 ### Posts (Percfect Posts / feed)
 - **Code:** `percfect_posts_bp.py` (blueprint `percfect_posts`, page + `/api/percfectposts/*`), `percfect_posts_studio.py` (`register_studio_routes`, `serve_spa`, `/api/ai/*`, `/api/gemini/*`, `/api/percfectai/*`, `/api/stripe/*`), `ai_providers.py`, `ai_key_crypto.py`.
@@ -163,7 +163,7 @@ Columns: **Code** = Python file(s) · **Wired by** = where it is registered · *
 7. **`arena.py` holds prompt text.** Besides the restored Arena routes it contains `STYLE_PRESETS` / `STUDIO_BASE_BOOST` (the hidden prompt engine). Prompts are Nick's; don't reword them while fixing routes.
 8. **Loose top-level modules.** ~80 `.py` files sit at the repo root and import each other by bare name (`import credit_wallet`). Moving any of them into a package breaks imports, the `studio_task_handlers.py` lazy-import list (~line 34) and gunicorn's `app:app`. Don't move Python files without updating every importer and running the smoke test.
 9. **Duplicate skills.** `.grok/skills/` and `.claude/skills/` are copies; keep them identical.
-10. **CI is red on `main`** from `card_shop.py` undefined `supabase` (protected file, issue #47). New undefined names elsewhere still matter.
+10. **CI was red** from `card_shop.py` undefined `supabase` (issue #47); fixed by `f666bc8` on 2026-12-08. New undefined names still fail CI.
 11. **Credits columns.** `picture_credits` / `video_credits` still exist in Supabase and in `card_shop.py` / `studio_jobs_spicy.py` selects; new code uses `credits` only (issue #46).
 12. **`render.yaml`** names a service `percfect-studios-v2` that is not the live one. Don't apply it.
 13. **Old paths in archived notes.** Files in `archive/handoffs/` say `HANDOFFS/…`, `~/percfectstudios`, `percfectstudios.onrender.com` or the deleted Supabase project. They are history; never copy those hosts or project refs into code. The same applies to anything taken from the old repo (`nickpelectrical/old-version-1`): copy logic only, keep current Supabase/Render settings.

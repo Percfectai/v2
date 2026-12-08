@@ -2,10 +2,24 @@
 
 > Modeled on the old `AI_LOGBOOK.md` that kept the original site working. **If it is not logged, it did not happen.**
 
+## Generation providers — read this before touching any photo or video code
+
+These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.
+
+- **The owner has NO xAI credits.** Do not blame xAI for a failure and do not tell Nick to top up xAI. A failed direct-xAI call is expected.
+- **Normal (non-Spicy) videos and images** try xAI direct first and **always fall back to SpicyAPI's xAI/Grok model** (then Gemini for Pics). In practice the fallback is what runs, so **every fix must work on the SpicyAPI fallback path**, not only on direct xAI. Test that path.
+- **Spicy** uses the *other* SpicyAPI models (SD4.5, Qwen, LTX, Seedance, Wan, …) through a different task handler and delivery method: `studio_jobs_spicy.py` submits the job, `spicy_callback.py` receives the webhook, and a settle sweep charges or refunds stragglers. Both files are protected (owner OK needed).
+- SpicyAPI model catalog: https://spicyapi.ai/api/agent. Model ids, prices and tiers live in `spicy_photo_models.py` and `spicy_video_models.py`, served to the pages by `/api/price`.
+- **Pricing rule:** provider cost rounded **up** to the nearest cent, at **4 credits per cent** ($0.01 = 4 credits).
+- Customers never see provider names (AGENTS.md rule 20).
+- **Code check (Haru, 2026-12-08):** the image path has this fallback (`studio_task_handlers.handle_image` → `_generate_photo_spicyapi_xai` → Gemini). I could not find a SpicyAPI xAI fallback in the normal *video* path (`handle_video` / `studios_hub.py` / `arena.py` call xAI directly). If a normal video fails, the missing fallback is the bug to fix, not xAI.
+
+---
+
 ## Rules
 
-1. **Read before you start.** Read [../AGENTS.md](../AGENTS.md), then at least the **latest 20 entries** below (and every entry for the lane you are touching). Also run `git log --oneline -15` — someone may have pushed since the last entry.
-2. **Log every change.** One entry per change you push or open as a PR (code, config, Render env, Supabase SQL, docs). Add it in the same commit or PR as the change when you can.
+1. **Read before you start.** Read [../AGENTS.md](../AGENTS.md), the Generation providers section above, then at least the **latest 20 entries** below (and every entry for the lane you are touching). Also run `git log --oneline -15` — someone may have pushed since the last entry.
+2. **Log every change, in the same push.** One dated entry per change you push or open as a PR (code, config, Render env, Supabase SQL, docs), in the same commit or PR as the change. Also log any fact Nick tells you (prices, providers, rules) so the next agent knows it.
 3. **Newest at the top.** Add your entry directly under `## Entries`. Never edit or delete another agent's entry. To correct one, add a new entry that says what it corrects.
 4. **Use the template** (below). Every entry has: date + time (ET), agent, lane, what changed and why, files, commit / PR, status, how it was tested.
 5. **Status must be true:** `LIVE` (deployed and checked on percfectai.com), `MERGED` (on main, deploy not yet checked), `PR #n` (open, not deployed), `BRANCH` (pushed, no PR), `BLOCKED` (waiting on Nick or a key), `REVERTED`. Update by adding a new entry, not by editing the old one.
@@ -32,6 +46,88 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 ---
 
 ## Entries
+
+### 2026-12-08 ET · Haru · Ops/Docs · Logbook goes live on main (PR #41 merged)
+- What / why: Nick was rightly upset that agents didn't know key facts (no xAI credits, SpicyAPI fallback) because this logbook sat unmerged in PR #41. Merged current `main` into `repo-tidy`, added the **Generation providers** section at the top of this file, back-filled the Dec 6–8 entries below, made "read this logbook first + add a dated entry with every push" rule 1 in `AGENTS.md` (and in `CLAUDE.md`, `.grok/skills/README.md`, `.claude/skills/README.md`), refreshed `docs/ROUTES.md` (310 routes) and the AGENTS status board, then merged PR #41.
+- Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `CLAUDE.md`, `.grok/skills/README.md`, `.claude/skills/README.md`, `docs/ROUTES.md`, `docs/NAVIGATION.md`, `.gitignore` (kept main's `package-lock.json` line + `*.bak`/`*.orig`)
+- Commit / PR: PR #41
+- Status: MERGED (deploy check logged in the next entry)
+- Tested: compileall/py_compile OK; pyflakes undefined names: none; `pytest -q tests` 63 passed on both `main` and the branch; import smoke test 310 routes on both. File moves re-checked against today's `main`: nothing imports or loads `percfect_site_upload.py`, `routes/3d_characters.py`, `components/ArenaBattleGenerator.jsx`, `supabase_schema.sql` (now `migrations/`, includes main's new `saved_prompts` table) or the deleted `.js.bak`; remaining `HANDOFFS` mentions in code are comments, plus `card_stamp.py`'s catalog path, which stays.
+
+### 2026-12-08 ET · owner rule · All lanes · Look changes need Nick's preview approval first
+- What / why: Nick (2026-12-07): any front-end or page-look change (layout, styling, header behaviour, fonts, redesigns) must be shown to him as previews or screenshots first and **not pushed live until he approves**. Functional bug fixes may still ship. Don't waste his photo/video generations or Grok usage on previews (two tries max).
+
+### 2026-12-08 02:51 ET · fix worker · Pics/Vids · ⚠️ SHARED app.py · Multi-reference video fixed
+- What / why: xAI reference tags count from 0 (2-photo videos were rejected); Spicy 2+ photo videos refuse unreadable or over-limit photos instead of silently changing them; no 2k past 15 s and double price past 15 s; the first photo is no longer sent twice; library links made absolute; legacy `/api/vids/generate` passes refs + cost.
+- Files: `app.py`, `arena.py`, `percfect_vids.py`, `studio_jobs_spicy.py`, `tests/test_multi_ref_video.py`
+- Commit / PR: `6c150dd`
+- Status: MERGED
+- Tested: `tests/test_multi_ref_video.py` (12 pass)
+
+### 2026-12-08 02:48 ET · Percfectai · Pics/Vids · ⚠️ SHARED app.py, base.html · Saved prompts (PR #49)
+- What / why: users save up to 50 prompts and reuse them on Photos, Videos, Character and Arena (inline, no redirects). New `saved_prompts` table in `migrations/supabase_schema.sql`. Also added the missing `supabase` import in `card_shop.py` (fixes the CI undefined-name error, issue #47).
+- Files: `saved_prompts.py`, `static/js/saved-prompts-universal.js`, `static/css/photos-videos-front.css`, `templates/base.html`, `templates/percfectstudios.html`, `app.py`, `card_shop.py`, `supabase_schema.sql`, `.gitignore`
+- Commit / PR: `f666bc8` · PR #49
+- Status: MERGED
+- Needs Nick: confirm the `saved_prompts` table exists in Supabase (run that block of `migrations/supabase_schema.sql` if not).
+
+### 2026-12-08 02:46 ET · fix worker · Spicy · Spicy refunds actually refund (owner-approved)
+- What / why: failed webhook tasks now refund through `add_credits`, exactly once (claimed like the settle sweep); a failed refund leaves the job `charged` so the sweep retries. Closes the #45 problem.
+- Files: `spicy_callback.py`, `tests/test_spicy_callback_refund.py`
+- Commit / PR: `32baaac`
+- Status: MERGED
+- Tested: `tests/test_spicy_callback_refund.py` (4 pass)
+
+### 2026-12-08 02:39 ET · fix worker · Credits/Vids · ⚠️ SHARED credit_wallet.py, studio_task_handlers.py · Videos reserve credits up front
+- What / why: Nick could generate videos without enough credits. Now the price is taken **before** the provider runs (fresh balance, race-safe), short wallets are refused, failures refund; unknown video tiers are rejected; `spin pack_included` is no longer free for any character; charges are reclaimed before delivery. Admins are never charged.
+- Files: `arena.py`, `credit_wallet.py`, `percfect_vids.py`, `studio_jobs_spicy.py`, `studio_task_handlers.py`, `studios_hub.py`, `tests/test_video_credit_reservation.py`
+- Commit / PR: `19201f3`
+- Status: MERGED
+- Tested: `tests/test_video_credit_reservation.py` (20 pass)
+
+### 2026-12-06 21:58 ET · fix worker · Spicy · Photos Tier 2 adds Q3
+- What / why: Nick: "I want Q3". Qwen Image 3.0: edit up to 3 photos or text-to-image, 2k, $0.03 = 12 credits.
+- Files: `spicy_photo_models.py`, tests
+- Commit / PR: `4ee9e1f`
+- Status: MERGED
+- Open: a "Q3P" option was offered to Nick; no answer yet. He also asked whether Spicy/"freedom" versions of models exist to add as options — not done.
+
+### 2026-12-06 21:22–21:57 ET · fix worker · Spicy · Video tiers and short-code buttons
+- What / why: Videos page gets tier buttons (code, dollars, credits) driven by `/api/price` `video_models`. Tiers: **T1** LX (LTX 2.3 Spicy LoRA, **default**, 57 credits for 5 s at 480p), LX2 (38), MH3 (76) · **T2** SD2.5 (432), SD2 (78) · **T3** W3 (114), W27 (247). Photo and video buttons show Nick's short codes only; the full model name is the tooltip. Ids and prices unchanged by the relabel.
+- Files: `spicy_video_models.py`, `spicy_photo_models.py`, `price_route.py`, `spicy_generate_route.py`, `studio_jobs_spicy.py`, `static/js/spicy_video_tiers.js`, `static/js/spicy_photo_tiers.js`, `static/js/price_labels.js`, `static/js/spicy_mode.js`, `templates/percfectstudios.html`, tests
+- Commit / PR: `79544d4`, `ed6d19b`, `d463d10`
+- Status: MERGED
+- Open: the pornvault `spicy-actions` edge function must forward `tier_id`, or pornvault.si requests ignore the chosen tier.
+
+### 2026-12-06 21:16 ET · fix worker · Spicy · Photo tiers
+- What / why: named photo models with a server table, allow-list, routing and quotes, plus a tier picker on the Photos page (code, dollars, credits, photo limit). **Tier 1:** SD4.5 (Seedream 4.5, **default**, 16 credits), SD5.5 (8) · **Tier 2:** Q (Qwen Edit Spicy, 16), Q2T (Qwen 2.1 Turbo, 6), Q3 (12, added 21:58). Pricing: provider cost rounded up to the cent × 4 credits per cent. Also fixed a Spicy refund that didn't write the balance.
+- Files: `spicy_photo_models.py`, `studio_jobs_spicy.py`, `price_route.py`, `spicy_generate_route.py`, `static/js/spicy_photo_tiers.js`, `static/js/price_labels.js`, `static/js/spicy_mode.js`, `templates/percfectstudios.html`, tests
+- Commit / PR: `e386343`, `f9b792a`
+- Status: MERGED
+
+### 2026-12-06 20:55 ET · fix worker · Spicy · Pop-up no longer sends people back to pornvault.si
+- What / why: on pornvault.si, the "creation is ready" pop-up and vault notes now point to this site's Library instead of redirecting to pornvault.si again.
+- Files: `static/js/spicy_buttons_fix.js`, `static/js/spicy_mode.js`
+- Commit / PR: `789d12d`
+- Status: MERGED
+
+### 2026-12-06 20:52 ET · fix worker · Credits/Pics · ⚠️ SHARED studio_task_handlers.py · Photo credits actually deducted
+- What / why: photos were charged from the job-start snapshot, so the balance didn't drop. Now they charge from a fresh balance at charge time, and the header credits refresh after a generation finishes.
+- Files: `studio_task_handlers.py`, `static/js/site_header.js`, `static/js/studio_jobs.js`, `templates/partials/site_header.html`, several studio templates, `tests/test_pics_spicyapi_fallback.py`
+- Commit / PR: `7699cdf`
+- Status: MERGED
+
+### 2026-12-06 20:50 ET · fix worker · Credits · Test promo codes TEST400 / TEST500
+- What / why: promo codes TEST400 (+400 credits) and TEST500 (+500); spellings like "test 400" or "400test" normalize to them.
+- Files: `promo_offers.py`
+- Commit / PR: `c292760`
+- Status: MERGED
+
+### 2026-12-06 18:24–18:26 ET · fix worker · Cards · Battle Cards use credits
+- What / why: Battle Cards cost credits instead of tickets at **8 credits per second** (48 / 80 / 120 for 6 / 10 / 15 s), charged only when the video is ready; the page is public; malformed card ids return 400 instead of 500.
+- Files: `card_studio.py`, `static/js/battle-cards.js`, `studio_task_handlers.py`, `templates/battle_cards.html`
+- Commit / PR: `60cbe29`, `c682fba`
+- Status: MERGED
 
 ### 2026-12-06 18:40 ET · Haru · Ops/Docs · Logbook, handoffs archive, agent rules from the old repo
 - What / why: Nick liked the old repo's logbook, rules and handoff layout. Added this logbook (rules + reconstructed history), moved `HANDOFFS/*.md` into `archive/handoffs/` with an index, moved card prompts to `docs/cards_OFFICIAL_PROMPTS.md`, and folded the old repo's rules into `AGENTS.md` (log every change, never bulldoze a page, TESTED evidence, raw-dictation check, shared-file zones). `HANDOFFS/cards_official_catalog.json` stays (path used by `card_stamp.py`).

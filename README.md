@@ -30,7 +30,7 @@ The live PercfectAI site: a Flask app where users sign up, buy or redeem credits
 | Data | Supabase (Postgres + Storage). Users are the app's own `public.users` table, not Supabase Auth. |
 | Email | Resend (signup verification codes, password reset) |
 | Payments | Stripe Checkout + webhook → credit grants |
-| Generation | xAI (primary image/video), SpicyAPI (fallback + mature vault), Tripo / PoYo / Replicate (3-D), Gemini (agent brain) |
+| Generation | xAI direct (no credits on the account, so it usually fails), SpicyAPI's xAI/Grok model (the real fallback) and SpicyAPI's other models (Spicy vault), Tripo / PoYo / Replicate (3-D), Gemini (agent brain) |
 | Hosting | Render Docker web service, auto-deploy from `main` |
 
 ## Repository layout
@@ -71,7 +71,7 @@ Dockerfile, Procfile, render.yaml  Deploy config
 
 - Routes deleted from `app.py` on 2026-12-03 were partly restored on 2026-12-06 (Character studio, Arena, Support chat, API Keys, Battle Cards, 3-D). Battle Cards and 3-D still show Under Construction; Character Shop and premade characters are still missing. Details: [docs/NAVIGATION.md → Landmines](docs/NAVIGATION.md#4-landmines) and [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md).
 - The Posts classic template is a stub (issue #10); `/percfectposts` serves the Posts app instead. Posts/Comics AI falls back when Render's `GEMINI_MODEL` names a retired model.
-- Open issues: Stripe webhook secret (#42), payments ledger permissions (#43), xAI credits (#44), Spicy refunds (#45), credits unification (#46), CI red from `card_shop.py` (#47), branch cleanup (#48).
+- Open issues: Stripe webhook secret (#42), payments ledger permissions (#43), xAI credits (#44, no credits: SpicyAPI fallback), Spicy refunds (#45, fixed `32baaac`), credits unification (#46), CI from `card_shop.py` (#47, fixed `f666bc8`), branch cleanup (#48).
 
 ## Credits
 
