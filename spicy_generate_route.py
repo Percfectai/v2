@@ -275,6 +275,47 @@ def spicy_vault_balance():
     return {"ok": True, "balance": balance}
 
 
+@spicy_gen.route("/api/spicy/vault-saved-prompts", methods=["POST"])
+def spicy_vault_saved_prompts():
+    """The vault's Save / Saved prompt buttons, on the same saved_prompts list as PercfectAI.
+    JSON: {user_id, op: "list" | "save" | "delete", prompt_text?, prompt_type?, id?}"""
+    err = _vault_auth()
+    if err:
+        return err
+    d = request.get_json(silent=True) or {}
+    try:
+        user_id = int(d.get("user_id"))
+    except (TypeError, ValueError):
+        return {"status": "error", "message": "Missing details."}, 400
+    sb = getattr(current_app, "supabase", None)
+    if sb is None:
+        return {"status": "error", "message": "Please try again."}, 503
+    op = str(d.get("op") or "list")
+    try:
+        if op == "list":
+            res = (sb.table("saved_prompts").select("id,prompt_text,prompt_type,created_at")
+                   .eq("user_id", user_id).order("created_at", desc=True).limit(100).execute())
+            return {"status": "ok", "prompts": res.data or []}
+        if op == "save":
+            text = str(d.get("prompt_text") or "").strip()[:4000]
+            if not text:
+                return {"status": "error", "message": "Please enter a prompt to save"}, 400
+            dup = (sb.table("saved_prompts").select("id").eq("user_id", user_id)
+                   .eq("prompt_text", text).limit(1).execute())
+            if dup.data:
+                return {"status": "error", "message": "This prompt is already saved"}, 409
+            res = sb.table("saved_prompts").insert({"user_id": user_id, "prompt_text": text,
+                                                    "prompt_type": (str(d.get("prompt_type") or "")[:20] or None)}).execute()
+            return {"status": "ok", "id": (res.data or [{}])[0].get("id"), "message": "Prompt saved"}, 201
+        if op == "delete":
+            sb.table("saved_prompts").delete().eq("user_id", user_id).eq("id", int(d.get("id"))).execute()
+            return {"status": "ok"}
+    except Exception as e:
+        current_app.logger.exception("vault saved prompts failed")
+        return {"status": "error", "message": "Couldn't reach your saved prompts. Please try again."}, 500
+    return {"status": "error", "message": "Missing details."}, 400
+
+
 @spicy_gen.route("/api/spicy/vault-upload", methods=["POST"])
 def spicy_vault_upload():
     """A reference file from the vault, saved privately. Form: user_id, kind, file."""

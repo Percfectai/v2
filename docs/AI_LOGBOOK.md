@@ -373,3 +373,4 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 - New `static/js/photo_crop.js`: the Photos crop tool (load / use last result / drag / save PNG / clear). Its buttons called functions that never existed.
 - percfectstudios.html: `window.savePrompt = savePrompt` threw (no such function); now guarded.
 - Character page: Start building shows its price (1 credit; vault: the chosen Spicy photo model), Percfect Precision shows 5 credits. genCost honours window.pfCharGenCost (vault).
+- Vault saved prompts use the same saved_prompts list: POST /api/spicy/vault-saved-prompts {user_id, op list|save|delete}.
