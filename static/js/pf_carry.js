@@ -61,6 +61,24 @@
       if (sigOf(c) !== adapters[i]._sig) { adapters[i]._sig = sigOf(c); save(c); adapters.forEach(function (o) { if (o !== adapters[i]) apply(o, c); }); return; }
     }
   }, 800);
+  // Save the moment the page is leaving. The 800ms poll alone loses a prompt or
+  // reference added just before switching Photos <-> Videos (a full page load),
+  // which is exactly when carry matters most. Flush synchronously here.
+  function flushNow() {
+    if (applying || !adapters.length) return;
+    var best = null;
+    for (var i = 0; i < adapters.length; i++) {
+      var c = collect(adapters[i]);
+      if (sigOf(c) !== adapters[i]._sig) { adapters[i]._sig = sigOf(c); save(c); return; }
+      if (!best && (c.prompt || (c.refs && c.refs.length))) best = c;
+    }
+    if (best) save(best);
+  }
+  window.addEventListener('pagehide', flushNow);
+  window.addEventListener('beforeunload', flushNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flushNow();
+  });
   window.addEventListener('storage', function (e) {
     if (e.key !== KEY) return;
     var s = read();
