@@ -98,6 +98,7 @@ PHOTO_MODELS = [
 ]
 
 _BY_ID = {m["id"]: m for m in PHOTO_MODELS}
+WORDS_ONLY_MODELS = ("zs", "sd55")
 PAGE_MAX_REFS = 4  # photo slots on the Photos page in Spicy mode
 
 
@@ -174,8 +175,15 @@ def catalog(n_refs):
     [{"tier": 1, "label": "Tier 1", "models": [{id, name, short, usd, usd_text, credits, max_refs,
                                                   enabled, hint, via}]}]"""
     tiers = {}
+    n = max(0, int(n_refs or 0))
     for spec in PHOTO_MODELS:
+        # Owner 2026-12-08: words only shows just Z-Image Spicy and Seedream 5.5; with photos,
+        # only the models that can take that many photos. Anything that can't run is hidden.
+        if n == 0 and spec["id"] not in WORDS_ONLY_MODELS:
+            continue
         q = quote(spec["id"], n_refs)
+        if not q["ok"]:
+            continue
         tiers.setdefault(int(spec["tier"]), []).append({
             "id": spec["id"], "name": spec["name"], "short": spec["short"],
             "usd": q["usd"], "usd_text": _usd_text(q["usd"]), "credits": q["credits"],

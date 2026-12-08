@@ -79,7 +79,7 @@ def test_request_fields_match_spicyapi():
 
 def test_photo_codes_on_buttons_and_hints():
     import spicy_photo_models as pm
-    assert [m["short"] for t in pm.catalog(1) for m in t["models"]] == ["SD4.5", "ZS", "SD5.5", "Q", "Q2T", "Q3"]
+    assert [m["short"] for t in pm.catalog(1) for m in t["models"]] == ["SD4.5", "SD5.5", "Q", "Q2T", "Q3"]
     assert pm.quote("q3", 1)["credits"] == 12 == pm.quote("q3", 0)["credits"]
     assert pm.quote("q3", 0)["model"] == "alibaba/qwen-image-3.0/text-to-image" and pm.quote("q3", 3)["model"] == "alibaba/qwen-image-3.0/edit"
     assert pm.quote("q3", 3)["ok"] and not pm.quote("q3", 4)["ok"]

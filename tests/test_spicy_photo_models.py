@@ -38,11 +38,11 @@ def test_limits_and_needs_a_photo():
 def test_catalog_groups_tiers_and_hides_empty():
     cat = pm.catalog(1)
     assert [t["tier"] for t in cat] == [1, 2]
-    assert [m["id"] for m in cat[0]["models"]] == ["sd45", "zs", "sd55"]
+    assert [m["id"] for m in cat[0]["models"]] == ["sd45", "sd55"]
     assert [m["id"] for m in cat[1]["models"]] == ["qes", "q2t", "q3"]
     m = cat[1]["models"][1]
     assert m["usd_text"] == "$0.0144" and m["credits"] == 6 and m["name"] == "Qwen Image 2.1 Turbo"
-    assert cat[0]["models"][0]["usd_text"] == "$0.04" and cat[0]["models"][2]["usd_text"] == "$0.02"
+    assert cat[0]["models"][0]["usd_text"] == "$0.04" and cat[0]["models"][1]["usd_text"] == "$0.02"
     # a new tier is one table entry; a tier with no models never shows
     extra = {"id": "x9", "tier": 3, "name": "X", "short": "X", "edit": "a/b/edit", "edit_usd": 0.01,
              "t2i": None, "t2i_usd": 0, "t2i_name": "", "max_refs": 1, "min_refs": 1}
@@ -160,3 +160,10 @@ if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
             f(); print("PASS", n)
+
+
+def test_catalog_shows_only_models_that_fit_the_photos():
+    ids = lambda n: [m["id"] for t in pm.catalog(n) for m in t["models"]]
+    assert ids(0) == ["zs", "sd55"]
+    assert "zs" not in ids(1) and "qes" in ids(1)
+    assert "qes" not in ids(2)

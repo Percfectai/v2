@@ -126,9 +126,11 @@
     var cur = find(model);
     if (!cur || !cur.enabled) {
       // The pick can't run with these photos (needs a photo / too many photos): go back to the default.
-      pending = cur ? cur.hint : '';
-      model = DEF; global._photoModel = DEF;
-      try { localStorage.setItem(KEY, DEF); } catch (e) {}
+      // The pick isn't offered for this many photos: switch to the first one that is.
+      pending = '';
+      var first = (tiers[0] && tiers[0].models && tiers[0].models[0]) ? tiers[0].models[0].id : DEF;
+      model = first; global._photoModel = first;
+      try { localStorage.setItem(KEY, first); } catch (e) {}
       if (global.PercfectPrices) setTimeout(global.PercfectPrices.refresh, 0);
     }
     paint();
