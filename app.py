@@ -2189,6 +2189,11 @@ try:
     _card_shop.init_app(app)
 except Exception as _shop_err:
     app.logger.exception("card_shop init failed: %s", _shop_err)
+try:
+    import saved_prompts as _saved_prompts
+    _saved_prompts.init_app(app)
+except Exception as _prompts_err:
+    app.logger.exception("saved_prompts init failed: %s", _prompts_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)

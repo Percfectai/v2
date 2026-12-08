@@ -136,3 +136,17 @@ create table if not exists api_jobs (
 );
 
 create index if not exists api_jobs_user_idx on api_jobs(user_id);
+
+-- User saved prompts (site-wide, reusable across all generation types)
+create table if not exists saved_prompts (
+  id          bigserial primary key,
+  user_id     bigint not null references users(id) on delete cascade,
+  prompt_text text not null,
+  prompt_type text,                -- e.g. 'photos', 'videos', 'character', 'arena', 'posts' (optional, for filtering)
+  created_at  timestamptz default now(),
+  updated_at  timestamptz default now(),
+  unique(user_id, prompt_text)     -- prevent duplicate prompts per user
+);
+
+create index if not exists saved_prompts_user_idx on saved_prompts(user_id);
+create index if not exists saved_prompts_type_idx on saved_prompts(user_id, prompt_type);
