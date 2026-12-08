@@ -48,8 +48,6 @@ Notes for the builder (facts found on `main` 2026-12-08, not decisions):
 1. **Read before you start.** Read [../AGENTS.md](../AGENTS.md), the Generation providers section above, then at least the **latest 20 entries** below (and every entry for the lane you are touching). Also run `git log --oneline -15` — someone may have pushed since the last entry.
 2. **Log every change, in the same push.** One dated entry per change you push or open as a PR (code, config, Render env, Supabase SQL, docs), in the same commit or PR as the change. Also log any fact Nick tells you (prices, providers, rules) so the next agent knows it.
 3. **Newest at the top.** Add your entry directly under `## Entries`
-**2026-12-08** — New **Percfect Studios** page at `/studios/all` (`templates/studio_all.html`, route in `hub_pages.py`): Pics, Vids and Character merged into 3 tabs on one page; each tab changes the colors, settings and rules box. Uses the existing `/api/pics/*`, `/api/vids/*`, `/studios/percfectcharacter/generate-one` and polls `/studios/generation-job/<id>`. Old pages untouched.
-
 **2026-12-08** — Review of #52/#53: removed the duplicate `_grant_credits` added to `app.py` in #52 (it shadowed the race-safe `credit_wallet._grant_credits` already imported there; Stripe/promo/comics grants now all use the race-safe one). `/api/vault-library` now imports `SUPABASE_URL` from `app_shared`, not `app` (no importing `app` from blueprints).
 . Never edit or delete another agent's entry. To correct one, add a new entry that says what it corrects.
 4. **Use the template** (below). Every entry has: date + time (ET), agent, lane, what changed and why, files, commit / PR, status, how it was tested.

@@ -77,9 +77,3 @@ def credits_page():
     if not current_user.is_authenticated:
         return redirect(url_for("register", next="/credits"))
     return redirect(url_for("stripe_credits.buy_credits"))
-
-
-@hub_pages_bp.route("/studios/all")
-def all_in_one_studio():
-    """Percfect Studios: Pics · Vids · Character on one page (old pages stay)."""
-    return render_template("studio_all.html")
