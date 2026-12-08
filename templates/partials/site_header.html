@@ -6,8 +6,8 @@
       <a class="pf-chip" href="/credits"><span id="pfCredits">…</span>&nbsp;credits</a>
       <a class="pf-btn" href="/re-up">Re-Up</a>
     {% else %}
-      <a class="pf-btn pf-ghost" href="/login?next={{ request.path }}">Log in</a>
-      <a class="pf-btn" href="/register">Create account</a>
+      <a class="pf-btn pf-ghost" href="/register">Create account</a>
+      <a class="pf-btn" href="/login?next={{ request.path }}">Login</a>
     {% endif %}
   </div>
 </header>
@@ -21,3 +21,5 @@ window.addEventListener('pf:credits-changed',load);
 load();})();
 </script>
 {% endif %}
+
+<script src="/static/js/pf_library_tray.js?v=1" defer></script>

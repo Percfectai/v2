@@ -1,16 +1,18 @@
-/* One header on every page: logo left; credits + Re-Up (or Log in + Create account) right. */
+/* One header on every page (matches Percfect Studios): logo left; credits + Re-Up, or Create account + Login, right. */
 .pf-header{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;
-  height:64px;padding:0 clamp(12px,3vw,28px);background:rgba(4,9,13,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-  border-bottom:1px solid rgba(57,192,230,.22);font-family:"Rajdhani",system-ui,sans-serif;box-sizing:border-box}
+  height:72px;padding:0 clamp(12px,3vw,28px);background:rgba(4,9,13,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid rgba(57,192,230,.18);font-family:"Rajdhani",system-ui,sans-serif;box-sizing:border-box}
 .pf-header *{box-sizing:border-box}
 .pf-logo{display:flex;align-items:center;height:100%;text-decoration:none}
-.pf-logo img{height:44px;width:auto;max-width:min(220px,46vw);object-fit:contain;display:block}
-.pf-right{display:flex;align-items:center;gap:8px}
-.pf-chip,.pf-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;font-weight:700;font-size:.92rem;
-  text-decoration:none;white-space:nowrap;line-height:1;letter-spacing:.02em}
-.pf-chip{color:#bfefff;border:1px solid rgba(57,192,230,.4);background:rgba(57,192,230,.08)}
-.pf-chip:hover{border-color:#39c0e6;color:#fff}
-.pf-btn{color:#fff;background:linear-gradient(135deg,#39c0e6,#2b7fd4);border:0}
+.pf-logo img{height:52px;width:auto;max-width:min(220px,46vw);object-fit:contain;display:block;filter:drop-shadow(0 0 16px rgba(160,92,255,.55))}
+.pf-right{display:flex;align-items:center;gap:10px}
+.pf-chip,.pf-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:999px;font-weight:700;font-size:.95rem;
+  text-decoration:none;white-space:nowrap;line-height:1;letter-spacing:.04em}
+.pf-chip{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:400;font-size:.88rem;color:#39c0e6;border:1px solid #39c0e6;background:#0f1a26}
+.pf-chip::before{content:"";width:9px;height:9px;border-radius:50%;background:#39c0e6}
+.pf-chip:hover{color:#fff}
+.pf-btn{color:#07131f;background:linear-gradient(180deg,#ffeaa5,#e0a94e);border:0;box-shadow:0 0 18px rgba(224,169,78,.45)}
 .pf-btn:hover{filter:brightness(1.08)}
-.pf-btn.pf-ghost{background:transparent;border:1px solid rgba(57,192,230,.4);color:#bfefff}
-@media(max-width:420px){.pf-chip,.pf-btn{padding:0 10px;font-size:.84rem}.pf-logo img{height:38px}}
+.pf-btn.pf-ghost{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:400;font-size:.88rem;background:#0f1a26;border:1px solid #39c0e6;color:#39c0e6;box-shadow:none}
+.pf-btn.pf-ghost::before{display:none}
+@media(max-width:420px){.pf-chip,.pf-btn{padding:0 10px;font-size:.84rem}.pf-logo img{height:40px}}

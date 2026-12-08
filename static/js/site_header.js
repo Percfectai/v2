@@ -30,11 +30,12 @@
       .then(function (d) {
         right.innerHTML = d
           ? '<a class="pf-chip" href="/credits">' + Number(d.credits || 0).toLocaleString() + '&nbsp;credits</a><a class="pf-btn" href="/re-up">Re-Up</a>'
-          : '<a class="pf-btn pf-ghost" href="/login?next=' + next + '">Log in</a><a class="pf-btn" href="/register">Create account</a>';
+          : '<a class="pf-btn pf-ghost" href="/register">Create account</a><a class="pf-btn" href="/login?next=' + next + '">Login</a>';
       })
       .catch(function () {
-        right.innerHTML = '<a class="pf-btn pf-ghost" href="/login?next=' + next + '">Log in</a><a class="pf-btn" href="/register">Create account</a>';
+        right.innerHTML = '<a class="pf-btn pf-ghost" href="/register">Create account</a><a class="pf-btn" href="/login?next=' + next + '">Login</a>';
       });
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+  var t = document.createElement("script"); t.src = "/static/js/pf_library_tray.js?v=1"; t.defer = true; document.head.appendChild(t);
 })();
