@@ -5,9 +5,9 @@ Built by reading the code and the live `app.url_map` on branch `repo-tidy` (base
 ## ⛔ Normal vs Spicy boundary (one-way) — read first
 
 - Normal and Spicy are completely separate tracks and must never be mixed.
-- Mature content never appears on percfectai.com.
-- Spicy results always redirect to pornvault.si.
-- Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
+- Spicy content never appears on percfectai.com.
+- Spicy results always redirect to the spicy site.
+- Clean percfectai.com library assets MAY be used as references on the spicy site (clean-to-spicy references are allowed). The boundary is one-way only: nothing spicy or adult ever comes back onto percfectai.com.
 
 ## 0. How a request reaches code
 

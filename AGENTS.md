@@ -18,9 +18,9 @@ Read in this order (every session, no exceptions):
 ### ⛔ Normal vs Spicy boundary (one-way) — owner rule, 2026-12-08
 
 - Normal and Spicy are completely separate tracks and must never be mixed.
-- Mature content never appears on percfectai.com.
-- Spicy results always redirect to pornvault.si.
-- Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
+- Spicy content never appears on percfectai.com.
+- Spicy results always redirect to the spicy site.
+- Clean percfectai.com library assets MAY be used as references on the spicy site (clean-to-spicy references are allowed). The boundary is one-way only: nothing spicy or adult ever comes back onto percfectai.com.
 
 - **Nick has NO xAI credits.** Never blame xAI for a failure or ask him to top it up.
 - **Normal videos and images** try xAI direct, then **always fall back to SpicyAPI's xAI/Grok model** (Pics then Gemini). The fallback is what actually runs, so every fix must work on that path.
@@ -124,7 +124,7 @@ The route count should not drop unexpectedly (310 on 2026-12-08). `motion_analyz
 | Restored pages | Character studio, Arena, Support chat, API Keys restored 2026-12-06. Battle Cards and 3-D routes exist but show Under Construction (stub template / missing `.fbx`). Character Shop, Motion API and premade characters still missing. Motion and Tickets parked on purpose. | Logbook 2026-12-06, NAVIGATION → Landmines |
 | Branch cleanup | Merged/stale branches listed for owner approval. Don't delete branches yourself. | #48 |
 | Video credits | Reserved up front, race-safe, refunded on failure; admins never charged (`19201f3`). | Logbook 2026-12-08 |
-| Open items | Normal multi-photo video priced below SpicyAPI cost (192 vs ~231+ credits for 6 s); Normal Extend has no SpicyAPI fallback; `unify-credits` (GB-2) needs Supabase SQL; pornvault `spicy-actions` edge function must forward `tier_id`; Q3P offered, no answer; confirm `saved_prompts` table exists. | Logbook 2026-12-08 |
+| Open items | Normal multi-photo video priced below SpicyAPI cost (192 vs ~231+ credits for 6 s); Normal Extend has no SpicyAPI fallback; `unify-credits` (GB-2) needs Supabase SQL; the spicy site's `spicy-actions` edge function must forward `tier_id`; Q3P offered, no answer; confirm `saved_prompts` table exists. | Logbook 2026-12-08 |
 | Planned features | Prompt saver (floppy-disk save, book of saved prompts, AI wand on every prompt bar; test in Photos and Videos first). Spec and builder notes written, **not implemented**. Part of it (`saved_prompts.py`, PR #49) already exists. | Logbook → Planned features |
 | Gemini | Render's `GEMINI_MODEL` names a retired model; Posts/Comics fall back automatically. Update the env var when convenient. | Logbook 2026-12-06 |
 

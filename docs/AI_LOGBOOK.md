@@ -5,9 +5,9 @@
 ## ⛔ Normal vs Spicy boundary (one-way) — owner rule
 
 - Normal and Spicy are completely separate tracks and must never be mixed.
-- Mature content never appears on percfectai.com.
-- Spicy results always redirect to pornvault.si.
-- Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
+- Spicy content never appears on percfectai.com.
+- Spicy results always redirect to the spicy site.
+- Clean percfectai.com library assets MAY be used as references on the spicy site (clean-to-spicy references are allowed). The boundary is one-way only: nothing spicy or adult ever comes back onto percfectai.com.
 
 (Added 2026-12-08 at Nick's direction; see the clarification entry below for the 2026-12-06 pop-up line.)
 
@@ -39,7 +39,7 @@ Notes for the builder (facts found on `main` 2026-12-08, not decisions):
 - **Something already exists.** PR #49 (`f666bc8`, 2026-12-08 02:48 ET) added `saved_prompts.py` (blueprint at `/api/saved-prompts/list|save|delete/<id>`, 50-prompt cap, duplicate check), `static/js/saved-prompts-universal.js` (loaded from `templates/base.html`, wired to `#img-prompt` and `#vid-prompt` in `templates/percfectstudios.html`), and a `saved_prompts` table in `migrations/supabase_schema.sql` (`user_id` references `users(id)`, `unique(user_id, prompt_text)`). Audit and reuse or replace that; do not duplicate it. Whether that table exists in Supabase is still unconfirmed (open item), and the schema block has no RLS statements.
 - **Magic wand: nothing reusable for text prompts yet.** `/api/percfectposts/wand` (`percfect_posts_bp.py`) needs an `image_url` and the user's own connected AI keys (`WAND_PRIORITY` in `ai_providers.py`), and it is for Posts. The nearest text helper is `_xai_text` in `percfect_comics.py` (Gemini first, xAI backup; used by `/comics/api/rewrite`).
 - **Per-user locking must be server-side plus RLS.** Users live in the app's own `public.users` table, not Supabase Auth, so `auth.uid()` policies do nothing. Every query must be filtered by the logged-in session user id on the server, and the table should have RLS enabled with no anon policies so only the service role reaches it.
-- **Providers:** Nick has NO xAI credits. Do not use direct xAI for the wand; use Gemini or SpicyAPI (see Generation providers above), with a fallback. Decide whether the wand costs credits (default free unless Nick says otherwise). On Spicy bars the wand may write mature prompts; on Normal bars keep them non-mature.
+- **Providers:** Nick has NO xAI credits. Do not use direct xAI for the wand; use Gemini or SpicyAPI (see Generation providers above), with a fallback. Decide whether the wand costs credits (default free unless Nick says otherwise). On Spicy bars the wand may write spicy prompts; on Normal bars keep them non-spicy.
 
 ---
 
@@ -74,9 +74,14 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
-### 2026-12-08 03:30 ET · Haru · Spicy/Ops/Docs · CLARIFICATION of the 2026-12-06 20:55 ET entry ("Pop-up no longer sends people back to pornvault.si")
-- What / why: the old wording of that entry ("this site's Library") was ambiguous. It has been clarified in place to "pornvault.si's own Library". Checked against commit `789d12d`: the code compares `location.hostname` to `pornvault.si` (host check) and only then uses the relative `/library/` link, so the link stays on pornvault.si. On percfectai.com the pop-up behaviour is unchanged (it points to pornvault.si).
-- The rule (Nick's words), recorded for every agent: users on pornvault.si **can** reference assets from the main clean library on percfectai.com for spicy generations; clean-to-spicy references are allowed. The boundary is **one-way only**: no mature or spicy generated content may ever land on percfectai.com, and anything spicy that is generated gets redirected to pornvault.si.
+### 2026-12-08 03:35 ET · Haru · Ops/Docs · Docs: refer to the spicy site generically
+- What / why: at Nick's request, the spicy companion site's domain is no longer named in the agent docs; they say "the spicy site" instead. The word "mature" is also replaced with "spicy" or "adult". Meaning unchanged. Docs only, no application code.
+- Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `docs/NAVIGATION.md`
+- Status: DOCS ONLY
+
+### 2026-12-08 03:30 ET · Haru · Spicy/Ops/Docs · CLARIFICATION of the 2026-12-06 20:55 ET entry ("Pop-up no longer sends people back to the spicy site")
+- What / why: the old wording of that entry ("this site's Library") was ambiguous. It has been clarified in place to "the spicy site's own Library". Checked against commit `789d12d`: the code compares `location.hostname` to the spicy site's domain (host check) and only then uses the relative `/library/` link, so the link stays on the spicy site. On percfectai.com the pop-up behaviour is unchanged (it points to the spicy site).
+- The rule (Nick's words), recorded for every agent: users on the spicy site **can** reference assets from the main clean library on percfectai.com for spicy generations; clean-to-spicy references are allowed. The boundary is **one-way only**: no spicy or adult generated content may ever land on percfectai.com, and anything spicy that is generated gets redirected to the spicy site.
 - Also added: a "Normal vs Spicy boundary (one-way)" rule at the top of `AGENTS.md` (§0), `docs/NAVIGATION.md` and this logbook.
 - Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `docs/NAVIGATION.md` (docs only; no application code)
 - Status: DOCS ONLY
@@ -148,7 +153,7 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 - Files: `spicy_video_models.py`, `spicy_photo_models.py`, `price_route.py`, `spicy_generate_route.py`, `studio_jobs_spicy.py`, `static/js/spicy_video_tiers.js`, `static/js/spicy_photo_tiers.js`, `static/js/price_labels.js`, `static/js/spicy_mode.js`, `templates/percfectstudios.html`, tests
 - Commit / PR: `79544d4`, `ed6d19b`, `d463d10`
 - Status: MERGED
-- Open: the pornvault `spicy-actions` edge function must forward `tier_id`, or pornvault.si requests ignore the chosen tier.
+- Open: the spicy site's `spicy-actions` edge function must forward `tier_id`, or the spicy site's requests ignore the chosen tier.
 
 ### 2026-12-06 21:16 ET · fix worker · Spicy · Photo tiers
 - What / why: named photo models with a server table, allow-list, routing and quotes, plus a tier picker on the Photos page (code, dollars, credits, photo limit). **Tier 1:** SD4.5 (Seedream 4.5, **default**, 16 credits), SD5.5 (8) · **Tier 2:** Q (Qwen Edit Spicy, 16), Q2T (Qwen 2.1 Turbo, 6), Q3 (12, added 21:58). Pricing: provider cost rounded up to the cent × 4 credits per cent. Also fixed a Spicy refund that didn't write the balance.
@@ -156,8 +161,8 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 - Commit / PR: `e386343`, `f9b792a`
 - Status: MERGED
 
-### 2026-12-06 20:55 ET · fix worker · Spicy · Pop-up no longer sends people back to pornvault.si
-- What / why: on pornvault.si, the 'creation is ready' pop-up and vault notes now point to pornvault.si's own Library instead of redirecting to pornvault.si again (host check).
+### 2026-12-06 20:55 ET · fix worker · Spicy · Pop-up no longer sends people back to the spicy site
+- What / why: on the spicy site, the 'creation is ready' pop-up and vault notes now point to the spicy site's own Library instead of redirecting to the spicy site again (host check).
 - Files: `static/js/spicy_buttons_fix.js`, `static/js/spicy_mode.js`
 - Commit / PR: `789d12d`
 - Status: MERGED
