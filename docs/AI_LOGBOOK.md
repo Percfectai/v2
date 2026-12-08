@@ -27,6 +27,42 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+## Open Issues and Missing Tracking (2026-12-08 ET)
+
+From a read-through of the last 50 commits on `main` (416f1e6, 2026-12-05 14:37 ET, to dd21fe2, 2026-12-08 03:21 ET). These are open findings. Nothing here has been fixed yet.
+
+1. **Normal track not documented as its own track.** `docs/NAVIGATION.md` documents the Spicy track but not the Normal one. It is missing:
+   - regular task handlers: `studio_task_handlers.py`
+   - studio jobs queue: `studio_enqueue.py` and `studio_jobs.py`
+   - studios hub: `studios_hub.py` (`/percfectstudios/generate-image|generate-batch|generate-video|extend-video`)
+   - pics and vids routes: `percfect_pics.py`, `percfect_vids.py`
+   - direct xAI: `arena.py` (`generate_image_xai`, `generate_video_xai`), keys in `xai_keys.py`
+2. **Fallback gaps** (all in `studio_task_handlers.py`):
+   - Only single photos (`handle_image`, `0caed01`: xAI → SpicyAPI Grok → Gemini) and Normal videos (`handle_video`, `93093f7`: xAI → SpicyAPI Grok Imagine Video 1.5) fall back to SpicyAPI's Grok.
+   - Characters (`handle_character_*` → `_generate_character_xai` → `arena.generate_image_xai`): xAI, then Gemini. No SpicyAPI.
+   - Arena, spin, fight and extend (`handle_arena`, `handle_spin`, `handle_fight`, `handle_extend` → `arena.generate_video_xai`): xAI only, no fallback.
+   - Batch and trading cards (`handle_batch`, `handle_trading_card` → `_generate_photo_xai`): xAI, then Gemini. No SpicyAPI.
+   - Posts (`percfect_posts_studio.py`, `percfect_posts_bp.py`): text only (Gemini, then xAI chat). No image or video path.
+3. **Battle Cards shown as parked, but it is public.** `docs/NAVIGATION.md` (Cards section and landmine 2) says it renders under construction. It has been public since `60cbe29` (2026-12-06 18:24 ET). `card_studio.py` `/studios/battle-cards` renders `battle_cards.html`.
+4. **`studio_legacy_helpers.py` listed as unused.** NAVIGATION landmine 5 calls it unregistered or unimported. It is loaded on demand through `_HELPER_MODULES` / `_AppResolver` in `studio_task_handlers.py` (`2960189`). That commit's message says "WIP (not pushed)", but it is on `main`.
+5. **Entry times that don't match the commits** (entries below; times are ET):
+   - "Refer to the spicy site generically", stamped 03:35. Commit `dd21fe2` is at 03:21.
+   - "CLARIFICATION of the 2026-12-06 20:55 entry", stamped 03:30. Commits `375ece2` (03:19) and `7a8545c` (03:20).
+   - "Prompt saver written up", stamped 03:25. Commit `c997598` is at 03:17.
+   - "PR #41 is LIVE", stamped 03:15. Commit `19d6f08` is at 03:14.
+   - "Logbook goes live on main", no time given. The merge commit `b7891d8` is at 03:11 on 2026-12-08.
+   - Dec 6 "Logbook, handoffs archive", stamped 18:40. Commit `0fb53e9` is at 18:21.
+   - Dec 6 "AGENTS.md, NAVIGATION.md, ROUTES.md", stamped 17:30. Commit `f4c2080` is at 17:42.
+6. **Saved prompts (`f666bc8`, PR #49) missing from NAVIGATION and not site-wide.**
+   - Code: `saved_prompts.py` (`/api/saved-prompts/list|save|delete/<id>`, init block in `app.py`), `static/js/saved-prompts-universal.js` (loaded on every page by `templates/base.html`), `saved_prompts` table in `migrations/supabase_schema.sql`.
+   - Only `#img-prompt` and `#vid-prompt` in `templates/percfectstudios.html` are wired (Photos and Videos). Characters, arena and posts are not, although the commit message says they are.
+7. **RULE: Normal generation stays on the Normal track.**
+   - All Normal generation (direct xAI, the fallback, or xAI through SpicyAPI) lives only in the regular studio jobs (`studio_enqueue.py`, `studio_jobs.py`) and the regular task handlers (`studio_task_handlers.py`).
+   - It never goes in the spicy routes (`spicy_generate_route.py`), the spicy callback (`spicy_callback.py`), or the Spicy task handlers (`studio_jobs_spicy.py`).
+8. **The direct xAI balance is empty for now** (as of 2026-12-08). Nicholas may refill it. The SpicyAPI fallback applies whenever the balance is empty or a call fails.
+
+---
+
 ## Planned features — not built yet (specs and handoffs)
 
 ### Prompt saver (spec in Nick's words) — NOT IMPLEMENTED YET
@@ -73,6 +109,13 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 ---
 
 ## Entries
+
+### 2026-12-08 03:36 ET · Haru · Ops/Docs · Open Issues and Missing Tracking section
+- What / why: Nicholas asked for the findings from the 50-commit read-through to be recorded. Added the "Open Issues and Missing Tracking" section near the top of this file. It lists findings only and fixes nothing.
+- Files: `docs/AI_LOGBOOK.md`
+- Commit / PR: branch `docs-open-issues` (PR for Nicholas's review)
+- Status: PR (docs only, not merged)
+- Tested: n/a (docs only)
 
 ### 2026-12-08 03:35 ET · Haru · Ops/Docs · Docs: refer to the spicy site generically
 - What / why: at Nick's request, the spicy companion site's domain is no longer named in the agent docs; they say "the spicy site" instead. The word "mature" is also replaced with "spicy" or "adult". Meaning unchanged. Docs only, no application code.
