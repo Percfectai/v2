@@ -29,6 +29,12 @@
       <div class="photos-board" id="img-panel">
 
         <div class="photos-col photos-col-prompt" id="photo-prompt-wrap">
+          <div class="prompt-controls" style="display:flex;gap:0.5rem;margin-bottom:0.5rem;align-items:center;">
+            <button type="button" class="prompt-save-btn" id="img-save-prompt" onclick="savePrompt('img')" title="Save this prompt" style="font-size:0.85rem;padding:0.4rem 0.8rem;border:1px solid var(--border);background:var(--bg-2);color:var(--text);border-radius:4px;cursor:pointer;flex-shrink:0;">💾 Save</button>
+            <button type="button" class="prompt-list-btn" id="img-prompts-toggle" onclick="togglePromptList('img')" title="Show saved prompts" style="font-size:0.85rem;padding:0.4rem 0.8rem;border:1px solid var(--border);background:var(--bg-2);color:var(--text);border-radius:4px;cursor:pointer;flex-shrink:0;">📋 Saved</button>
+            <span id="img-prompts-count" style="font-size:0.75rem;color:var(--text-muted);margin-left:auto;"></span>
+          </div>
+          <div class="saved-prompts-list" id="img-prompts-list" style="display:none;max-height:200px;overflow-y:auto;margin-bottom:0.5rem;border:1px solid var(--border);border-radius:4px;background:var(--bg-2);"></div>
           <textarea class="form-control photos-prompt" id="img-prompt" rows="4"
             placeholder="Describe / paste…"
             aria-label="Prompt"></textarea>
@@ -160,11 +166,17 @@
       <div class="photos-board videos-board videos-board-gen" id="vid-panel">
 
         <div class="photos-col photos-col-prompt" id="vid-prompt-col">
+          <div class="prompt-controls" style="display:flex;gap:0.5rem;margin-bottom:0.5rem;align-items:center;">
+            <button type="button" class="prompt-save-btn" id="vid-save-prompt" onclick="savePrompt('vid')" title="Save this prompt" style="font-size:0.85rem;padding:0.4rem 0.8rem;border:1px solid var(--border);background:var(--bg-2);color:var(--text);border-radius:4px;cursor:pointer;flex-shrink:0;">💾 Save</button>
+            <button type="button" class="prompt-list-btn" id="vid-prompts-toggle" onclick="togglePromptList('vid')" title="Show saved prompts" style="font-size:0.85rem;padding:0.4rem 0.8rem;border:1px solid var(--border);background:var(--bg-2);color:var(--text);border-radius:4px;cursor:pointer;flex-shrink:0;">📋 Saved</button>
+            <span id="vid-prompts-count" style="font-size:0.75rem;color:var(--text-muted);margin-left:auto;"></span>
+            <button type="button" class="vid-clear-btn" id="vid-clear-prompt" onclick="clearVidPrompt()" title="Clear prompt" style="font-size:0.85rem;padding:0.4rem 0.8rem;border:1px solid var(--border);background:var(--bg-2);color:var(--text);border-radius:4px;cursor:pointer;flex-shrink:0;">Clear</button>
+          </div>
+          <div class="saved-prompts-list" id="vid-prompts-list" style="display:none;max-height:200px;overflow-y:auto;margin-bottom:0.5rem;border:1px solid var(--border);border-radius:4px;background:var(--bg-2);"></div>
           <div class="vid-prompt-wrap">
             <textarea class="form-control photos-prompt" id="vid-prompt" rows="5"
               placeholder="Describe / paste…"
               aria-label="Video prompt"></textarea>
-            <button type="button" class="vid-clear-btn" id="vid-clear-prompt" onclick="clearVidPrompt()" title="Clear prompt">Clear</button>
           </div>
           <div class="style-chips photos-split-chips duration-chips" id="vid-duration-chips" role="group" aria-label="Generate seconds">
             <span class="style-chip active" onclick="setDuration(this,6)">6s</span>
@@ -4544,6 +4556,152 @@ document.addEventListener("DOMContentLoaded", () => {
   try { applyExtendHandoff(); } catch (_e) {}
 });
 
+/* ── Saved Prompts ────────────────────────────────────── */
+const SAVED_PROMPTS_MAX = 25;
+
+function getSavedPromptsKey(mode) {
+  return `savedPrompts_${mode}`;
+}
+
+function getStoredPrompts(mode) {
+  try {
+    const key = getSavedPromptsKey(mode);
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored) : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+function setStoredPrompts(mode, prompts) {
+  try {
+    const key = getSavedPromptsKey(mode);
+    localStorage.setItem(key, JSON.stringify(prompts));
+  } catch (_e) {
+    console.error('Failed to save prompts to localStorage', _e);
+  }
+}
+
+function savePrompt(mode) {
+  const promptEl = document.getElementById(`${mode}-prompt`);
+  if (!promptEl) return;
+  const promptText = (promptEl.value || '').trim();
+  if (!promptText) {
+    alert('Please enter a prompt to save');
+    return;
+  }
+  const prompts = getStoredPrompts(mode);
+  const existing = prompts.find(p => p.text === promptText);
+  if (existing) {
+    alert('This prompt is already saved');
+    return;
+  }
+  prompts.unshift({ text: promptText, timestamp: Date.now() });
+  if (prompts.length > SAVED_PROMPTS_MAX) {
+    prompts.pop();
+  }
+  setStoredPrompts(mode, prompts);
+  updatePromptCount(mode);
+  showToast(`${mode === 'img' ? 'Photo' : 'Video'} prompt saved!`);
+  if (document.getElementById(`${mode}-prompts-list`).style.display !== 'none') {
+    renderPromptList(mode);
+  }
+}
+
+function loadPrompt(mode, promptText) {
+  const promptEl = document.getElementById(`${mode}-prompt`);
+  if (!promptEl) return;
+  promptEl.value = promptText;
+  promptEl.focus();
+  if (document.getElementById(`${mode}-prompts-list`)) {
+    document.getElementById(`${mode}-prompts-list`).style.display = 'none';
+    document.getElementById(`${mode}-prompts-toggle`).textContent = `📋 Saved`;
+  }
+}
+
+function deletePrompt(mode, promptText) {
+  const prompts = getStoredPrompts(mode);
+  const filtered = prompts.filter(p => p.text !== promptText);
+  setStoredPrompts(mode, filtered);
+  updatePromptCount(mode);
+  renderPromptList(mode);
+  showToast('Prompt deleted');
+}
+
+function renderPromptList(mode) {
+  const listEl = document.getElementById(`${mode}-prompts-list`);
+  if (!listEl) return;
+  const prompts = getStoredPrompts(mode);
+  listEl.innerHTML = '';
+  if (prompts.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'padding:1rem;color:var(--text-muted);text-align:center;font-size:0.85rem;';
+    empty.textContent = 'No saved prompts yet';
+    listEl.appendChild(empty);
+    return;
+  }
+  prompts.forEach((prompt, idx) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display:flex;gap:0.5rem;align-items:flex-start;padding:0.75rem;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.2s;';
+    item.onmouseover = () => { item.style.background = 'var(--bg-3,rgba(255,255,255,0.05))'; };
+    item.onmouseout = () => { item.style.background = ''; };
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.style.cssText = 'flex:1;text-align:left;border:none;background:none;color:var(--text);cursor:pointer;padding:0;line-height:1.3;word-break:break-word;font-size:0.85rem;';
+    preview.textContent = prompt.text.substring(0, 100) + (prompt.text.length > 100 ? '…' : '');
+    preview.onclick = () => loadPrompt(mode, prompt.text);
+    preview.title = prompt.text;
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.style.cssText = 'flex-shrink:0;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:0.9rem;padding:0;width:1.5rem;height:1.5rem;display:flex;align-items:center;justify-content:center;';
+    deleteBtn.textContent = '✕';
+    deleteBtn.title = 'Delete';
+    deleteBtn.onclick = (e) => { e.stopPropagation(); deletePrompt(mode, prompt.text); };
+    item.appendChild(preview);
+    item.appendChild(deleteBtn);
+    listEl.appendChild(item);
+  });
+}
+
+function togglePromptList(mode) {
+  const listEl = document.getElementById(`${mode}-prompts-list`);
+  const toggleBtn = document.getElementById(`${mode}-prompts-toggle`);
+  if (!listEl || !toggleBtn) return;
+  if (listEl.style.display === 'none') {
+    renderPromptList(mode);
+    listEl.style.display = 'block';
+    toggleBtn.textContent = '📋 Saved ▲';
+  } else {
+    listEl.style.display = 'none';
+    toggleBtn.textContent = '📋 Saved';
+  }
+}
+
+function updatePromptCount(mode) {
+  const countEl = document.getElementById(`${mode}-prompts-count`);
+  if (!countEl) return;
+  const count = getStoredPrompts(mode).length;
+  countEl.textContent = count > 0 ? `(${count})` : '';
+}
+
+function initSavedPrompts() {
+  updatePromptCount('img');
+  updatePromptCount('vid');
+}
+
+function showToast(message) {
+  const existing = document.getElementById('prompt-save-toast');
+  if (existing) existing.remove();
+  const toast = document.createElement('div');
+  toast.id = 'prompt-save-toast';
+  toast.style.cssText = 'position:fixed;bottom:2rem;right:2rem;background:var(--accent);color:white;padding:0.75rem 1.5rem;border-radius:4px;z-index:1000;font-size:0.85rem;animation:slideIn 0.3s ease;';
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2000);
+}
+
+document.addEventListener('DOMContentLoaded', initSavedPrompts);
+
 // Corner library must call these — attach after all defs exist
 window.vidAddUrl = vidAddUrl;
 window.vidPlaceRef = vidPlaceRef;
@@ -4555,5 +4713,8 @@ window.photoFirstEmpty = typeof photoFirstEmpty === 'function' ? photoFirstEmpty
 window.ensureAnimatePrompt = ensureAnimatePrompt;
 window.updateVidCostUI = updateVidCostUI;
 window.sendToVideo = sendToVideo;
+window.savePrompt = savePrompt;
+window.loadPrompt = loadPrompt;
+window.togglePromptList = togglePromptList;
 </script>
 {% endblock %}
