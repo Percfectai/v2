@@ -374,3 +374,5 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 - percfectstudios.html: `window.savePrompt = savePrompt` threw (no such function); now guarded.
 - Character page: Start building shows its price (1 credit; vault: the chosen Spicy photo model), Percfect Precision shows 5 credits. genCost honours window.pfCharGenCost (vault).
 - Vault saved prompts use the same saved_prompts list: POST /api/spicy/vault-saved-prompts {user_id, op list|save|delete}.
+## 2026-12-08 — Home: Create -> Studios; Productions moved to Build
+- home/index.html: Create button now "Studios" -> /studios/all. build-hub: Productions tile added (2x2 grid).
