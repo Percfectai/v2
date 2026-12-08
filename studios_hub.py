@@ -677,7 +677,7 @@ def vault_library():
                 signed = supabase.storage.from_("private-library-media").create_signed_url(sp, 6 * 3600)
                 url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
                 if url and not url.startswith("http"):
-                    from app import SUPABASE_URL
+                    from app_shared import SUPABASE_URL
                     base = (SUPABASE_URL or "").rstrip("/")
                     url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
             except Exception:
