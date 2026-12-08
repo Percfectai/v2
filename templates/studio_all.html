@@ -66,11 +66,19 @@ function fit(f){try{const d=f.contentDocument;if(!d||!d.body)return;f.style.heig
 function show(m){const d=M[m];document.body.dataset.m=m;$("title").textContent=d.t;$("tag").textContent=d.tag;
  document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m==m));
  if(!frames[m]){const f=document.createElement("iframe");f.src=d.src;f.title=d.t;f.onload=()=>{fit(f);try{
+   const loc=f.contentWindow.location,path=loc.pathname;
+   if(/\/login/.test(path)){location.href="/login?next=/studios/all";return}
+   const want=new URL(d.src,location.origin).pathname;
+   if(path!==want){ // page navigated itself (Animate → videos, not enough credits → Buy Credits)
+     const to=/videos/.test(path)?"videos":/photos/.test(path)?"pictures":/percfectcharacter/.test(path)?"characters":null;
+     if(to){ if(to!==m){f.src=d.src;frames[to]&&(frames[to].src=M[to].src+(loc.search.includes("animate")?"&animate=1":""));show(to)} }
+     else {location.href=loc.href;return}
+   }
    const ro=new ResizeObserver(()=>fit(f));ro.observe(f.contentDocument.body);
    f.contentWindow.addEventListener("click",()=>setTimeout(credits,4000));
    // inside links that leave the studio open in the main window
    f.contentDocument.addEventListener("click",e=>{const a=e.target.closest("a[href]");if(a&&!a.target&&a.origin==location.origin&&!a.getAttribute("href").startsWith("#")){e.preventDefault();location.href=a.href}},true);
-   if(/\/login/.test(f.contentWindow.location.pathname))location.href="/login?next=/studios/all";}catch(e){}};
+   }catch(e){}};
   $("stage").appendChild(f);frames[m]=f}
  for(const k in frames)frames[k].classList.toggle("on",k==m);
  $("rules").innerHTML="<h3>RULES</h3><ul>"+d.rules.map(r=>"<li>"+r+"</li>").join("")+"</ul>";
