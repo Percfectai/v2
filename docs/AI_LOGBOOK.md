@@ -12,7 +12,7 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 - SpicyAPI model catalog: https://spicyapi.ai/api/agent. Model ids, prices and tiers live in `spicy_photo_models.py` and `spicy_video_models.py`, served to the pages by `/api/price`.
 - **Pricing rule:** provider cost rounded **up** to the nearest cent, at **4 credits per cent** ($0.01 = 4 credits).
 - Customers never see provider names (AGENTS.md rule 20).
-- **Code check (Haru, 2026-12-08):** the image path has this fallback (`studio_task_handlers.handle_image` → `_generate_photo_spicyapi_xai` → Gemini). I could not find a SpicyAPI xAI fallback in the normal *video* path (`handle_video` / `studios_hub.py` / `arena.py` call xAI directly). If a normal video fails, the missing fallback is the bug to fix, not xAI.
+- **Where the fallback lives:** images: `studio_task_handlers.handle_image` → `_generate_photo_spicyapi_xai` → Gemini. Normal videos: `_generate_video_spicyapi_xai` (SpicyAPI Grok Imagine Video 1.5; 2+ photos = reference-to-video with `@image1..` tags, max 7; 1 photo = image-to-video; none = text-to-video), added 2026-12-08 `93093f7`.
 
 ---
 
@@ -53,6 +53,12 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 - Commit / PR: PR #41
 - Status: MERGED (deploy check logged in the next entry)
 - Tested: compileall/py_compile OK; pyflakes undefined names: none; `pytest -q tests` 63 passed on both `main` and the branch; import smoke test 310 routes on both. File moves re-checked against today's `main`: nothing imports or loads `percfect_site_upload.py`, `routes/3d_characters.py`, `components/ArenaBattleGenerator.jsx`, `supabase_schema.sql` (now `migrations/`, includes main's new `saved_prompts` table) or the deleted `.js.bak`; remaining `HANDOFFS` mentions in code are comments, plus `card_stamp.py`'s catalog path, which stays.
+
+### 2026-12-08 03:08 ET · Haru (PercfectAI) · Pics/Vids · ⚠️ SHARED studio_task_handlers.py · Normal videos fall back to SpicyAPI's Grok model
+- What / why: when xAI direct fails (402 / no credits / any error), normal videos now go to SpicyAPI's Grok Imagine Video 1.5 with the same key rotation as Pics. 2+ photos → reference-to-video with every photo (max 7) and `@image1..` tags; 1 photo → image-to-video; none → text-to-video. Before this, normal videos had no SpicyAPI fallback.
+- Files: `studio_task_handlers.py`, `tests/test_video_spicyapi_fallback.py`, `tests/test_video_credit_reservation.py`
+- Commit / PR: `93093f7`
+- Status: MERGED
 
 ### 2026-12-08 ET · owner rule · All lanes · Look changes need Nick's preview approval first
 - What / why: Nick (2026-12-07): any front-end or page-look change (layout, styling, header behaviour, fonts, redesigns) must be shown to him as previews or screenshots first and **not pushed live until he approves**. Functional bug fixes may still ship. Don't waste his photo/video generations or Grok usage on previews (two tries max).
