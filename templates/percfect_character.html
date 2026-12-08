@@ -837,6 +837,8 @@ function firstEmptySlot(){
 }
 function genCost(){
   // Regular Generate: 1 credit flat (ref free). Percfect Precision: 5 (separate path).
+  // Spicy Characters (vault) set pfCharGenCost to the chosen photo model's price.
+  if (typeof window.pfCharGenCost === 'function') return window.pfCharGenCost();
   return 1;
 }
 function sourceMode(){ return hasPhoto() ? 'upload' : 'describe'; }
@@ -856,7 +858,10 @@ function descriptionForApi(raw){
 }
 function updateGenCostUI(){
   const lab = document.getElementById('gen-btn-label');
-  if(lab) lab.textContent = 'Start building';
+  const c = genCost();
+  if(lab) lab.textContent = 'Start building · ' + c + (c === 1 ? ' credit' : ' credits');
+  const pb = document.getElementById('super-accuracy-main-btn');
+  if(pb) pb.textContent = 'Percfect Precision · ' + SUPER_ACCURACY_COST + ' credits';
   const make = document.getElementById('make-char-btn');
   if(make) make.textContent = 'Make it a character? (' + PACK_COST + ') · 360 + 4 clean stills';
 }
