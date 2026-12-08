@@ -257,9 +257,6 @@ def _spicyapi_check_http(r, body: dict):
 
 def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout: float, requests_mod, sleep) -> str:
     """One key, one task. Returns the image URL; raises _SpicyKeyRejected or Exception."""
-    import time as _t
-    import uuid as _uuid
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     inp = {"prompt": prompt}
     ar = _spicyapi_aspect(aspect_ratio)
     if ar:
@@ -269,6 +266,15 @@ def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout:
         inp["image_urls"] = refs[:_SPICYAPI_EDIT_MAX_REFS]
     else:
         model = SPICYAPI_XAI_T2I_MODEL
+    return _spicyapi_run_task(key, model, inp, timeout, requests_mod, sleep)
+
+
+def _spicyapi_run_task(key: str, model: str, inp: dict, timeout: float, requests_mod, sleep) -> str:
+    """Create one SpicyAPI task with this key and wait for it. Returns the first asset URL;
+    raises _SpicyKeyRejected (try the next key) or Exception (final)."""
+    import time as _t
+    import uuid as _uuid
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     deadline = _t.time() + timeout
     h = dict(headers, **{"Idempotency-Key": str(_uuid.uuid4())})
     try:
@@ -316,6 +322,86 @@ def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout:
     if url:
         return url
     raise Exception(f"SpicyAPI xAI task {_state(task)}: {task.get('errorCode') or ''} {task.get('errorMessage') or ''}".strip()[:300])
+
+
+# ── Normal Videos fallback: SpicyAPI's xAI (Grok Imagine Video 1.5) ─────────────
+# The owner has no xAI credits, so for Normal videos THIS is the working path; xAI direct is tried first only
+# because it is first in line. Request shapes from https://spicyapi.ai/models/grok-imagine-video-1-5 (2026-12-08):
+#   0 photos  -> text-to-video       {prompt, duration_seconds 1-15, resolution 480p/720p/1080p, aspect_ratio}
+#   1 photo   -> image-to-video      {prompt, image_url, ...; aspect "auto" allowed}
+#   2+ photos -> reference-to-video  {prompt, reference_image_urls (1-7), resolution 480p/720p, aspect 16:9/9:16/1:1/3:2/2:3}
+# SpicyAPI's Grok names the photos @image1, @image2 ... in upload order (1-based). The site's prompt carries
+# 1-based <IMAGE_N> tags (image_ref_tags / _align_photo_prompt_and_refs), so <IMAGE_1> -> @image1. (xAI direct is
+# 0-based; that shift is done only inside arena.generate_video_xai and never reaches this prompt.)
+SPICYAPI_XAI_VIDEO_T2V = "xai/grok-imagine-video-1.5/text-to-video"
+SPICYAPI_XAI_VIDEO_I2V = "xai/grok-imagine-video-1.5/image-to-video"
+SPICYAPI_XAI_VIDEO_R2V = "xai/grok-imagine-video-1.5/reference-to-video"
+SPICYAPI_XAI_VIDEO_MAX_REFS = 7
+SPICYAPI_XAI_VIDEO_TIMEOUT = 480  # the job reaper gives up at 15 min
+_SPICYAPI_VIDEO_ASPECTS = ("16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3")
+_SPICYAPI_R2V_ASPECTS = ("16:9", "9:16", "1:1", "3:2", "2:3")
+
+
+def spicyapi_grok_tags(prompt: str) -> str:
+    """<IMAGE_N> (1-based) -> @imageN, the way SpicyAPI's Grok video reference model names the photos."""
+    return _re.sub(r"<IMAGE_(\d+)>", lambda m: "@image%d" % max(1, int(m.group(1))), prompt or "")
+
+
+def spicyapi_xai_video_request(prompt: str, image_url=None, reference_images=None, duration=6,
+                               resolution="480p", aspect_ratio="") -> tuple:
+    """(model, input) for SpicyAPI's Grok video, with every reference photo in the shape that model takes."""
+    refs = [u for u in (reference_images or []) if u]
+    secs = max(1, min(15, int(duration or 6)))
+    res = resolution if resolution in ("480p", "720p") else "480p"
+    ar = (aspect_ratio or "").strip()
+    if len(refs) >= 2:
+        model = SPICYAPI_XAI_VIDEO_R2V
+        inp = {"prompt": spicyapi_grok_tags(prompt) or "animate these", "reference_image_urls": refs[:SPICYAPI_XAI_VIDEO_MAX_REFS],
+               "duration_seconds": secs, "resolution": res}
+        if ar in _SPICYAPI_R2V_ASPECTS:
+            inp["aspect_ratio"] = ar
+        return model, inp
+    one = image_url or (refs[0] if refs else None)
+    if one:
+        inp = {"prompt": spicyapi_grok_tags(prompt) or "animate this", "image_url": one, "duration_seconds": secs,
+               "resolution": res, "aspect_ratio": ar if ar in _SPICYAPI_VIDEO_ASPECTS else "auto"}
+        return SPICYAPI_XAI_VIDEO_I2V, inp
+    inp = {"prompt": prompt, "duration_seconds": secs, "resolution": res}
+    if ar in _SPICYAPI_VIDEO_ASPECTS:
+        inp["aspect_ratio"] = ar
+    return SPICYAPI_XAI_VIDEO_T2V, inp
+
+
+def _generate_video_spicyapi_xai(a, prompt: str, image_url=None, reference_images=None, duration=6,
+                                 resolution="480p", aspect_ratio="", log=None, requests_mod=None, sleep=None) -> dict:
+    """Same key pool and rules as the Pics fallback. Returns {"url", "provider", "key_label", "model"}."""
+    import time as _t
+    if requests_mod is None:
+        import requests as requests_mod
+    sleep = sleep or _t.sleep
+    pool = load_spicyapi_keys()
+    if not pool:
+        raise RuntimeError("No SpicyAPI keys configured")
+
+    def _pub(u):
+        try:
+            return a._public_image_url_for_xai(u) if hasattr(a, "_public_image_url_for_xai") else u
+        except Exception:
+            return u
+    refs = [_pub(u) for u in (reference_images or []) if u]
+    one = _pub(image_url) if image_url else None
+    model, inp = spicyapi_xai_video_request(prompt, one, refs, duration, resolution, aspect_ratio)
+    last = None
+    for _ in range(len(pool)):
+        label, key = next_spicyapi_key()
+        try:
+            url = _spicyapi_run_task(key, model, inp, SPICYAPI_XAI_VIDEO_TIMEOUT, requests_mod, sleep)
+            return {"url": url, "provider": "spicyapi-xai", "key_label": label, "model": model}
+        except _SpicyKeyRejected as e:
+            last = e
+            if log:
+                log.warning("video spicyapi-xai key=%s rejected (%s); trying next key", label, e)
+    raise Exception(f"All SpicyAPI keys failed: {last}")
 
 
 def _generate_photo_spicyapi_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", log=None,
@@ -601,19 +687,42 @@ def handle_video(user_id: int, payload: dict) -> dict:
         video_url = (result.get("video") or {}).get("url") or result.get("url")
         used_model = "wan-2.2"
     else:
-        # 2+ refs → xAI reference-to-video; 0–1 → text / image-to-video
-        result = a.generate_video_xai(
-            prompt,
-            image_url=image_url,
-            duration=duration,
-            api_key=_job_media_key(),
-            reference_images=reference_images,
-            resolution=payload.get("resolution") or "480p",
-            aspect_ratio=payload.get("aspect_ratio") or "",
-        )
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
+        # Order: xAI direct -> SpicyAPI's xAI (Grok Imagine Video 1.5). The owner has no xAI credits, so the
+        # SpicyAPI path is the one that normally runs; any xAI failure (402, no credits, 4xx, no URL) falls back.
+        # 2+ refs → reference-to-video; 0–1 → text / image-to-video (same on both providers).
+        import logging as _logging
+        vlog = _logging.getLogger("studio_task_handlers")
+        video_url = None
+        try:
+            result = a.generate_video_xai(
+                prompt,
+                image_url=image_url,
+                duration=duration,
+                api_key=_job_media_key(),
+                reference_images=reference_images,
+                resolution=payload.get("resolution") or "480p",
+                aspect_ratio=payload.get("aspect_ratio") or "",
+            )
+            video_url = (result.get("video") or {}).get("url") \
+                or result.get("url") \
+                or (result.get("data") or [{}])[0].get("url")
+            if not video_url:
+                raise Exception("xAI returned no video")
+        except Exception as e:
+            vlog.warning("video provider=xai failed (%s); falling back to spicyapi-xai refs=%d",
+                         str(e)[:200], len(reference_images or []))
+            try:
+                result = _generate_video_spicyapi_xai(
+                    a, prompt, image_url=image_url, reference_images=reference_images, duration=duration,
+                    resolution=payload.get("resolution") or "480p", aspect_ratio=payload.get("aspect_ratio") or "",
+                    log=vlog,
+                )
+            except Exception as e2:
+                vlog.warning("video provider=spicyapi-xai failed (%s)", str(e2)[:300])
+                raise Exception(f"Video failed on both providers. xAI: {str(e)[:200]} | SpicyAPI: {str(e2)[:200]}")
+            video_url = result.get("url")
+            vlog.info("video provider=spicyapi-xai key=%s model=%s user=%s", result.get("key_label"),
+                      result.get("model"), user_id)
         if reference_images:
             used_model = "grok-imagine-video-ref"
     if not video_url:
