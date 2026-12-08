@@ -358,3 +358,6 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 - 2026-10-17 Carry-over manifest from the old `percfectstudios` repo → `archive/handoffs/REBUILD_CARRYOVER_MANIFEST.md`; first v2 commit `ae9e85c`; clean build `643077b`.
 - 2026-09-24 Stripe money-safety hardening (carried over) → `archive/handoffs/2026-09-24_STRIPE_MONEY_SAFETY.md`.
 - Before v2: the old repo's own `AI_LOGBOOK.md` (nickpelectrical/old-version-1) covers June–October 2026.
+
+## 2026-12-08 — Spicy photo pick: Z-Image Spicy (words only)
+- `spicy_photo_models.py`: new Tier 1 model `zs` = alibaba/z-image-spicy/text-to-image ($0.01235, 5 credits). Words only: with photos the button turns off and says to remove them. `quote()` handles models with no edit id.

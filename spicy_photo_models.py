@@ -44,6 +44,15 @@ PHOTO_MODELS = [
         "note": "",
     },
     {
+        # Owner 2026-12-08: Z-Image Spicy as its own pick, words only (no photos).
+        "id": "zs", "tier": 1, "name": "Z-Image Spicy", "short": "ZS",
+        "edit": None, "edit_usd": 0,
+        "t2i": "alibaba/z-image-spicy/text-to-image", "t2i_usd": 0.01235,
+        "t2i_name": "Z-Image Spicy",
+        "max_refs": 0, "min_refs": 0,
+        "note": "Words only. Remove the photos to use it.",
+    },
+    {
         "id": "sd55", "tier": 1, "name": "Seedream 5.5", "short": "SD5.5",
         "edit": "bytedance/seedream-5.5/edit", "edit_usd": 0.02,
         "t2i": "bytedance/seedream-5.5/text-to-image", "t2i_usd": 0.02, "t2i_name": "Seedream 5.5",
@@ -139,6 +148,9 @@ def quote(photo_model, n_refs):
         else:
             kind, model, usd = "edit", spec["edit"], float(spec["edit_usd"])
             ok, hint = False, "%s needs a photo. Add one to use it." % spec["short"]
+    elif not spec["edit"]:
+        kind, model, usd = "t2i", spec["t2i"], float(spec["t2i_usd"])
+        ok, hint = False, "%s is words only. Remove the photos to use it." % spec["short"]
     else:
         kind, model, usd = "edit", spec["edit"], float(spec["edit_usd"])
         ok, hint = True, ""
