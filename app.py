@@ -2125,6 +2125,20 @@ def create_hub_page():
     """Create buttons → Pics · Productions · Vids."""
     return Response(_layout_page_html("create"), mimetype="text/html")
 
+_STUDIOS_OLD = {"/percfectstudios": "pictures", "/percfectstudios/photos": "pictures", "/studios/photos": "pictures",
+                "/percfectstudios/videos": "videos", "/studios/percfectcharacter": "characters"}
+
+
+@app.before_request
+def _old_studio_pages_to_studios():
+    """Owner 2026-12-08: the old Photos / Videos / Character pages open Percfect Studios.
+    Only a plain visit is moved: the Studios frames (?embed=...) and links that carry state
+    (e.g. ?animate=1, ?image=...) still reach the page itself."""
+    mode = _STUDIOS_OLD.get(request.path.rstrip("/") or "/")
+    if mode and request.method == "GET" and not request.args:
+        return redirect("/studios/all#" + mode)
+
+
 @app.route("/studios/all")
 def percfect_studios_all():
     """Percfect Studios: Pictures · Videos · Characters on one page (each mode is the full existing studio, skinned)."""

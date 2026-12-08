@@ -365,3 +365,6 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 
 ## 2026-12-08 — Spicy photos: ref markers to words
 - `studio_jobs_spicy._photo_ref_words`: 📸1️⃣ / <IMAGE_1> in a Spicy photo prompt become "image 1" before it goes to Seedream / Qwen / Z-Image.
+
+## 2026-12-08 — Old studio pages open Percfect Studios
+- `app.py` before_request: plain GET of /percfectstudios, /percfectstudios/photos, /studios/photos, /percfectstudios/videos, /studios/percfectcharacter -> 302 /studios/all#<mode>. Any query string (embed, animate, image...) still reaches the page.
