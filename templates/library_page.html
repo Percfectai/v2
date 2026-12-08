@@ -31,21 +31,92 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/user_library_sidebar.js"></script>
 <script>
+/* Full-page library loader — fills #library-grid from the same source the
+   crown tray uses (/percfectstudios/library = public generations only). */
 (function () {
-  function checkEmpty() {
-    var grid = document.getElementById('library-grid');
-    var empty = document.getElementById('library-empty');
-    if (!grid || !empty) return;
-    var hasItems = grid.children.length > 0 && !grid.querySelector('.lib-empty, .empty');
-    empty.style.display = hasItems ? 'none' : 'block';
+  var grid = document.getElementById('library-grid');
+  var empty = document.getElementById('library-empty');
+  if (!grid) return;
+
+  function kind(t, u) {
+    t = String(t || '').toLowerCase(); u = String(u || '');
+    if (t.indexOf('char') >= 0) return 'character';
+    if (t.indexOf('video') >= 0 || /\.(mp4|webm|mov)(\?|$)/i.test(u)) return 'video';
+    return 'picture';
   }
-  setTimeout(checkEmpty, 800);
-  setTimeout(checkEmpty, 2000);
-  var obs = new MutationObserver(checkEmpty);
-  var g = document.getElementById('library-grid');
-  if (g) obs.observe(g, { childList: true });
+
+  function msg(text) {
+    grid.innerHTML = '<p style="grid-column:1/-1; color:var(--text-muted,#94a3b8); padding:1rem 0;">' + text + '</p>';
+  }
+
+  function showEmpty() {
+    grid.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+  }
+
+  function lightbox(url, isVideo) {
+    if (!url) return;
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,.92); display:flex; align-items:center; justify-content:center; padding:24px; cursor:zoom-out;';
+    var m;
+    if (isVideo) { m = document.createElement('video'); m.src = url; m.controls = true; m.autoplay = true; m.loop = true; m.playsInline = true; }
+    else { m = document.createElement('img'); m.src = url; m.alt = ''; }
+    m.style.cssText = 'max-width:100%; max-height:100%; border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,.6);';
+    m.addEventListener('click', function (e) { e.stopPropagation(); });
+    ov.appendChild(m);
+    function close() { try { if (isVideo) m.pause(); } catch (e) {} ov.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    ov.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(ov);
+  }
+
+  function render(rows) {
+    var items = (Array.isArray(rows) ? rows : []).filter(function (g) {
+      var u = g.output_url || g.preview_url || '';
+      return u && /^https?:|^\//.test(u) && !/pending|failed/.test(String(g.type || ''));
+    });
+    if (!items.length) { showEmpty(); return; }
+    if (empty) empty.style.display = 'none';
+    grid.innerHTML = '';
+    items.forEach(function (g) {
+      var u = g.output_url || g.preview_url, k = kind(g.type, u);
+      var cell = document.createElement('div');
+      cell.className = 'gallery-item';
+      cell.style.cursor = 'zoom-in';
+      cell.title = g.prompt || '';
+      var media;
+      if (k === 'video') {
+        media = document.createElement('video');
+        media.src = u; media.muted = true; media.preload = 'metadata'; media.playsInline = true;
+      } else {
+        media = document.createElement('img');
+        media.src = g.preview_url || u; media.loading = 'lazy'; media.alt = '';
+      }
+      var badge = document.createElement('span');
+      badge.className = 'type-badge';
+      badge.textContent = k;
+      cell.appendChild(media); cell.appendChild(badge);
+      cell.addEventListener('click', function () { lightbox(g.output_url || u, k === 'video'); });
+      grid.appendChild(cell);
+    });
+  }
+
+  msg('Loading your library…');
+  fetch('/percfectstudios/library', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    .then(function (r) {
+      if (r.status === 401 || r.redirected) throw 'login';
+      return r.json();
+    })
+    .then(render)
+    .catch(function (e) {
+      if (e === 'login') {
+        msg('<a href="/login?next=/library" style="color:var(--accent-2,#c084fc);">Log in</a> to see your library.');
+      } else {
+        msg('Couldn’t load your library right now — refresh to try again.');
+      }
+    });
 })();
 </script>
 {% endblock %}
