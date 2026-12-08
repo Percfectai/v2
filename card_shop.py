@@ -6,6 +6,7 @@ UNDER CONSTRUCTION — catalog is empty until cards are marked shop_visible.
 """
 from flask import Blueprint, jsonify, render_template, request, current_app
 from flask_login import login_required, current_user
+from app_shared import supabase
 import json
 
 bp = Blueprint("card_shop", __name__)
