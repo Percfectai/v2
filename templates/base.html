@@ -359,9 +359,10 @@ textarea.form-control { resize: vertical; min-height: 96px; }
   <link rel="stylesheet" href="/static/css/photos-videos-front.css?v=neon1" />
   {% block head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
-
-{% include 'partials/site_header.html' %}
+{% set ps_embed = (request.args.get('embed') or '') if request else '' %}
+<body class="{% block body_class %}{% endblock %}{% if ps_embed %} ps-embed ps-{{ ps_embed|e }}{% endif %}">
+{% if ps_embed %}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap"><link rel="stylesheet" href="/static/css/percfect-studios-skin.css?v=1">{% endif %}
+{% if not ps_embed %}{% include 'partials/site_header.html' %}{% endif %}
 
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
@@ -378,7 +379,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
 
 {% block content %}{% endblock %}
 
-{% block footer %}
+{% block footer %}{% if not request.args.get('embed') %}
 <footer class="footer mt-auto">
   <div class="container footer-inner">
     <div>
@@ -395,7 +396,7 @@ textarea.form-control { resize: vertical; min-height: 96px; }
     </nav>
   </div>
 </footer>
-{% endblock %}
+{% endif %}{% endblock %}
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 

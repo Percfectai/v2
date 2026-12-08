@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Percfect Studios</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Percfect Studios shell: Percfect Pictures design. Each mode is the full existing studio page (all features), skinned. */
+:root{--void:#04090d;--inset:#0f1a26;--line2:#263d52;--ink:#eef4f9;--muted:#8aa0b2;--faint:#5b6d7c;--gold:#e0a94e;--gold-hi:#ffeaa5;--cyan:#39c0e6;
+ --v:#a05cff;--vh:#c9a3ff;--rgb:160,92,255;color-scheme:dark}
+body[data-m=videos]{--v:#ff3d7f;--vh:#ffa3c2;--rgb:255,61,127}
+body[data-m=characters]{--v:#22d3ee;--vh:#a5f3fc;--rgb:34,211,238}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;transition:background .4s;
+ background:radial-gradient(1200px 640px at 82% -8%,rgba(var(--rgb),.16),transparent 60%),radial-gradient(900px 520px at 0% 22%,rgba(43,127,212,.10),transparent 55%),var(--void)}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px 6px 18px;flex-wrap:wrap}
+.logo-nav{position:relative}
+.logo-btn{display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;padding:5px;border-radius:12px}
+.logo-btn img{height:52px;filter:drop-shadow(0 0 16px rgba(var(--rgb),.55))}
+.dropdown{position:absolute;top:calc(100% + 6px);left:6px;min-width:210px;padding:8px;background:rgba(13,23,34,.98);border:1px solid var(--line2);border-radius:14px;box-shadow:0 20px 46px rgba(0,0,0,.7);display:none;z-index:40}
+.logo-nav.open .dropdown{display:block}
+.dropdown a{display:block;padding:11px 12px;border-radius:10px;text-decoration:none;color:var(--ink);font:700 15px Rajdhani;letter-spacing:.04em}
+.dropdown a:hover{background:rgba(var(--rgb),.16);color:var(--vh)}
+.wallet{display:flex;align-items:center;gap:10px}
+.chip-w{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font:14px "JetBrains Mono";border:1px solid var(--cyan);color:var(--cyan);background:var(--inset)}
+.dot{width:9px;height:9px;border-radius:50%;background:currentColor}
+.reup{padding:8px 16px;border-radius:999px;text-decoration:none;font:700 14px Rajdhani;letter-spacing:.05em;color:#07131f;background:linear-gradient(180deg,var(--gold-hi),var(--gold));box-shadow:0 0 18px rgba(224,169,78,.45)}
+.greeting{text-align:center;padding:2px 0 12px}
+.gtag{font:700 11px Rajdhani;text-transform:uppercase;letter-spacing:.34em;color:var(--muted);margin:0 0 4px}
+.gtitle{font:900 clamp(26px,3.8vw,38px) Orbitron;letter-spacing:.05em;margin:0;line-height:1;background:linear-gradient(180deg,var(--vh),var(--v));-webkit-background-clip:text;background-clip:text;color:transparent}
+.modes{display:flex;gap:6px;margin:14px auto 0;padding:5px;border-radius:14px;background:rgba(2,6,11,.6);border:1px solid var(--line2);width:max-content;max-width:calc(100% - 28px)}
+.modes button{border:0;background:none;cursor:pointer;color:var(--muted);font:700 15px Rajdhani;letter-spacing:.08em;text-transform:uppercase;padding:10px 20px;border-radius:10px;min-height:44px}
+.modes button.on{color:#0a0f16;background:linear-gradient(180deg,var(--vh),var(--v));box-shadow:0 0 18px rgba(var(--rgb),.5)}
+.stage{max-width:1280px;margin:0 auto;padding:0 8px}
+.stage iframe{display:none;width:100%;border:0;min-height:900px;background:#04090d;border-radius:18px}
+.stage iframe.on{display:block}
+.rules{max-width:1240px;margin:8px auto 100px;border-radius:18px;border:1px solid var(--line2);background:rgba(2,6,11,.55);padding:16px 20px}
+.rules h3{font:800 14px Orbitron;letter-spacing:.05em;margin:0 0 8px;color:var(--vh)}
+.rules ul{margin:0;padding-left:18px;font-size:14px;color:#cfdbe6;columns:2 320px}.rules li{margin:6px 0;break-inside:avoid}
+.libfab{position:fixed;right:22px;bottom:22px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(10,18,27,.86);border:1px solid var(--line2);box-shadow:0 12px 30px rgba(0,0,0,.55),0 0 22px rgba(var(--rgb),.4);text-decoration:none;perspective:420px}
+.libfab img{width:38px;animation:spinY 6s linear infinite;filter:drop-shadow(0 0 8px rgba(var(--rgb),.6))}
+@keyframes spinY{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+@media(prefers-reduced-motion:reduce){.libfab img{animation:none}}
+@media(max-width:560px){.modes button{padding:10px 12px}.logo-btn img{height:42px}}
+</style></head>
+<body data-m="pictures">
+<header class="topline">
+ <div class="logo-nav" id="nav"><button class="logo-btn" id="logoBtn" aria-haspopup="true"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI — menu" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PERCFECT AI',style:'font:900 20px Orbitron;color:#fff'}))"></button>
+  <div class="dropdown"><a href="/">Home</a><a href="/studios/create">Create</a><a href="/library">Library</a><a href="/buy-credits">Re-Up credits</a><a href="/settings">Settings</a></div></div>
+ <div class="wallet">{% if current_user.is_authenticated %}<span class="chip-w" title="One balance for pictures, videos and characters"><span class="dot"></span><span id="cr">—</span>&nbsp;credits</span><a href="/buy-credits" class="reup">Re-Up</a>{% else %}<a href="/register?next=/studios/all" class="chip-w" style="text-decoration:none">Create account</a><a href="/login?next=/studios/all" class="reup">Login</a>{% endif %}</div>
+</header>
+<section class="greeting">
+ <p class="gtag" id="tag">Imagine · Generate · Create</p>
+ <h1 class="gtitle" id="title">PICTURES</h1>
+ <nav class="modes" id="modes"><button data-m="pictures" class="on">Pictures</button><button data-m="videos">Videos</button><button data-m="characters">Characters</button></nav>
+</section>
+<div class="stage" id="stage"></div>
+<aside class="rules" id="rules"></aside>
+<a class="libfab" href="/library" aria-label="Open Library"><img src="/static/layouts/percfect-site/home/crownp.png" alt=""></a>
+<script>
+{
+const M={
+ pictures:{t:"PICTURES",tag:"Imagine · Generate · Create",src:"/percfectstudios/photos?embed=pictures",
+  rules:["Price shows on the button before you generate; one credit balance covers everything.","Credits are held when you press Generate and refunded if it fails.","No minors, no real people in sexual content, nothing illegal.","Blocked prompts are not charged."]},
+ videos:{t:"VIDEOS",tag:"Direct · Animate · Extend",src:"/percfectstudios/videos?embed=videos",
+  rules:["Priced per second; the cost shows before you generate.","Not enough credits → Re-Up page, nothing is queued.","Failed videos are refunded in full.","No minors, no real people in sexual content, nothing illegal."]},
+ characters:{t:"CHARACTERS",tag:"Design · Approve · Build",src:"/studios/percfectcharacter?embed=characters",
+  rules:["Regular shot 1 credit · Percfect Precision 5 credits.","One reference photo per character.","Approve the first shot before building the full set.","No minors, no impersonating real people."]}};
+const $=i=>document.getElementById(i),frames={};
+function fit(f){try{const d=f.contentDocument;if(!d||!d.body)return;f.style.height=Math.max(900,d.documentElement.scrollHeight)+"px"}catch(e){}}
+function show(m){const d=M[m];document.body.dataset.m=m;$("title").textContent=d.t;$("tag").textContent=d.tag;
+ document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m==m));
+ if(!frames[m]){const f=document.createElement("iframe");f.src=d.src;f.title=d.t;f.onload=()=>{fit(f);try{
+   const loc=f.contentWindow.location,path=loc.pathname;
+   if(/\/login/.test(path)){location.href="/login?next=/studios/all";return}
+   const want=new URL(d.src,location.origin).pathname;
+   if(path!==want){ // page navigated itself (Animate → videos, not enough credits → Buy Credits)
+     const to=/videos/.test(path)?"videos":/photos/.test(path)?"pictures":/percfectcharacter/.test(path)?"characters":null;
+     if(to){ if(to!==m){f.src=d.src;frames[to]&&(frames[to].src=M[to].src+(loc.search.includes("animate")?"&animate=1":""));show(to)} }
+     else {location.href=loc.href;return}
+   }
+   const ro=new ResizeObserver(()=>fit(f));ro.observe(f.contentDocument.body);
+   f.contentWindow.addEventListener("click",()=>setTimeout(credits,4000));
+   // inside links that leave the studio open in the main window
+   f.contentDocument.addEventListener("click",e=>{const a=e.target.closest("a[href]");if(a&&!a.target&&a.origin==location.origin&&!a.getAttribute("href").startsWith("#")){e.preventDefault();location.href=a.href}},true);
+   }catch(e){}};
+  $("stage").appendChild(f);frames[m]=f}
+ for(const k in frames)frames[k].classList.toggle("on",k==m);
+ $("rules").innerHTML="<h3>RULES</h3><ul>"+d.rules.map(r=>"<li>"+r+"</li>").join("")+"</ul>";
+ try{history.replaceState(null,"","#"+m)}catch(e){}}
+async function credits(){if(!$("cr"))return;try{const r=await fetch("/api/user-credits",{credentials:"same-origin"});if(r.ok){const j=await r.json();$("cr").textContent=Number(j.credits||0).toLocaleString()}}catch(e){}}
+$("modes").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.m)};
+const nav=$("nav");$("logoBtn").onclick=e=>{e.stopPropagation();nav.classList.toggle("open")};document.addEventListener("click",()=>nav.classList.remove("open"));
+show(M[location.hash.slice(1)]?location.hash.slice(1):"pictures");credits();setInterval(credits,30000);
+}
+</script><script src="/static/js/pf_library_tray.js?v=1" defer></script></body></html>

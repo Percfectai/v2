@@ -634,7 +634,7 @@ def spicy_vault_task_status():
         user_id = int(d.get("user_id"))
     except (TypeError, ValueError):
         return {"ok": False, "error": "Could not generate (code VAULT-400)", "code": "VAULT-400"}, 400
-    return _task_status_for(user_id, str(d.get("task_id") or "")[:80])
+    return _task_status_for(user_id, str(d.get("task_id") or "")[:80], with_url=True)
 
 
 @spicy_gen.route("/api/spicy/vault-consent", methods=["POST"])
@@ -666,7 +666,7 @@ def spicy_vault_consent():
     return {"ok": True, "accepted": True}
 
 
-def _task_status_for(user_id, task_id):
+def _task_status_for(user_id, task_id, with_url=False):
     """Checks the vault table first (the callback may have landed), then asks SpicyAPI."""
     label = None
     sb = getattr(current_app, "supabase", None)
@@ -679,7 +679,7 @@ def _task_status_for(user_id, task_id):
         try:
             row = (
                 sb.table("spicy_tasks")
-                .select("status,error_message,key_label")
+                .select("status,error_message,key_label,storage_path")
                 .eq("task_id", task_id)
                 .eq("user_id", user_id)
                 .limit(1)
@@ -690,7 +690,21 @@ def _task_status_for(user_id, task_id):
                 label = r.get("key_label")
                 vault_status = r.get("status", "")
                 if vault_status == "ready":
-                    return {"ok": True, "status": "done", "message": "Ready in your vault"}
+                    out = {"ok": True, "status": "done", "message": "Ready in your vault"}
+                    # Vault pages only (with_url): a short-lived private link so the vault's Characters page can
+                    # show the shot and use it as the next reference. Never returned on percfectai.com.
+                    if with_url and r.get("storage_path"):
+                        try:
+                            signed = sb.storage.from_("private-library-media").create_signed_url(r["storage_path"], 3600)
+                            u = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+                            if u and not u.startswith("http"):
+                                from app_shared import SUPABASE_URL
+                                u = (SUPABASE_URL or "").rstrip("/") + (u if u.startswith("/storage") else "/storage/v1" + u)
+                            if u.startswith("https://"):
+                                out["url"] = u
+                        except Exception as e:
+                            log.debug("vault sign failed: %s", e)
+                    return out
                 if vault_status == "failed":
                     return {"ok": True, "status": "failed", "error": "Generation failed. Your credits were refunded."}
         except Exception as e:
@@ -757,3 +771,8 @@ def admin_spicy_keys():
         "direct_callback": bool((os.environ.get("SPICY_CALLBACK_BASE") or "").strip()),
         "handlers": sorted(k for k in studio_task_handlers.TASK_HANDLERS if k.endswith("_spicy")),
     }
+
+
+# Spicy Characters (vault): /api/spicy/vault-character/<step>
+import spicy_character_engine as _sce  # noqa: E402
+_sce.register(spicy_gen)

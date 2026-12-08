@@ -1,0 +1,51 @@
+/* BUILD YOUR CHARACTER — console look (same as the vault's Spicy Characters), blue on percfectai.com.
+   Restyle only: every element, id and feature of percfect_character.html is unchanged.
+   The vault copy adds class "char-rose" on <body> for its rose colour. */
+html body.theme-characters{--cv:#3b82f6;--cvh:#93c5fd;--crgb:59,130,246;--cline:#263d52;--cink:#eef4f9;--cmuted:#8aa0b2;--cfaint:#5b6d7c;
+  background:radial-gradient(1200px 640px at 82% -8%,rgba(var(--crgb),.16),transparent 60%),radial-gradient(900px 520px at 0% 22%,rgba(43,127,212,.10),transparent 55%),#04090d!important;background-attachment:fixed!important}
+html body.theme-characters.char-rose{--cv:#f43f5e;--cvh:#fda4af;--crgb:244,63,94}
+/* title */
+html body.theme-characters .char-hero-top{padding:18px 0 10px!important;text-align:center}
+html body.theme-characters .char-hero-top .container::before{content:"Design · Approve · Build";display:block;font:700 11px Rajdhani,sans-serif;text-transform:uppercase;letter-spacing:.34em;color:var(--cmuted);margin:0 0 4px}
+html body.theme-characters h1.char-page-title{font:900 clamp(26px,3.8vw,38px) Orbitron,sans-serif!important;letter-spacing:.05em!important;line-height:1!important;margin:0!important;
+  background:linear-gradient(180deg,var(--cvh),var(--cv))!important;-webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;color:transparent!important;filter:none!important}
+/* the three panes */
+html body.theme-characters .chars-board .chars-col{position:relative;border-radius:22px!important;padding:18px!important;overflow:hidden;
+  background:linear-gradient(165deg,rgba(255,255,255,.03),rgba(0,0,0,.5)),#070b11!important;border:1.5px solid var(--cv)!important;
+  box-shadow:0 0 30px rgba(var(--crgb),.42),inset 0 0 44px rgba(var(--crgb),.12),inset 0 2px 0 rgba(255,255,255,.1),0 20px 48px rgba(0,0,0,.6)!important}
+html body.theme-characters .chars-board .chars-col::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.42;z-index:0;
+  background:repeating-linear-gradient(0deg,rgba(var(--crgb),.13) 0 1px,transparent 1px 16px),repeating-linear-gradient(90deg,rgba(var(--crgb),.13) 0 1px,transparent 1px 16px);
+  -webkit-mask:radial-gradient(170% 140% at 50% 30%,#000 55%,transparent 100%);mask:radial-gradient(170% 140% at 50% 30%,#000 55%,transparent 100%)}
+html body.theme-characters .chars-board .chars-col>*{position:relative;z-index:1}
+/* labels + inputs */
+html body.theme-characters .chars-label,html body.theme-characters .section-label{font:700 12px Rajdhani,sans-serif!important;letter-spacing:.12em!important;text-transform:uppercase;color:var(--cvh)!important}
+html body.theme-characters .chars-input,html body.theme-characters .chars-prompt,html body.theme-characters .form-control{background:rgba(2,6,11,.66)!important;border:1.5px solid var(--cline)!important;color:var(--cink)!important;border-radius:14px!important;box-shadow:none!important;font-family:Inter,sans-serif!important;font-size:16px!important}
+html body.theme-characters .chars-input:focus,html body.theme-characters .chars-prompt:focus,html body.theme-characters .form-control:focus{border-color:var(--cv)!important;box-shadow:0 0 0 3px rgba(var(--crgb),.16)!important}
+/* buttons */
+html body.theme-characters .btn-accent,html body.theme-characters #gen-btn,html body.theme-characters .chars-make-btn,html body.theme-characters .chars-precision-btn{
+  font:800 15px Orbitron,sans-serif!important;letter-spacing:.04em;color:#0a0f16!important;border:0!important;border-radius:14px!important;min-height:48px;
+  background:linear-gradient(180deg,var(--cvh),var(--cv))!important;box-shadow:0 0 26px rgba(var(--crgb),.42),inset 0 2px 0 rgba(255,255,255,.35)!important}
+html body.theme-characters .chars-precision-btn{font-size:13px!important}
+html body.theme-characters .btn-outline-accent,html body.theme-characters .btn-outline-secondary{background:rgba(10,18,27,.92)!important;color:var(--cink)!important;border:1px solid var(--cline)!important;border-radius:999px!important;font:700 14px Rajdhani,sans-serif!important}
+html body.theme-characters .chars-precision-q{background:rgba(2,6,11,.8)!important;color:var(--cvh)!important;border:1px solid var(--cv)!important}
+/* reference photo, middle screen, the 4 stills */
+html body.theme-characters .chars-main-ref-cell,html body.theme-characters .chars-wide{border:1.5px dashed var(--cline)!important;border-radius:15px!important;background:rgba(2,6,11,.55)!important;box-shadow:none!important}
+html body.theme-characters .chars-main-ref-cell:hover{border-color:var(--cv)!important;box-shadow:0 0 22px rgba(var(--crgb),.42)!important}
+html body.theme-characters .chars-main-ref-cell .ref-cell-inner,html body.theme-characters .chars-main-ref-cell *{border-color:var(--cv)!important}
+html body.theme-characters .chars-wide-ph,html body.theme-characters .ref-cell-inner{color:var(--cfaint)!important;font-family:"JetBrains Mono",monospace!important}
+html body.theme-characters .chars-gen-slot{border:1.5px dashed var(--cline)!important;border-radius:14px!important;background:rgba(2,6,11,.55)!important;box-shadow:none!important;aspect-ratio:3/4}
+html body.theme-characters .chars-gen-slot .slot-ph{font:13px "JetBrains Mono",monospace!important;color:var(--cfaint)!important;text-shadow:none!important}
+html body.theme-characters .chars-gen-slot:has(img[src]:not([src=""])){border:1.5px solid var(--cv)!important}
+html body.theme-characters .chars-gen-slot::before,html body.theme-characters .chars-gen-slot::after{display:none!important}
+/* roster */
+html body.theme-characters .roster-head h2,html body.theme-characters .roster-head .section-label{font:800 18px Orbitron,sans-serif!important;letter-spacing:.04em;color:#fff!important}
+/* override the older neon colours (characters-front.css) */
+html body.theme-characters .chars-board .chars-col .chars-input,html body.theme-characters .chars-board .chars-col .chars-prompt{border:1.5px solid var(--cline)!important;background:rgba(2,6,11,.66)!important;box-shadow:none!important}
+html body.theme-characters .chars-board .chars-col .chars-input:focus,html body.theme-characters .chars-board .chars-col .chars-prompt:focus{border-color:var(--cv)!important;box-shadow:0 0 0 3px rgba(var(--crgb),.16)!important}
+html body.theme-characters .chars-board .chars-col .chars-main-ref{border:1.5px dashed var(--cline)!important;border-radius:15px!important;background:rgba(2,6,11,.55)!important;box-shadow:none!important}
+html body.theme-characters .chars-board .chars-col .chars-main-ref::before{border-color:var(--cv)!important;box-shadow:0 0 18px rgba(var(--crgb),.45)!important;background:none!important}
+html body.theme-characters .chars-board .chars-col .chars-main-ref .ref-cell{border-color:var(--cv)!important;box-shadow:0 0 18px rgba(var(--crgb),.45)!important;background:rgba(2,6,11,.6)!important}
+html body.theme-characters .chars-board .chars-gen-slot,html body.theme-characters button.chars-gen-slot.chars-gen-slot{border:1.5px dashed var(--cline)!important;background:rgba(2,6,11,.55)!important;box-shadow:none!important}
+html body.theme-characters button.chars-gen-slot.chars-gen-slot.filled,html body.theme-characters button.chars-gen-slot.chars-gen-slot.active{border:1.5px solid var(--cv)!important;box-shadow:0 0 22px rgba(var(--crgb),.42)!important}
+html body.theme-characters .roster-grid.roster-grid{border:1px solid var(--cline)!important;background:rgba(2,6,11,.55)!important;box-shadow:none!important;border-radius:18px!important}
+html body.theme-characters .section-label.section-label{color:#fff!important}

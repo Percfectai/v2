@@ -160,3 +160,10 @@ if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
             f(); print("PASS", n)
+
+
+def test_catalog_shows_only_models_that_fit_the_photos():
+    ids = lambda n: [m["id"] for t in pm.catalog(n) for m in t["models"]]
+    assert ids(0) == ["zs", "sd55"]
+    assert "zs" not in ids(1) and "qes" in ids(1)
+    assert "qes" not in ids(2)

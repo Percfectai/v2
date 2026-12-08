@@ -1,0 +1,44 @@
+/* Percfect Studios skin — applied only when a studio page is opened inside /studios/all (?embed=...).
+   Look: Percfect Pictures console (glowing panes, grid texture, Orbitron/Rajdhani). Features untouched. */
+html body.ps-embed.ps-embed{--ps:#a05cff;--psh:#c9a3ff;--psr:160,92,255;
+  --accent:var(--ps);--accent-2:var(--psh);--accent-3:var(--psh);
+  --bg:#04090d;--bg-2:#070b11;--bg-3:#0a121b;--border:#17293a;--border-2:#263d52;--text:#eef4f9;--text-muted:#8aa0b2;
+  background:#04090d!important;background-image:radial-gradient(900px 520px at 0% 22%,rgba(var(--psr),.08),transparent 55%)!important;padding-top:0!important;min-height:0!important}
+html body.ps-embed.ps-videos.ps-videos{--ps:#ff3d7f;--psh:#ffa3c2;--psr:255,61,127}
+html body.ps-embed.ps-characters.ps-characters{--ps:#22d3ee;--psh:#a5f3fc;--psr:34,211,238}
+html:has(body.ps-embed){background:#04090d!important}
+/* the shell shows the title; hide each page's own hero title */
+html body.ps-embed.ps-embed .studio-hero h1,html body.ps-embed.ps-embed .studio-hero .hero-grad{display:none!important}
+html body.ps-embed.ps-embed .studio-hero{padding-top:0!important;margin-top:0!important;min-height:0!important}
+/* the three panes */
+html body.ps-embed.ps-embed .photos-col,html body.ps-embed.ps-embed .chars-col{position:relative;border-radius:22px!important;overflow:hidden;
+  background:linear-gradient(165deg,rgba(255,255,255,.03),rgba(0,0,0,.5)),#070b11!important;
+  border:1.5px solid var(--ps)!important;
+  box-shadow:0 0 30px rgba(var(--psr),.42),inset 0 0 44px rgba(var(--psr),.12),inset 0 2px 0 rgba(255,255,255,.1),0 20px 48px rgba(0,0,0,.6)!important}
+html body.ps-embed.ps-embed .photos-col::before,html body.ps-embed.ps-embed .chars-col::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.42;z-index:0;
+  background:repeating-linear-gradient(0deg,rgba(var(--psr),.13) 0 1px,transparent 1px 16px),repeating-linear-gradient(90deg,rgba(var(--psr),.13) 0 1px,transparent 1px 16px);
+  -webkit-mask:radial-gradient(170% 140% at 50% 30%,#000 55%,transparent 100%);mask:radial-gradient(170% 140% at 50% 30%,#000 55%,transparent 100%)}
+html body.ps-embed.ps-embed .photos-col>*,html body.ps-embed.ps-embed .chars-col>*{position:relative;z-index:1}
+/* labels */
+html body.ps-embed.ps-embed .photos-col label,html body.ps-embed.ps-embed .chars-col label,html body.ps-embed.ps-embed .form-label,html body.ps-embed.ps-embed .clabel,
+html body.ps-embed.ps-embed .photos-col h3,html body.ps-embed.ps-embed .photos-col h4,html body.ps-embed.ps-embed .chars-col h3,html body.ps-embed.ps-embed .chars-col h4{
+  font-family:Rajdhani,sans-serif!important;font-weight:700!important;letter-spacing:.1em;text-transform:uppercase;color:var(--psh)!important}
+/* inputs */
+html body.ps-embed.ps-embed textarea,html body.ps-embed.ps-embed input[type=text],html body.ps-embed.ps-embed input[type=url],html body.ps-embed.ps-embed select,html body.ps-embed.ps-embed .form-control,html body.ps-embed.ps-embed .form-select{
+  background:rgba(2,6,11,.66)!important;border:1.5px solid #263d52!important;color:#eef4f9!important;border-radius:15px!important}
+html body.ps-embed.ps-embed textarea:focus,html body.ps-embed.ps-embed input:focus,html body.ps-embed.ps-embed select:focus{border-color:var(--ps)!important;box-shadow:0 0 0 3px rgba(var(--psr),.16)!important;outline:none}
+/* main generate buttons */
+html body.ps-embed.ps-embed #img-btn,html body.ps-embed.ps-embed #vid-btn,html body.ps-embed.ps-embed #extend-btn,html body.ps-embed.ps-embed #gen-btn,html body.ps-embed.ps-embed #make-char-btn,html body.ps-embed.ps-embed .btn-primary{
+  font-family:Orbitron,sans-serif!important;font-weight:800!important;letter-spacing:.04em;color:#0a0f16!important;border:0!important;border-radius:14px!important;
+  background:linear-gradient(180deg,var(--psh),var(--ps))!important;box-shadow:0 0 26px rgba(var(--psr),.42),0 0 54px rgba(var(--psr),.3),inset 0 2px 0 rgba(255,255,255,.35)!important}
+/* secondary buttons */
+html body.ps-embed.ps-embed .btn-outline-secondary,html body.ps-embed.ps-embed .btn-secondary,html body.ps-embed.ps-embed .btn-outline-light,html body.ps-embed.ps-embed .btn-outline-primary{
+  background:rgba(10,18,27,.92)!important;border:1px solid #263d52!important;color:#eef4f9!important;border-radius:999px!important;font-family:Rajdhani,sans-serif!important;font-weight:700!important}
+html body.ps-embed.ps-embed .btn-outline-secondary:hover,html body.ps-embed.ps-embed .btn-outline-primary:hover{border-color:var(--ps)!important;color:var(--psh)!important}
+/* reference / drop boxes */
+html body.ps-embed.ps-embed [class*=ref-slot],html body.ps-embed.ps-embed [class*=drop-zone],html body.ps-embed.ps-embed .vid-start-frame,html body.ps-embed.ps-embed [id^=gen-slot-]{
+  border:1.5px dashed #263d52!important;border-radius:15px!important;background:rgba(2,6,11,.55)!important}
+html body.ps-embed.ps-embed [class*=ref-slot]:hover,html body.ps-embed.ps-embed [class*=drop-zone]:hover,html body.ps-embed.ps-embed .vid-start-frame:hover,html body.ps-embed.ps-embed [id^=gen-slot-]:hover{
+  border-color:var(--ps)!important;box-shadow:0 0 22px rgba(var(--psr),.42)!important}
+/* the shell owns the single wallet; hide per-page credit chips and top nav */
+html body.ps-embed.ps-embed .credit-badge,html body.ps-embed.ps-embed .site-header,html body.ps-embed.ps-embed nav.navbar,html body.ps-embed.ps-embed .footer{display:none!important}
