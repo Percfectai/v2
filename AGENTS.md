@@ -118,6 +118,7 @@ The route count should not drop unexpectedly (310 on 2026-12-08). `motion_analyz
 | Branch cleanup | Merged/stale branches listed for owner approval. Don't delete branches yourself. | #48 |
 | Video credits | Reserved up front, race-safe, refunded on failure; admins never charged (`19201f3`). | Logbook 2026-12-08 |
 | Open items | Normal multi-photo video priced below SpicyAPI cost (192 vs ~231+ credits for 6 s); Normal Extend has no SpicyAPI fallback; `unify-credits` (GB-2) needs Supabase SQL; pornvault `spicy-actions` edge function must forward `tier_id`; Q3P offered, no answer; confirm `saved_prompts` table exists. | Logbook 2026-12-08 |
+| Planned features | Prompt saver (floppy-disk save, book of saved prompts, AI wand on every prompt bar; test in Photos and Videos first). Spec and builder notes written, **not implemented**. Part of it (`saved_prompts.py`, PR #49) already exists. | Logbook → Planned features |
 | Gemini | Render's `GEMINI_MODEL` names a retired model; Posts/Comics fall back automatically. Update the env var when convenient. | Logbook 2026-12-06 |
 
 ## 6. Where things are hosted

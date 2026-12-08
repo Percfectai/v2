@@ -16,6 +16,22 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+## Planned features — not built yet (specs and handoffs)
+
+### Prompt saver (spec in Nick's words) — NOT IMPLEMENTED YET
+
+> A prompt saver feature. Saved prompts go into a private Supabase table, locked per user so only that user sees their own. If a user likes a prompt they wrote, they hit save via a small floppy-disk icon in the bottom right of the prompt bar. To fill in a previously saved prompt, they hit a small book icon in the bottom right corner. A magic wand icon has AI write a prompt from scratch, or rewrite/enrich what the user typed to make it more elaborate, complex, rich, spell-checked: a better-looking, more advanced prompt. All three icons are very small, in the bottom of the prompt bar. This applies to every place on the site that has a prompt box, but test first in Photos and Videos only.
+
+**Handoff:** Nicholas will build this with Claude; this entry is the handoff. Not implemented yet. Nothing was built for this write-up (no routes, JS, CSS, tests, SQL or previews). The look of the icons is a front-end change, so it needs Nick's preview approval before going live (AGENTS.md §0).
+
+Notes for the builder (facts found on `main` 2026-12-08, not decisions):
+- **Something already exists.** PR #49 (`f666bc8`, 2026-12-08 02:48 ET) added `saved_prompts.py` (blueprint at `/api/saved-prompts/list|save|delete/<id>`, 50-prompt cap, duplicate check), `static/js/saved-prompts-universal.js` (loaded from `templates/base.html`, wired to `#img-prompt` and `#vid-prompt` in `templates/percfectstudios.html`), and a `saved_prompts` table in `migrations/supabase_schema.sql` (`user_id` references `users(id)`, `unique(user_id, prompt_text)`). Audit and reuse or replace that; do not duplicate it. Whether that table exists in Supabase is still unconfirmed (open item), and the schema block has no RLS statements.
+- **Magic wand: nothing reusable for text prompts yet.** `/api/percfectposts/wand` (`percfect_posts_bp.py`) needs an `image_url` and the user's own connected AI keys (`WAND_PRIORITY` in `ai_providers.py`), and it is for Posts. The nearest text helper is `_xai_text` in `percfect_comics.py` (Gemini first, xAI backup; used by `/comics/api/rewrite`).
+- **Per-user locking must be server-side plus RLS.** Users live in the app's own `public.users` table, not Supabase Auth, so `auth.uid()` policies do nothing. Every query must be filtered by the logged-in session user id on the server, and the table should have RLS enabled with no anon policies so only the service role reaches it.
+- **Providers:** Nick has NO xAI credits. Do not use direct xAI for the wand; use Gemini or SpicyAPI (see Generation providers above), with a fallback. Decide whether the wand costs credits (default free unless Nick says otherwise). On Spicy bars the wand may write mature prompts; on Normal bars keep them non-mature.
+
+---
+
 ## Rules
 
 1. **Read before you start.** Read [../AGENTS.md](../AGENTS.md), the Generation providers section above, then at least the **latest 20 entries** below (and every entry for the lane you are touching). Also run `git log --oneline -15` — someone may have pushed since the last entry.
@@ -46,6 +62,11 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 ---
 
 ## Entries
+
+### 2026-12-08 03:25 ET · Haru · Ops/Docs · Prompt saver written up as a planned feature (docs only)
+- What / why: Nick asked for the prompt saver (save, saved-prompts book and AI wand icons on every prompt bar, Photos and Videos first) to be recorded as a future feature in his words, for him to build with Claude. Added "Planned features" near the top of this file and a pointer in AGENTS.md §5. Nothing implemented, no code touched.
+- Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`
+- Status: DOCS ONLY (not implemented)
 
 ### 2026-12-08 03:15 ET · Haru · Ops/Docs · PR #41 is LIVE
 - What / why: deploy check for the PR #41 merge (`b7891d8`).
