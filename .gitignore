@@ -36,3 +36,4 @@ HANDOFFS/keys.txt
 
 # Mac archives
 __MACOSX/
+package-lock.json
