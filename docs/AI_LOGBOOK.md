@@ -9,7 +9,7 @@
 - Spicy results always redirect to pornvault.si.
 - Clean percfectai.com library assets MAY be used as references on pornvault.si (clean-to-spicy references are allowed). The boundary is one-way only: nothing mature or spicy ever comes back onto percfectai.com.
 
-(Added 2026-12-08 at Nick's direction; see the correction entry below for the 2026-12-06 pop-up line.)
+(Added 2026-12-08 at Nick's direction; see the clarification entry below for the 2026-12-06 pop-up line.)
 
 ---
 
@@ -74,11 +74,10 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
-### 2026-12-08 03:30 ET · Haru · Spicy/Ops/Docs · CORRECTION to the 2026-12-06 20:55 ET entry ("Pop-up no longer sends people back to pornvault.si")
-- What / why: Nick's rule, recorded here so nobody misreads the Dec 6 entry. The Dec 6 wording that the pornvault.si pop-up and vault notes "now point to this site's Library" must **not** be read as sending spicy results to the percfectai.com Library. That entry only fixed a loop where the pop-up tried to redirect pornvault.si to pornvault.si again.
-- The rule (Nick's words): users on pornvault.si **can** reference assets from the main clean library on percfectai.com for spicy generations; clean-to-spicy references are allowed. The boundary is **one-way only**: no mature or spicy generated content may ever land on percfectai.com, and anything spicy that is generated gets redirected to pornvault.si.
+### 2026-12-08 03:30 ET · Haru · Spicy/Ops/Docs · CLARIFICATION of the 2026-12-06 20:55 ET entry ("Pop-up no longer sends people back to pornvault.si")
+- What / why: the old wording of that entry ("this site's Library") was ambiguous. It has been clarified in place to "pornvault.si's own Library". Checked against commit `789d12d`: the code compares `location.hostname` to `pornvault.si` (host check) and only then uses the relative `/library/` link, so the link stays on pornvault.si. On percfectai.com the pop-up behaviour is unchanged (it points to pornvault.si).
+- The rule (Nick's words), recorded for every agent: users on pornvault.si **can** reference assets from the main clean library on percfectai.com for spicy generations; clean-to-spicy references are allowed. The boundary is **one-way only**: no mature or spicy generated content may ever land on percfectai.com, and anything spicy that is generated gets redirected to pornvault.si.
 - Also added: a "Normal vs Spicy boundary (one-way)" rule at the top of `AGENTS.md` (§0), `docs/NAVIGATION.md` and this logbook.
-- Open: the code behind the Dec 6 change (`static/js/spicy_buttons_fix.js`, `static/js/spicy_mode.js`, commit `789d12d`) was not re-checked or changed. Someone should verify that spicy results are not shown in, or linked to, the percfectai.com Library, and fix it if they are (owner OK needed for the Spicy handler files).
 - Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `docs/NAVIGATION.md` (docs only; no application code)
 - Status: DOCS ONLY
 
@@ -158,7 +157,7 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 - Status: MERGED
 
 ### 2026-12-06 20:55 ET · fix worker · Spicy · Pop-up no longer sends people back to pornvault.si
-- What / why: on pornvault.si, the "creation is ready" pop-up and vault notes now point to this site's Library instead of redirecting to pornvault.si again.
+- What / why: on pornvault.si, the 'creation is ready' pop-up and vault notes now point to pornvault.si's own Library instead of redirecting to pornvault.si again (host check).
 - Files: `static/js/spicy_buttons_fix.js`, `static/js/spicy_mode.js`
 - Commit / PR: `789d12d`
 - Status: MERGED
