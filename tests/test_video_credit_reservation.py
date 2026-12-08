@@ -174,10 +174,17 @@ def test_a_client_sent_prepaid_flag_is_ignored(env):
     assert app.calls == 0
 
 
-def test_admin_is_not_charged(env):
+def test_admin_is_charged_like_a_user(env):
+    # Owner rule 2026-12-08: no free generations — admins pay P×4 like anyone else.
+    # With no credits the admin is refused before the provider runs, same as a user.
     db, app = env(0)
+    with pytest.raises(Exception, match="Not enough credits"):
+        sth.TASK_HANDLERS["video"](7, dict(VIDEO, is_admin=True))
+    assert app.calls == 0 and bal(db) == 0
+    # With credits, the admin is charged up front exactly like a user.
+    db, app = env(100)
     out = sth.TASK_HANDLERS["video"](7, dict(VIDEO, is_admin=True))
-    assert bal(db) == 0 and app.calls == 1
+    assert out["charged"] == 48 and bal(db) == 52 and app.calls == 1 and app.spends == []
 
 
 def test_extend_battle_cards_fight_spin_each_refused_when_short(env):
@@ -204,16 +211,17 @@ def test_battle_cards_charged_on_success_and_refunded_on_failure(env):
     assert bal(db) == 200
 
 
-def test_spin_free_only_when_admin_or_pack(env, monkeypatch):
+def test_spin_free_only_when_pack_included(env, monkeypatch):
     spin = sth.TASK_HANDLERS["spin"]
     assert getattr(spin, "_prepaid_wrapper", False)
     db, app = env(5)
     with pytest.raises(Exception, match="Not enough credits"):
         spin(7, {"char_id": 1, "cost": 48, "duration": 6})
-    # pack_included (route already validated it) is free: nothing held, wrapper doesn't interfere
+    # pack_included (route already validated it and charged the pack) is the ONLY free case.
+    # Owner rule 2026-12-08: admins are NOT free — they pay the spin price like a user.
     monkeypatch.setattr(sth, "_app", lambda: app)
-    assert sth._cost_spin(app, {"char_id": 1, "is_admin": True}) == 0
     assert sth._cost_spin(app, {"char_id": 1, "pack_included": True}) == 0
+    assert sth._cost_spin(app, {"char_id": 1, "is_admin": True}) == 48
     assert sth._cost_spin(app, {"char_id": 1}) == 48
 
 

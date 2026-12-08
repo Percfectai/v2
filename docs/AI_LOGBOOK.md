@@ -74,6 +74,14 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
+### 2026-12-08 ET · Haru (Claude) · Credits · ⚠️ SHARED studio_task_handlers.py, studio_jobs_spicy.py, percfect_vids.py · Admins pay like users (branch fix-admin-credit-charge, NOT deployed)
+
+- Owner rule: every generation costs P×4 credits and admins pay too. Found admin-exempt billing in `dispatch()` (forced free path), `_PREPAID_KINDS` (charge_admin False), `_cost_spin` (admin = 0), spicy `_hold` (is_admin returned 0), and the vids pre-check (skipped for admin).
+- Change: dispatch forces is_admin False for the pipeline; charge_admin True for all prepaid kinds; spin free only for pack_included; spicy _hold charges admin; vids pre-check runs for admin. Tests updated (admin charged; spin free only with pack_included; SpicyAPI fallback test calls the inner handler to skip billing).
+- Tests: 68 passed (motion_analyzer/test_motion_client.py errors on a pre-existing pytest fixture mismatch, unrelated).
+- Open: a non-admin normal photo generation is still not charged. Photos route enqueues kind "picture" and no handler is registered for it. Not fixed in this push.
+- Not deployed. Needs Nick's approval to merge.
+
 ### 2026-12-08 03:35 ET · Haru · Ops/Docs · Docs: refer to the spicy site generically
 - What / why: at Nick's request, the spicy companion site's domain is no longer named in the agent docs; they say "the spicy site" instead. The word "mature" is also replaced with "spicy" or "adult". Meaning unchanged. Docs only, no application code.
 - Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `docs/NAVIGATION.md`

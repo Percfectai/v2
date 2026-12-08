@@ -20,6 +20,14 @@ def dispatch(kind: str, user_id: int, payload: dict) -> dict:
     fn = TASK_HANDLERS.get(kind)
     if not fn:
         raise RuntimeError(f"No task handler registered for kind={kind!r}")
+    # Owner rule (2026-12-08): every generation is charged P×4 credits, admins included —
+    # nobody generates free. This is the single enforcement point for the whole studio job
+    # pipeline (the inline runner and the worker pool both come through here), so admins are
+    # charged exactly like any user without touching each handler's billing gate. Internal
+    # sub-calls inside a bundle (motion/character pack) call the handlers directly, not through
+    # dispatch, so their deliberate is_admin=True (bill the pack once, not each sub-step) stands.
+    if isinstance(payload, dict):
+        payload["is_admin"] = False
     return fn(user_id, payload)
 
 
@@ -3077,7 +3085,9 @@ def _cost_extend(a, p):
 
 
 def _cost_spin(a, p):
-    if p.get("is_admin") or p.get("pack_included"):
+    # pack_included is free only because the route already charged the pack and validated it
+    # (studios_hub guards it). Admins are NOT free here — owner rule 2026-12-08, everyone pays.
+    if p.get("pack_included"):
         return 0
     return int(p.get("cost") or a.video_cost(int(p.get("duration") or getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)))
 
@@ -3094,16 +3104,19 @@ def _cost_motion_pack(a, p):
     return int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 500) or 500)
 
 
-# kind -> (what it costs, counters to bump with the charge, True if admins are charged too)
+# kind -> (what it costs, counters to bump with the charge, charge admins too)
+# charge_admin is True everywhere: owner rule (2026-12-08) — no free generations, admins pay P×4
+# like any user. (dispatch() also forces is_admin=False for the whole pipeline; this keeps the
+# reserve-on-submit wrapper correct on its own, e.g. when a handler is called directly in tests.)
 _PREPAID_KINDS = {
-    "video": (_cost_by_duration, {"videos_today": 1}, False),
-    "extend": (_cost_extend, {"videos_today": 1}, False),
-    "arena": (_cost_by_duration, {"videos_today": 1}, False),
-    "spin": (_cost_spin, {"videos_today": 1}, False),
-    "fight": (_cost_fight, {"videos_today": 1}, False),
+    "video": (_cost_by_duration, {"videos_today": 1}, True),
+    "extend": (_cost_extend, {"videos_today": 1}, True),
+    "arena": (_cost_by_duration, {"videos_today": 1}, True),
+    "spin": (_cost_spin, {"videos_today": 1}, True),
+    "fight": (_cost_fight, {"videos_today": 1}, True),
     "api_video": (_cost_by_duration, {"videos_today": 1}, True),
-    "character_pack": (_cost_pack, {"images_today": 1, "videos_today": 1}, False),
-    "motion_build_character": (_cost_motion_pack, {"images_today": 4, "videos_today": 1}, False),
+    "character_pack": (_cost_pack, {"images_today": 1, "videos_today": 1}, True),
+    "motion_build_character": (_cost_motion_pack, {"images_today": 4, "videos_today": 1}, True),
 }
 
 
