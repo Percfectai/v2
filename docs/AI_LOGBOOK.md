@@ -47,6 +47,11 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
+### 2026-12-08 03:15 ET · Haru · Ops/Docs · PR #41 is LIVE
+- What / why: deploy check for the PR #41 merge (`b7891d8`).
+- Status: LIVE (Render deploy `dep-dcbrnbbtqb8s73fpcfag` live 03:12 ET)
+- Tested: `/` 200, `/studios/videos` 200, `/api/price` 200 (valid JSON, photo_models present), `/ping` 200; Render app logs since go-live show no Error / Traceback / init failed lines.
+
 ### 2026-12-08 ET · Haru · Ops/Docs · Logbook goes live on main (PR #41 merged)
 - What / why: Nick was rightly upset that agents didn't know key facts (no xAI credits, SpicyAPI fallback) because this logbook sat unmerged in PR #41. Merged current `main` into `repo-tidy`, added the **Generation providers** section at the top of this file, back-filled the Dec 6–8 entries below, made "read this logbook first + add a dated entry with every push" rule 1 in `AGENTS.md` (and in `CLAUDE.md`, `.grok/skills/README.md`, `.claude/skills/README.md`), refreshed `docs/ROUTES.md` (310 routes) and the AGENTS status board, then merged PR #41.
 - Files: `docs/AI_LOGBOOK.md`, `AGENTS.md`, `CLAUDE.md`, `.grok/skills/README.md`, `.claude/skills/README.md`, `docs/ROUTES.md`, `docs/NAVIGATION.md`, `.gitignore` (kept main's `package-lock.json` line + `*.bak`/`*.orig`)
