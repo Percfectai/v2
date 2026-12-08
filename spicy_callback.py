@@ -24,7 +24,7 @@ import os
 import time
 
 from flask import Blueprint, current_app, request
-from credit_wallet import add_credits_update
+from credit_wallet import add_credits
 
 log = logging.getLogger("spicy_callback")
 
@@ -35,16 +35,42 @@ VAULT_BUCKET = "private-library-media"  # private files, one folder per user id
 TASKS_TABLE = "spicy_tasks"             # pending/ready/failed + held credits
 
 
-def _refund(user_id, amount: int) -> None:
-    """Give held credits back through the site's wallet (picture/video columns)."""
+def _refund(user_id, amount: int) -> bool:
+    """Give held credits back to the person's current balance. True only when the credits were written."""
     if not amount:
-        return
+        return True
     try:
         sb = getattr(current_app, "supabase", None)
-        if sb is not None:
-            add_credits_update(sb, user_id, int(amount))
+        if sb is None:
+            return False
+        add_credits(sb, user_id, int(amount))
+        return True
     except Exception as e:
         log.exception("spicy refund failed user=%s amount=%s: %s", user_id, amount, e)
+        return False
+
+
+def _refund_task(sb, task_id, user_id, held: int) -> None:
+    """Refund one failed task exactly once.
+
+    The task's `charged` is claimed first with a conditional update (charged = held -> 0), the same claim the
+    settle sweep (studio_jobs_spicy.settle_user_tasks) uses, so whichever of the two gets there first is the only
+    one that pays. If the refund then fails, `charged` is put back so the sweep can pay it later."""
+    if held <= 0:
+        return
+    try:
+        claimed = (sb.table(TASKS_TABLE).update({"charged": 0})
+                   .eq("task_id", task_id).eq("charged", held).execute().data or [])
+    except Exception:
+        log.exception("spicy refund claim failed task=%s; left for the settle sweep", task_id)
+        return
+    if not claimed:
+        return  # already refunded (settle sweep or a repeated callback)
+    if not _refund(user_id, held):
+        try:
+            sb.table(TASKS_TABLE).update({"charged": held}).eq("task_id", task_id).eq("charged", 0).execute()
+        except Exception:
+            log.exception("SPICY REFUND LOST task=%s user=%s amount=%s", task_id, user_id, held)
 
 
 def init_app(flask_app) -> None:
@@ -150,9 +176,8 @@ def _update(sb, task_id, fields: dict) -> None:
 def _fail(sb, task_id, row: dict, message: str) -> None:
     """Mark failed and give back the credits held when the task was created."""
     held = int(row.get("charged") or 0)
-    _update(sb, task_id, {"status": "failed", "error_message": message[:2000], "charged": 0})
-    if held:
-        _refund(row.get("user_id"), held)
+    _update(sb, task_id, {"status": "failed", "error_message": message[:2000]})
+    _refund_task(sb, task_id, row.get("user_id"), held)
 
 
 @cb.route("/api/spicy/callback", methods=["POST"])
