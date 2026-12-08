@@ -105,7 +105,9 @@ def test_handle_video_falls_back_on_xai_402_with_all_photos(monkeypatch):
     monkeypatch.setattr(sth, "_generate_video_spicyapi_xai", fake_fallback)
     import video_chains
     monkeypatch.setattr(video_chains, "insert_video_generation", lambda *a, **k: {"id": 1, "chain_id": "c"})
-    out = sth.TASK_HANDLERS["video"](7, {"prompt": "<IMAGE_1> hugs <IMAGE_2>", "reference_images": ["https://a/1.jpg", "https://a/2.jpg"],
+    # This test exercises the SpicyAPI fallback + reference-tag handling, not billing. Call the inner
+    # handler directly (bypass the prepaid wrapper) with _prepaid set, so no wallet move happens here.
+    out = sth.TASK_HANDLERS["video"].__wrapped__(7, {"prompt": "<IMAGE_1> hugs <IMAGE_2>", "reference_images": ["https://a/1.jpg", "https://a/2.jpg"],
                                          "duration": 6, "is_admin": True, "_prepaid": True})
     assert out["url"] == "https://sb/v.mp4"
     assert calls["reference_images"] == ["https://a/1.jpg", "https://a/2.jpg"]

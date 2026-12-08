@@ -415,11 +415,13 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
 # —— credit hold ——————————————————————————————————————————————
 
 def _hold(user_id, cost: int, is_admin: bool) -> int:
-    """Take the credits now. Returns the amount held (0 for admins).
+    """Take the credits now. Returns the amount held (0 only when there is nothing to charge).
 
+    Owner rule (2026-12-08): everyone pays P×4, admins included — no free generations. The is_admin
+    argument is kept for call-site compatibility but no longer grants a free pass.
     The balance is read fresh from the database and the new balance is written only if nobody changed it in
     between (credit_wallet.reserve_credits), so two creations started together can't both spend the same credits."""
-    if is_admin or cost <= 0:
+    if cost <= 0:
         return 0
     from credit_wallet import reserve_credits
 

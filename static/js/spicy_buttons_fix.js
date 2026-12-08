@@ -275,6 +275,12 @@
     var text = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     postSpicy(kind, extras).then(function (res) {
       if (res.status === 403 && res.data && res.data.consent_required) { consentOk = false; toast('Please accept the Spicy terms, then press the button again.', true); return; }
+      if (res.status === 402) {
+        // Not enough credits for the price on the button: never queue, send them to buy more.
+        alert(((res.data && res.data.error) || 'Not enough credits.') + '\n\nBuy more credits to continue.');
+        location.href = (res.data && res.data.redirect) || '/buy-credits';
+        return;
+      }
       if (!res.ok || !res.data.task_id) {
         toast(res.status === 401 ? 'Log in to make Spicy creations.' : friendlyError(res.data && res.data.error), true);
         return;

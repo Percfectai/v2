@@ -83,17 +83,17 @@ def vids_generate():
     }
     if not payload["prompt"] and not refs:
         return jsonify({"error": "Add a prompt or a reference."}), 400
-    if not payload["is_admin"]:
-        # Refuse up front when the (fresh) balance can't cover it. The job itself also takes its price first.
-        from credit_wallet import credit_balance
-        from flask import current_app
-        cost = video_cost(seconds, len(refs))
-        row = current_app.supabase.table("users").select("credits,picture_credits,video_credits").eq(
-            "id", current_user.id).single().execute().data or {}
-        bal = credit_balance(row)
-        if bal < cost:
-            return jsonify({"error": f"Not enough credits. This video needs {cost} credits and you have {bal}.",
-                            "redirect": "/buy-credits"}), 402
+    # Refuse up front when the (fresh) balance can't cover it. The job itself also takes its price first.
+    # Owner rule 2026-12-08: everyone pays, admins included — so the guard runs for admins too.
+    from credit_wallet import credit_balance
+    from flask import current_app
+    cost = video_cost(seconds, len(refs))
+    row = current_app.supabase.table("users").select("credits,picture_credits,video_credits").eq(
+        "id", current_user.id).single().execute().data or {}
+    bal = credit_balance(row)
+    if bal < cost:
+        return jsonify({"error": f"Not enough credits. This video needs {cost} credits and you have {bal}.",
+                        "redirect": "/buy-credits"}), 402
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "video", payload)))
 
 

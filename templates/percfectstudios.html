@@ -3339,6 +3339,12 @@ async function _generateVideo() {
       if (!res.ok) {
         let errBody = {};
         try { errBody = await res.json(); } catch (_e) {}
+        // Not enough credits for the price on the button: never queue, send them to buy more.
+        if (res.status === 402) {
+          alert((errBody.error || 'Not enough credits.') + '\n\nBuy more credits to continue.');
+          location.href = errBody.redirect || '/buy-credits';
+          return;
+        }
         throw new Error(errBody.error || ('Generate failed (' + res.status + ').'));
       }
       // Job accepted by us → 12% stage (queued). Clear fail-fast — queue can sit >45s.
