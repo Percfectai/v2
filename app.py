@@ -2125,6 +2125,11 @@ def create_hub_page():
     """Create buttons → Pics · Productions · Vids."""
     return Response(_layout_page_html("create"), mimetype="text/html")
 
+@app.route("/studios/all")
+def percfect_studios_all():
+    """Percfect Studios: Pictures · Videos · Characters on one page (each mode is the full existing studio, skinned)."""
+    return render_template("studio_all.html")
+
 @app.route("/build")
 @app.route("/studios/build")
 def build_hub_page():
