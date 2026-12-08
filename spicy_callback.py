@@ -245,7 +245,7 @@ def spicy_callback():
         sb.table(VAULT_TABLE).insert([{
             "user_id": user_id,
             "title": title,
-            "prompt": None,
+            "prompt": row.get("prompt") or None,
             "media_type": "video" if kind == "video" else "image",
             "storage_path": storage_path,
             "collection": "PercfectAI",

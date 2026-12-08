@@ -622,6 +622,86 @@ def studio_library():
     return jsonify(out)
 
 
+@bp.route("/api/vault-library", methods=["GET"])
+@login_required
+def vault_library():
+    """Vault library — merges generations + private_library_items for pornvault.si."""
+    out = []
+
+    # 1) generations (the "regular private library")
+    try:
+        res = (
+            supabase.table("generations")
+            .select("id,type,prompt,output_url,preview_url,created_at")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+        )
+        for g in res.data or []:
+            url = g.get("output_url") or g.get("preview_url") or ""
+            if not url:
+                continue
+            gtype = (g.get("type") or "image").lower()
+            if gtype in ("video_pending", "video_failed") or url.startswith("xai-job://"):
+                continue
+            if gtype not in ("image", "video"):
+                gtype = "video" if any(ext in url.lower() for ext in (".mp4", ".webm", ".mov")) else "image"
+            out.append({
+                "id": f"gen_{g.get('id')}",
+                "type": gtype,
+                "output_url": url,
+                "preview_url": g.get("preview_url") or url,
+                "prompt": g.get("prompt") or "",
+                "created_at": g.get("created_at"),
+                "source": "generations",
+            })
+    except Exception:
+        current_app.logger.exception("vault_library generations query failed")
+
+    # 2) private_library_items (the vault-only table)
+    try:
+        res = (
+            supabase.table("private_library_items")
+            .select("id,media_type,prompt,storage_path,thumbnail_url,created_at,title,metadata")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+        )
+        for item in res.data or []:
+            sp = item.get("storage_path") or ""
+            if not sp:
+                continue
+            try:
+                signed = supabase.storage.from_("private-library-media").create_signed_url(sp, 6 * 3600)
+                url = (signed.get("signedURL") or signed.get("signedUrl") or "") if isinstance(signed, dict) else ""
+                if url and not url.startswith("http"):
+                    from app import SUPABASE_URL
+                    base = (SUPABASE_URL or "").rstrip("/")
+                    url = base + (url if url.startswith("/storage") else "/storage/v1" + url)
+            except Exception:
+                current_app.logger.exception("vault sign failed for %s", sp)
+                continue
+            if not url:
+                continue
+            mtype = (item.get("media_type") or "image").lower()
+            out.append({
+                "id": f"vault_{item.get('id')}",
+                "type": mtype,
+                "output_url": url,
+                "preview_url": item.get("thumbnail_url") or url,
+                "prompt": item.get("prompt") or item.get("title") or "",
+                "created_at": item.get("created_at"),
+                "source": "private_library_items",
+            })
+    except Exception:
+        current_app.logger.exception("vault_library private_library_items query failed")
+
+    out.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return jsonify(out)
+
+
 @bp.route("/percfectstudios/save-image", methods=["POST"])
 @bp.route("/studios/save-image", methods=["POST"])
 @login_required
