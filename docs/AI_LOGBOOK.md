@@ -376,3 +376,7 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 - Vault saved prompts use the same saved_prompts list: POST /api/spicy/vault-saved-prompts {user_id, op list|save|delete}.
 ## 2026-12-08 — Home: Create -> Studios; Productions moved to Build
 - home/index.html: Create button now "Studios" -> /studios/all. build-hub: Productions tile added (2x2 grid).
+
+### 2026-12-08 — Prompt + reference photos carry across Pictures/Videos/Characters
+- New `static/js/pf_carry.js` (localStorage `pf_carry_v1`), hooked in `percfectstudios.html` (photos+videos) and `percfect_character.html`. Live-syncs between open tabs/iframes. Tested with Playwright locally.
+- Note: `spicy-actions` edge function deploy with `/saved-prompts` route still pending (tool permission denied); file in session scratchpad.
