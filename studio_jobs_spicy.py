@@ -34,6 +34,14 @@ log = logging.getLogger("studio_jobs_spicy")
 # rounded up to the nearest cent (1 credit = 1 cent). Was 10x; lowered to 4x.
 SPICY_MARKUP = 4
 
+def _photo_ref_words(prompt):
+    """Photos-page ref markers (📸1️⃣, <IMAGE_1>) -> "image 1", the wording Seedream / Qwen follow."""
+    import re
+    from image_ref_tags import _normalize_image_ref_tags
+    return re.sub(r"<IMAGE_(\d+)>", lambda m: "image %d" % max(1, int(m.group(1))),
+                  _normalize_image_ref_tags(prompt or ""))
+
+
 IMAGE_TEXT_MODEL = "alibaba/z-image-spicy-pro/text-to-image"
 IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
 IMAGE_MULTI_REF_MODEL = "bytedance/seedream-4.5/edit"
@@ -595,7 +603,7 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     # Carry the prepared (signed) refs on the payload so tracking stores those, not base64.
     payload = {**payload, "image_urls": refs, "image_url": (refs[0] if refs else None)}
 
-    prompt = _styled(prompt, payload)
+    prompt = _photo_ref_words(_styled(prompt, payload))
     aspect = (payload.get("aspect_ratio") or "").strip()
 
     # A tier pick from the Photos page (spicy_photo_models). Unset or "sd45" keeps the built-in path below.

@@ -167,3 +167,9 @@ def test_catalog_shows_only_models_that_fit_the_photos():
     assert ids(0) == ["zs", "sd55"]
     assert "zs" not in ids(1) and "qes" in ids(1)
     assert "qes" not in ids(2)
+
+
+def test_photo_ref_markers_become_words():
+    from studio_jobs_spicy import _photo_ref_words
+    out = _photo_ref_words("the person on the left is \U0001F4F81️⃣ and right is \U0001F4F82️⃣")
+    assert out == "the person on the left is image 1 and right is image 2"
