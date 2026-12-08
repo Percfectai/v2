@@ -48,7 +48,7 @@ Nick's repo already has the whole skeleton of the "Truman Show / Eternal Rivals"
 - **A reusable 3D viewer partial:** `templates/partials/stage_3d.html` (215 lines) — importmap `three@0.160.0`, `GLTFLoader`, loads a job's GLB, download button.
 - **A movement scene with animation:** `prototypes/metro-tunnel-stage.html` (800 lines) — `AnimationMixer`, movement HUD, pilot body, loads character + environment GLBs. Best reference for idle/walk playback.
 - **A 360 turntable:** `prototypes/spin-studio.html` (`/proto/spin-studio`).
-- **The 3D generation pipeline (Tripo/Meshy/PoYo → GLB):** `three_d_character_gen.py` owns `/api/3d/*` (generate-character, multi-image → rigged GLB), plus `percfect_3d_providers.py`, `percfect_api_3d.py`, `poyo_client.py` (GLB/FBX extraction), `routes/3d_characters.py` (roster picker, config probe).
+- **The 3D generation pipeline (Tripo/Meshy/PoYo → GLB):** `three_d_character_gen.py` owns `/api/3d/*` (generate-character, multi-image → rigged GLB), plus `percfect_3d_providers.py`, `percfect_api_3d.py`, `poyo_client.py` (GLB/FBX extraction), `archive/routes/3d_characters.py` (archived, not registered) (roster picker, config probe).
 
 **Three.js version to match everywhere:** `three@0.160.0` via unpkg importmap (`three` + `three/addons/`). Keep it consistent so loaders line up.
 

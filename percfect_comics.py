@@ -75,16 +75,20 @@ def _gemini_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bo
     cfg: Dict[str, Any] = {"temperature": 0.85, "maxOutputTokens": max_tokens}
     if json_mode:
         cfg["responseMimeType"] = "application/json"
-    r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-        json={
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": cfg,
-        },
-        timeout=60,
-    )
+    # Retired model names answer 404; fall back to Google's rolling alias.
+    for m in dict.fromkeys([model, "gemini-flash-latest"]):
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": cfg,
+            },
+            timeout=60,
+        )
+        if r.status_code != 404:
+            break
     r.raise_for_status()
     parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
     text = "".join(p.get("text", "") for p in parts).strip()
@@ -499,7 +503,7 @@ def comics_ink():
     if cost:
         charged, err = _charge_credits(cost)
         if err:
-            return jsonify({"ok": False, "error": err, "needed": cost}), 402
+            return jsonify({"ok": False, "error": err, "needed": cost, "redirect": "/buy-credits"}), 402
     result = _comic_image(prompt, refs, model)
     if cost and not result.get("ok"):
         _refund_credits(cost)
@@ -515,12 +519,13 @@ PAID_EDIT_CREDITS = {"edit": 8, "remake": 16}
 def _charge_credits(cost: int):
     try:
         from flask_login import current_user
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         if not current_user.is_authenticated:
             return 0, "Log in to buy more edits."
         if getattr(current_user, "is_admin", False):
             return 0, None
-        row = app_mod.supabase.table("users").select("picture_credits,video_credits").eq("id", current_user.id).single().execute().data or {}
+        row = app_mod.supabase.table("users").select("credits,picture_credits,video_credits").eq("id", current_user.id).single().execute().data or {}
         if not app_mod._apply_spend(current_user.id, row, cost):
             return 0, f"This needs {cost} credits. Buy credits to keep editing."
         return cost, None
@@ -532,7 +537,8 @@ def _charge_credits(cost: int):
 def _refund_credits(cost: int) -> None:
     try:
         from flask_login import current_user
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         if current_user.is_authenticated and not getattr(current_user, "is_admin", False):
             app_mod._grant_credits(current_user.id, cost)
     except Exception as e:
@@ -690,7 +696,9 @@ def comics_turnaround():
         return jsonify({"ok": False, "error": "Add a description or a photo first."}), 400
     refs = [photo] if photo.startswith("http") or photo.startswith("data:") else []
 
-    import app as app_mod
+    from studio_task_handlers import _app as _resolve_app
+
+    app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
     if refs:
         if pose_key == "front":
             prompt = app_mod.CHARACTER_PROMPT
@@ -747,11 +755,12 @@ def comics_unlock():
     free = bool(payload.get("free"))
     cost = 0 if free else COMICS_ISSUE_CREDIT_COST
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         app_mod.reset_daily_if_needed(current_user.id)
         res = (
             app_mod.supabase.table("users")
-            .select("picture_credits,video_credits")
+            .select("credits,picture_credits,video_credits")
             .eq("id", current_user.id)
             .single()
             .execute()
@@ -764,6 +773,7 @@ def comics_unlock():
                     "ok": False,
                     "error": f"Need {cost} credits to unlock. You have {bal}.",
                     "credits": bal,
+                    "redirect": "/buy-credits",
                 }), 402
             bal = max(0, bal - cost)
         log.info("comics unlock user=%s issue=%s charged=%s bal=%s", current_user.id, issue_id, cost, bal)
@@ -788,7 +798,8 @@ def comics_save_character():
     if len(images) < 4:
         return jsonify({"ok": False, "error": "Four shots are required: front, left side, right side, back."}), 400
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         stored = [app_mod._persist_image(src) for src in images]
     except Exception as e:
         log.warning("comics save character persist failed: %s", e)
@@ -805,7 +816,8 @@ def comics_save_character():
         "source_mode": "comic",
     }
     try:
-        import app as app_mod
+        from studio_task_handlers import _app as _resolve_app
+        app_mod = _resolve_app()  # app.py first, then the helper modules (names left app.py)
         row = app_mod.supabase.table("characters").insert(insert_row).execute()
         saved = (row.data or [None])[0]
     except Exception as e:

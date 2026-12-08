@@ -1,89 +1,166 @@
-# Percfectai/v2
+# Percfectai/v2 — percfectai.com
 
-> ## ⚠️ WHERE EVERYTHING LIVES — READ THIS FIRST
->
-> | | **USE THIS** | **NOT THIS (old / other)** |
-> |---|---|---|
-> | **Render** | Login **percfectai@gmail.com** → workspace **PercfectAi.com V2** (`tea-db9rs1jrjlhs73fusplg`) → service **`percfectai-v2`** (`srv-dbcilajrjlhs73dk9skg`) → https://percfectai-v2.onrender.com | `percfectstudios.onrender.com` / `srv-d8tpb5n7f7vs73fdvur0` (retired). Workspaces **perfectNDA** and **nda** on the same login are other projects. |
-> | **Supabase** | Project **`fyxofxprzffcdgbkdyax`** | `biofeygmxomcpaxqkgfe` — deleted, does not exist any more |
-> | **GitHub** | **`Percfectai/v2`**, branch `main` (Render auto-deploys every commit) | `nickpelectrical/percfectstudios` (retired) |
-> | **Stripe** | Account `acct_1TjTOiBERYAsj2fv` "PercfectAi", live mode | — |
-> | **Domain** | percfectai.com, www.percfectai.com | — |
->
-> **ALL LIVE KEYS ARE IN RENDER**, service `percfectai-v2` → **Environment**. That is the only source of truth. Never put key values in this repo — it is public.
->
-> | Key on Render | What it is |
-> |---|---|
-> | `XAI_API_KEYS` | **Image + video pool** (comma-separated, rotated by `xai_keys.next_key()`). The task handlers use ONLY this. Not `XAI_API_KEY`. |
-> | `XAI_API_KEY` | Single xAI key for non-image code. |
-> | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | v2 database `fyxofx…` |
-> | `STRIPE_*` | Payments (live) |
-> | `GEMINI_API_KEY`, `GEMINI_MODEL` | Agent brain |
-> | `TRIPO_API_KEY` | 3D models |
-> | `FAL_KEY`, `GOOGLE_MAPS_API_KEY`, `SECRET_KEY`, `FLASK_SECRET_KEY`, `SITE_URL`, `STUDIO_*`, `PERCFECT_3D_PROVIDER` | Other settings |
->
-> **xAI billing:** every xAI key on Render must come from the xAI team that holds the credits. As of 2026-11-14 all 25 image/video keys are in team `b0e02d24-99b9-4e13-9b82-2012ea30c0c4`, which is blocked (402: credits used up or monthly spending limit). If images/video fail, check that team's credits and spending limit at console.x.ai first.
+The live PercfectAI site: a Flask app where users sign up, buy or redeem credits, and generate images (Pics), video, trading cards, characters, comics, posts and 3-D models.
 
-The original Percfect site, trimmed and live again.
+> ## ⚠️ Read first
+>
+> - **`main` auto-deploys to production.** Every push to `main` ships to https://percfectai.com within minutes. Work on a branch and open a pull request.
+> - **This repo is public.** Never commit a key, token, password or `.env` file. Live keys live only in Render → service `percfectai-v2` → Environment.
+> - **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), read the latest entries in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file). **Log every change in the logbook.**
 
-| | |
+## Where everything lives
+
+| | **Use this** | **Not this (old / other)** |
+|---|---|---|
+| **Site** | https://percfectai.com, https://www.percfectai.com | — |
+| **Render** | Workspace **PercfectAi.com V2** (`tea-db9rs1jrjlhs73fusplg`) → service **`percfectai-v2`** (`srv-dbcilajrjlhs73dk9skg`), Docker, Oregon → https://percfectai-v2.onrender.com | `percfectstudios.onrender.com` (retired). The `perfectNDA` and `nda` workspaces are other projects. |
+| **Supabase** | Project `fyxofxprzffcdgbkdyax` | `biofeygmxomcpaxqkgfe` (deleted) |
+| **GitHub** | `Percfectai/v2`, branch `main` | `nickpelectrical/percfectstudios` (retired) |
+| **Stripe** | Account "PercfectAi", live mode | — |
+| **Email** | Resend, sending domain `percfectai.com` | — |
+
+`/ping` returns 200 and is used by the keep-alive and health workflows.
+
+## Stack
+
+| Layer | What |
 |---|---|
-| Site | https://percfectai.com and https://www.percfectai.com |
-| Render | `percfectai-v2` at https://percfectai-v2.onrender.com |
-| Render account | Login `percfectai@gmail.com` → workspace **PercfectAi.com V2** (`tea-db9rs1jrjlhs73fusplg`) → service `percfectai-v2` (`srv-dbcilajrjlhs73dk9skg`), Oregon, deploys `main` on every commit |
-| Not these | The `perfectNDA` and `nda` Render workspaces on the same login are other projects. Never put v2 keys or deploys there. |
-| Keys | All live keys are set on the `percfectai-v2` service (Dashboard → Environment). Image/video uses the `XAI_API_KEYS` pool (plural, comma-separated), not `XAI_API_KEY`. |
-| Repo | https://github.com/Percfectai/v2 |
-| Old host | `percfectstudios.onrender.com` is the previous service. Do not deploy this repo there. |
+| Web | Python 3.11, Flask 3, gunicorn (`app:app`, 2 gthread workers) |
+| Structure | `app.py` creates the app and registers feature modules (blueprints / `init_app(app)` modules). New routes go in a feature module, **not** in `app.py`. |
+| Data | Supabase (Postgres + Storage). Users are the app's own `public.users` table, not Supabase Auth. |
+| Email | Resend (signup verification codes, password reset) |
+| Payments | Stripe Checkout + webhook → credit grants |
+| Generation | xAI direct (no credits on the account, so it usually fails), SpicyAPI's xAI/Grok model (the real fallback) and SpicyAPI's other models (Spicy vault), Tripo / PoYo / Replicate (3-D), Gemini (agent brain) |
+| Hosting | Render Docker web service, auto-deploy from `main` |
 
-`/ping` returns 200. Comics is live at `/build/comics`. Do not bring back the old Flask book generator.
+## Repository layout
 
-## One repo
+```
+app.py                  App factory: creates Flask app, wires modules. Keep it thin.
+auth_routes.py          Register, verify email, login (Resend)
+password_reset.py       Password reset flow
+account_settings.py     Settings + /support
+credit_wallet.py        Credit helpers (_user_credits, _grant_credits, pricing)
+stripe_credits.py       /buy-credits, /api/user-credits, Stripe checkout + webhook
+promo_offers.py         Promo codes (e.g. 300)
+studios_hub.py          Pics hub, POST /percfectstudios/generate-image
+studio_*.py             Generation job queue, workers and task handlers
+spicy_*.py, studio_jobs_spicy.py   SpicyAPI integration (do not edit casually)
+xai_keys.py, spicy_keys.py         Key-pool rotation
+card_*.py               Trading cards
+character_*.py, battle_agent.py, arena*.py, rivals_blueprint.py   Characters / Arena
+percfect_*.py           Pics, Vids, Comics, Posts, Productions, public API, 3-D
+three_d_character_gen.py, tripo_pipeline.py, motion_*.py          3-D + motion
+templates/              Jinja templates
+static/                 CSS/JS/images/models (static/uploads/ is gitignored)
+percfect-posts-app/, perfect-comics-app/   Front-end sources for Posts and Comics
+migrations/             SQL for Supabase (run by hand in the SQL editor), incl. supabase_schema.sql
+tests/                  pytest tests
+scripts/                Stand-alone tools (route_map.py regenerates docs/ROUTES.md), not part of the app
+archive/                Reference-only code and notes, not imported or served
+docs/                   AI_LOGBOOK.md (change record), NAVIGATION.md (code map), ROUTES.md (generated route index), card prompts
+archive/handoffs/       Past hand-off notes, with an index
+HANDOFFS/               Only cards_official_catalog.json (path used by card_stamp.py)
+.github/workflows/      Keep Alive (pings /ping) and Site Health (compile + pyflakes, daily live check)
+AGENTS.md, CLAUDE.md    Agent entry point (CLAUDE.md just points to AGENTS.md)
+.grok/skills/, .claude/skills/     Generic gh / GitHub Actions skills (identical copies)
+Dockerfile, Procfile, render.yaml  Deploy config
+```
 
-`Percfectai/percfectai-site` was split off on 25 October 2026 so the public hub could be hosted on GitHub Pages, apart from this Flask app. The pages in that repo are a copy of `static/layouts/percfect-site/` (home, create, cards, play, re-up). The live site https://percfectai.com is this repo on Render, not GitHub Pages. Do not add a second site repo. Change the hub here.
+## Known problems (Dec 2026)
 
-## Read this first
+- Routes deleted from `app.py` on 2026-12-03 were partly restored on 2026-12-06 (Character studio, Arena, Support chat, API Keys, Battle Cards, 3-D). Battle Cards and 3-D still show Under Construction; Character Shop and premade characters are still missing. Details: [docs/NAVIGATION.md → Landmines](docs/NAVIGATION.md#4-landmines) and [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md).
+- The Posts classic template is a stub (issue #10); `/percfectposts` serves the Posts app instead. Posts/Comics AI falls back when Render's `GEMINI_MODEL` names a retired model.
+- Open issues: Stripe webhook secret (#42), payments ledger permissions (#43), xAI credits (#44, no credits: SpicyAPI fallback), Spicy refunds (#45, fixed `32baaac`), credits unification (#46), CI from `card_shop.py` (#47, fixed `f666bc8`), branch cleanup (#48).
 
-1. This file.
-2. [AGENTS.md](AGENTS.md) if you are an agent.
-3. The one lane doc that matches the work, from the map below.
-4. [HANDOFFS/README.md](HANDOFFS/README.md) only when you need the carry list, card prompts, or Stripe notes.
+## Credits
 
-Do not start from the old `percfectstudios` tree. Do not copy Discord, voice bots, Perchance, the princess product, Kodi, prototypes, or `.bak` files back in.
+- One balance: the `credits` column on `public.users` (the old `picture_credits` / `video_credits` columns are being retired — see the credits-unification issue).
+- A standard Pics image costs 8 credits. Promo `300` grants 300 credits once per user.
+- Purchases: `/buy-credits` → Stripe Checkout → `/webhook` → `_grant_credits_once` (idempotent via `processed_payments`). Requires `STRIPE_WEBHOOK_SECRET`.
+- Out of credits: generation endpoints return 402 and the UI redirects to `/buy-credits`.
+
+## Local setup
+
+```bash
+git clone https://github.com/Percfectai/v2.git && cd v2
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt pytest pyflakes
+cp .env.example .env          # fill in your own test values; .env is gitignored
+flask --app app run --port 5000   # or: gunicorn app:app --bind 0.0.0.0:5000
+```
+
+Checks to run before every push (the same checks CI runs):
+
+```bash
+python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
+python -m pyflakes $(git ls-files '*.py') | grep "undefined name"   # must print nothing
+python -m pytest -q tests
+SUPABASE_URL=https://placeholder.supabase.co SUPABASE_KEY=placeholder python -c "import app"   # import smoke test
+python scripts/route_map.py > docs/ROUTES.md   # after adding or moving routes
+```
+
+## Environment variables
+
+Names only. Values are set in Render → `percfectai-v2` → Environment (a save there redeploys). See `.env.example` for placeholders.
+
+| Group | Names |
+|---|---|
+| Core | `FLASK_SECRET_KEY`, `SECRET_KEY`, `SITE_URL`, `PUBLIC_BASE_URL`, `PORT` |
+| Supabase | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| Email | `RESEND_API_KEY`, optional `EMAIL_FROM`, `EMAIL_REPLY_TO` |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_CREATOR`, `STRIPE_PRICE_PRO` |
+| Credits | optional `SIGNUP_BONUS_CREDITS`, `TRIAL_CODE` |
+| xAI | `XAI_API_KEYS` (comma-separated image/video pool, used by the task handlers), `XAI_API_KEY` (single key for non-image code), optional model overrides `XAI_IMAGE_MODEL`, `XAI_VIDEO_MODEL`, … |
+| SpicyAPI | `SPICY_API_KEYS`, `SPICY_API_KEY`, `SPICY_WEBHOOK_SECRET`, `SPICY_CALLBACK_BASE` |
+| Vault | `VAULT_SHARED_SECRET`, `MEGA_EMAIL`, `MEGA_PASSWORD` |
+| 3-D / media | `PERCFECT_3D_PROVIDER`, `TRIPO_API_KEY`, `REPLICATE_API_TOKEN`, `FAL_KEY` |
+| Agents / search | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_MAPS_API_KEY`, `SERPAPI_KEY` |
+| Job queue | `STUDIO_QUEUE_BACKEND`, `STUDIO_INLINE_WORKERS`, `STUDIO_MAX_CONCURRENT_JOBS` (defaults set in the Dockerfile) |
+
+## Deploy
+
+1. Open a PR into `main`; wait for **Site Health / code-check** to pass.
+2. Merge. Render builds the Dockerfile and deploys automatically.
+3. Watch the deploy in Render until it is live, then check the logs for `NameError`, `BuildError` or 500s.
+4. Run the end-to-end check: register → verify email → log in → /re-up buttons → promo 300 → cheapest Pics image → balance drops by 8.
+
+`render.yaml` is a Blueprint template (its service name differs from the live service). Do not sync it as a Blueprint; it would create a second service.
+
+## How we work
+
+- Every change gets an entry in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md) (newest at the top). Long specs go in `archive/handoffs/`.
+- Every PR has a TESTED section; a change is done when it is verified on the live site.
+- Add, never bulldoze: don't delete a page or route to make room for new work.
 
 ## Rules
 
-- Keep a working lane as it is. Do not rewrite it.
-- Nick is the only person who edits prompts. `CHARACTER_SPIN_PROMPT` in `app.py` stays locked.
+- Never overwrite or "restore" a whole file (especially `app.py`) from an old copy; it has deleted shared helpers before.
+- Shared helpers live in their own modules and are imported by name.
+- Register every new blueprint; make sure every `url_for` endpoint exists.
+- Nick is the only person who edits prompts. `CHARACTER_SPIN_PROMPT` in `app.py` is locked.
 - Image keys never run chat or voice.
-- Keys stay in the local V2 keys file and in Render. Never commit them and never paste them into chat.
+- The Build hub page is `static/layouts/percfect-site/build-hub/index.html`; a folder named `build/` is gitignored.
 
-## How to write a hub
+## Lane map
 
-The Build page is the pattern. It is the V1 hub, copied forward.
-
-- The public address is `/build`. `/studios/build` only redirects there. Do not make a second Studios Build page.
-- The page file is `static/layouts/percfect-site/build-hub/index.html`. A folder named `build/` is gitignored, so do not put the page in a directory named `build`.
-- The route in `app.py` is `build_hub_page()`, and it loads that file through `_layout_page_html("build-hub")`.
-- Three doors, in this order: **Cards** (`/studios/trading-cards`), **Comics** (`/build/comics`), **Character** (`/studios/percfectcharacter`). The pictures are `card.jpg`, `comic.jpg`, and `character.jpg` next to that HTML.
-
-Write the next hub the same way: one HTML file, the real pictures, short names, and a route that is not under `/studios` unless the product page itself already lives there.
-
-## Map
+Short version below; the full map (routes, templates, JS, tables, env vars per feature) is [docs/NAVIGATION.md](docs/NAVIGATION.md).
 
 | Lane | Start here |
 |---|---|
 | Photos and videos | `templates/percfectstudios.html`, `static/js/studio_jobs.js`, `studio_task_handlers.py` |
-| Characters | `templates/percfect_character.html`, `static/js/character_profile.js`, `CHARACTER_SPIN_PROMPT` in `app.py` |
-| Arena | `templates/proto_arena_stage.html`, `battle_agent.py`, `world_chat_api.py` |
+| Characters | `studios_hub.py` (routes), `character_helpers.py`, `character_agents.py`, `templates/percfect_character.html`, `CHARACTER_SPIN_PROMPT` in `app.py` |
+| Arena | `arena.py`, `rivals_blueprint.py`, `world_chat_api.py`, `templates/proto_arena_stage.html` |
 | 3-D | `percfect_3d_providers.py`, `percfect_api_3d.py`, `three_d_character_gen.py` |
-| Cards | `templates/proto_trading_cards.html`, `card_studio.py`, `HANDOFFS/cards_OFFICIAL_PROMPTS.md` |
-| Posts | `percfect_posts_bp.py`, `templates/percfect_posts.html`, `percfect-posts-app/src/` |
-| Productions | `percfect_productions_bp.py` — parked, under construction |
-| Credits, auth, Stripe | `credit_wallet.py`, `HANDOFFS/2026-09-24_STRIPE_MONEY_SAFETY.md` |
-| Comics (coming) | `percfect_comics.py`, `perfect-comics-app/src/studio.tsx` — not live on the site yet |
-| GitHub and Actions | `.grok/skills/` and `.claude/skills/` — read the matching `SKILL.md` before `gh` or a workflow |
+| Cards | `card_studio.py`, `templates/trading_cards.html`, `static/js/trading-cards.js`, `docs/cards_OFFICIAL_PROMPTS.md` |
+| Posts | `percfect_posts_bp.py`, `percfect_posts_studio.py`, `percfect-posts-app/src/` → built to `static/percfectposts/` |
+| Productions | `percfect_productions_bp.py` (parked) |
+| Credits, auth, Stripe | `credit_wallet.py`, `stripe_credits.py`, `auth_routes.py`, `archive/handoffs/2026-09-24_STRIPE_MONEY_SAFETY.md` |
+| Comics | `percfect_comics.py`, `perfect-comics-app/src/studio.tsx` → built to `static/comics/`, live at `/build/comics` |
+| GitHub and Actions | `.grok/skills/` and `.claude/skills/` |
 
-## Skills
+`Percfectai/percfectai-site` is a GitHub Pages copy of `static/layouts/percfect-site/`. The live site is this repo on Render; change the hub here.
 
-The same GitHub skill folders are in `.grok/skills/` and `.claude/skills/`: `github`, `github-actions`, `github-actions-advanced`, `github-actions-debugger`, `github-actions-templates`, `github-automation`, `github-issue-creator`.
+## License
+
+See [LICENSE](LICENSE).

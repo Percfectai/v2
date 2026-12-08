@@ -74,15 +74,17 @@ FRAME_LABEL_PROMPT = (
 
 
 def _app():
-    import app as app_module
-    return app_module 
+    # app.py first, then the helper modules that now define names like
+    # character_pack_credit_cost and _persist_image_bytes (they left app.py).
+    from studio_task_handlers import _app as _resolve_app
+    return _resolve_app()
 
 
 def db():
     return _app().supabase
 
 
-def _user_row(user_id, cols="picture_credits,video_credits,is_admin"):
+def _user_row(user_id, cols="credits,picture_credits,video_credits,is_admin"):
     res = db().table("users").select(cols).eq("id", user_id).limit(1).execute()
     return (res.data or [None])[0] or {}
 
@@ -116,7 +118,7 @@ def _wallet_cas(user_id, change) -> bool:
     """Apply change(row) -> new credit columns (or None) with compare-and-swap,
     so two requests can't both spend the same credits."""
     for _ in range(5):
-        row = _user_row(user_id, "picture_credits,video_credits")
+        row = _user_row(user_id, "credits,picture_credits,video_credits")
         new_vals = change(row)
         if new_vals is None:
             return False

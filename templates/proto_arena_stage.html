@@ -1,256 +1,937 @@
 {% extends "base.html" %}
-{% block title %}Arena Stage — Percfect Studios{% endblock %}
+{% block title %}THE ARENA · PercfectAI{% endblock %}
+{% block body_class %}theme-arena arena-proto-page{% endblock %}
 
 {% block content %}
-<div id="arena-stage" class="container" style="max-width: 1100px; margin: 32px auto; padding: 0 16px;">
-  <!-- Arena Header -->
-  <div class="arena-header text-center" style="margin-bottom: 24px;">
-    <h1 style="font-size: clamp(2rem, 5vw, 3rem); font-weight: 900; letter-spacing: -0.03em; margin-bottom: 8px; background: linear-gradient(135deg, #fff8f0, #f0c674 40%, #39c0e6 70%, #c45c2a); -webkit-background-clip: text; background-clip: text; color: transparent;">The Arena</h1>
-    <p style="color: var(--text-muted, #b8a08a); font-size: 1rem;">Pick two players — library opens from the corner</p>
+{#
+  PROTOTYPE — full-page stage only.
+  Left: interactions · Center: P1 · Generate · P2 (360 spins) · Right: backgrounds
+  Default background: Roman Colosseum. Pick players first → then choose background.
+#}
+<div class="ap-root" id="ap-root">
+  {# Full-bleed stage background #}
+  <div class="ap-stage-bg" id="ap-bg" data-key="arena"></div>
+  <div class="ap-coord" aria-hidden="true">
+    <div class="ap-coord-floor"></div>
+    <div class="ap-coord-axes"><span class="x">X</span><span class="y">Y</span><span class="z">Z</span></div>
   </div>
+  <div class="ap-vignette" aria-hidden="true"></div>
 
-  <!-- Matchup Cards -->
-  <div class="matchup-grid" style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; margin-bottom: 32px;">
-    <div class="player-card" id="p1-card" onclick="openCharacterPicker(1)" style="background: var(--bg-2, #16110d); border: 2px dashed var(--border-2, #5c4330); border-radius: 14px; padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.2s ease;">
-      <div id="p1-avatar" style="font-size: 2.5rem; margin-bottom: 8px;">👤</div>
-      <div id="p1-name" style="font-weight: 700; font-size: 1.1rem; color: var(--accent-3, #f5e0b8);">P1 Choose player</div>
-      <span style="font-size: 0.8rem; color: var(--text-muted, #b8a08a);">Click to select</span>
+  {# Top title only #}
+  <header class="ap-header">
+    <div class="ap-title">THE ARENA</div>
+    <div class="ap-sub" id="ap-hint">Pick two players — library opens from the corner</div>
+    <div class="ap-meta">
+      {% if user %}
+      <span class="credit-badge"><span class="dot" style="background:var(--accent-3)"></span>
+        <span id="vid-credits">{{ user.credits if user.credits is not none else 0 }}</span> credits</span>
+      {% endif %}
+      <a class="ap-link" href="/studios/percfectcharacter">Characters</a>
+      <a class="ap-link" href="/percfectstudios">Studios</a>
     </div>
-    <div class="vs-badge" style="font-weight: 900; font-size: 1.8rem; color: var(--accent, #39c0e6); padding: 12px; text-shadow: 0 0 16px rgba(57,192,230, 0.4); text-align: center;">VS</div>
-    <div class="player-card" id="p2-card" onclick="openCharacterPicker(2)" style="background: var(--bg-2, #16110d); border: 2px dashed var(--border-2, #5c4330); border-radius: 14px; padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.2s ease;">
-      <div id="p2-avatar" style="font-size: 2.5rem; margin-bottom: 8px;">👤</div>
-      <div id="p2-name" style="font-weight: 700; font-size: 1.1rem; color: var(--accent-3, #f5e0b8);">P2 Choose player</div>
-      <span style="font-size: 0.8rem; color: var(--text-muted, #b8a08a);">Click to select</span>
-    </div>
-  </div>
+  </header>
 
-  <!-- Arena Form & Controls Panel -->
-  <form id="arenaForm" method="POST" action="/studios/percfectcharacter/arena/generate">
-    <input type="hidden" name="character_ids" id="character_ids" value="">
-    <input type="hidden" name="action" id="action" value="fight">
-    <input type="hidden" name="duration" id="duration" value="6">
-    <input type="hidden" name="bg_mode" id="bg_mode" value="preset">
+  {# Three columns over the stage #}
+  <div class="ap-board">
+    {# LEFT — interactions #}
+    <aside class="ap-col ap-left">
+      <div class="ap-col-label">Interactions</div>
+      <div class="ap-chips" id="ap-actions">
+        {% for key, a in actions.items() %}
+        <button type="button" class="ap-chip" data-action="{{ key }}"{% if a.bg %} data-bg="{{ a.bg }}"{% endif %} onclick="apSelectAction('{{ key }}', this)">
+          <span>{{ a.emoji }}</span> {{ a.label }}
+        </button>
+        {% endfor %}
+        {# MORE / heat chips FIRST — pink + 18 badge so people notice. +credits surcharge. DO NOT DELETE. #}
+        <div class="ap-cat ap-cat-more">
+          <span class="ap-18-badge" title="18 and older">18</span>
+          More · heat · +{{ x18_extra|default(15) }} credits
+        </div>
+        <button type="button" class="ap-chip ap-chip-more" data-action="lewd" data-extra="1" onclick="apSelectAction('lewd', this)">
+          <span class="ap-18-badge" aria-hidden="true">18</span>
+          <span>🎲</span> Surprise me
+          <span class="ap-chip-extra">+{{ x18_extra|default(15) }}</span>
+        </button>
+        {% for key, a in other_actions.items() %}
+        <button type="button" class="ap-chip ap-chip-more" data-action="{{ key }}" data-extra="1"{% if a.bg %} data-bg="{{ a.bg }}"{% endif %} onclick="apSelectAction('{{ key }}', this)">
+          <span class="ap-18-badge" aria-hidden="true">18</span>
+          <span>{{ a.emoji }}</span> {{ a.label }}
+          <span class="ap-chip-extra">+{{ x18_extra|default(15) }}</span>
+        </button>
+        {% endfor %}
+        {% for cat in ['Combat','Sports','Dance','Racing'] %}
+        <div class="ap-cat">{{ cat }}</div>
+        {% for key, a in scenarios.items() if a.category == cat %}
+        <button type="button" class="ap-chip" data-action="{{ key }}" data-bg="{{ a.bg }}" onclick="apSelectAction('{{ key }}', this)">
+          <span>{{ a.emoji }}</span> {{ a.label }}
+        </button>
+        {% endfor %}
+        {% endfor %}
+      </div>
+      <input type="text" id="ap-custom" class="ap-custom" maxlength="400" placeholder="Custom interaction…" onfocus="apSelectAction('custom')" />
+    </aside>
 
-    <div class="controls-panel" style="background: var(--bg-2, #16110d); border: 1px solid var(--border, #3d2e22); border-radius: 14px; padding: 24px; margin-bottom: 32px; box-shadow: 0 12px 36px rgba(0,0,0,0.4);">
-      <!-- Duration Selector -->
-      <div class="control-group" style="margin-bottom: 20px;">
-        <label style="display: block; font-size: 0.8rem; color: var(--accent-2, #f0c674); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Video Duration</label>
-        <div class="duration-selector" style="display: flex; gap: 12px; flex-wrap: wrap;">
-          <button type="button" class="duration-opt active" onclick="setDuration(6, 48)" style="background: var(--bg-3, #221a14); border: 1px solid var(--accent, #39c0e6); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text, #fff6ea); font-weight: 600;">6s (48 credits)</button>
-          <button type="button" class="duration-opt" onclick="setDuration(10, 80)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">10s (80 credits)</button>
-          <button type="button" class="duration-opt" onclick="setDuration(15, 120)" style="background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); padding: 10px 20px; border-radius: 8px; cursor: pointer; color: var(--text-muted, #b8a08a); font-weight: 600;">15s (120 credits)</button>
+    {# CENTER — P1 · Generate · P2 #}
+    <main class="ap-col ap-center">
+      <div class="ap-stage-row" id="ap-stage-row">
+        <button type="button" class="ap-player" id="ap-p1" onclick="apPickPlayers(0)">
+          <span class="ap-p-tag">P1</span>
+          <span class="ap-p-body" id="ap-p1-body"><span class="ap-p-empty">+</span></span>
+          <span class="ap-p-name" id="ap-p1-name">Choose player</span>
+        </button>
+
+        <div class="ap-mid">
+          <div class="ap-vs" id="ap-vs">VS</div>
+          <div class="ap-dur">
+            <button type="button" class="ap-dur-btn on" data-sec="6" onclick="apDur(6,this)">6s</button>
+            <button type="button" class="ap-dur-btn" data-sec="10" onclick="apDur(10,this)">10s</button>
+            <button type="button" class="ap-dur-btn" data-sec="15" onclick="apDur(15,this)">15s</button>
+          </div>
+          <button type="button" class="ap-gen" id="ap-gen" onclick="apGenerate()">
+            <span class="ap-gen-text">▶ Generate</span>
+            <span class="ap-gen-spin" style="display:none">Generating…</span>
+          </button>
+          <p class="ap-cost" id="ap-cost">2 players · background · interaction</p>
+        </div>
+
+        <button type="button" class="ap-player" id="ap-p2" onclick="apPickPlayers(1)">
+          <span class="ap-p-tag p2">P2</span>
+          <span class="ap-p-body" id="ap-p2-body"><span class="ap-p-empty">+</span></span>
+          <span class="ap-p-name" id="ap-p2-name">Choose player</span>
+        </button>
+      </div>
+
+      {# Result video replaces the stage row #}
+      <div class="ap-result" id="ap-result" hidden>
+        <div class="ap-progress" id="ap-progress" hidden>
+          <div class="ap-progress-lab"><span id="ap-progress-label">Creating scene…</span><span id="ap-elapsed" hidden></span></div>
+          <div class="ap-progress-track"><div class="ap-progress-bar" id="ap-bar"></div></div>
+        </div>
+        <video id="ap-vid" controls loop playsinline></video>
+        <div class="ap-result-actions" id="ap-result-actions" hidden>
+          <a id="ap-dl" class="btn-outline-accent btn-sm" href="#" onclick="downloadFile(this.dataset.url,'arena-proto.mp4');return false;">↓ Download</a>
+          <button type="button" class="btn-outline-accent btn-sm" onclick="apBackToStage()">▶ Generate another</button>
+        </div>
+
+        {# Extend — restored from percfect_arena (af5ce29); appears once a scene exists #}
+        <div id="ap-extend" class="ap-extend" hidden>
+          <p class="ap-extend-note">⤢ <strong>Extend this video</strong> — adds seamless footage to the end · {{ video_rate|default(6) }} credits per second</p>
+          <div class="ap-extend-row">
+            <span class="ap-extend-prefix">extend this video</span>
+            <textarea id="ap-extend-prompt" class="form-control" rows="2" maxlength="360" placeholder="(optional — e.g. they keep fighting until one bows)"></textarea>
+          </div>
+          <div class="ap-extend-row">
+            <div class="ap-dur" id="ap-ext-chips">
+              <button type="button" class="ap-dur-btn on" onclick="setApExtend(6,this)">+6s</button>
+              <button type="button" class="ap-dur-btn" onclick="setApExtend(10,this)">+10s</button>
+              <button type="button" class="ap-dur-btn" onclick="setApExtend(15,this)">+15s</button>
+            </div>
+            <button type="button" class="btn-outline-accent btn-sm" id="ap-ext-btn" onclick="extendApVideo()">⤢ Extend (<span id="ap-ext-cost">36</span> credits)</button>
+          </div>
+          <div id="ap-ext-wrap" style="display:none">
+            <div class="ap-progress-lab"><span id="ap-ext-progress-label">Extending your video…</span><span><span id="ap-ext-elapsed">0</span>s</span></div>
+            <div class="ap-progress-track"><div class="ap-progress-bar" id="ap-ext-bar"></div></div>
+          </div>
         </div>
       </div>
+      <p class="ap-err" id="ap-err" hidden></p>
+    </main>
 
-      <!-- Stage Environment Selector (19 Locations) -->
-      <div class="control-group" style="margin-bottom: 20px;">
-        <label style="display: block; font-size: 0.8rem; color: var(--accent-2, #f0c674); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Stage Environment (19 Locations)</label>
-        <select name="bg_preset" id="stageSelect" class="form-select stage-select" style="width: 100%; padding: 12px; background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); color: var(--text, #fff6ea); border-radius: 8px; font-size: 1rem;">
-          <option value="arena" selected>Roman Colosseum</option>
-          <option value="green_coordinate">Green Coordinate Stage</option>
-          <option value="clean_studio">Clean Studio</option>
-          <option value="throne_room">Throne Room</option>
-          <option value="neon_city">Neon City</option>
-          <option value="enchanted_forest">Enchanted Forest</option>
-          <option value="beach_sunset">Beach Sunset</option>
-          <option value="outer_space">Outer Space</option>
-          <option value="boxing_ring">Boxing Ring</option>
-          <option value="open_highway">Open Highway Race Track</option>
-          <option value="snowy_mountain">Snowy Mountain Ski Slope</option>
-          <option value="desert_dunes">Desert Dunes</option>
-          <option value="basketball_court">Basketball Court</option>
-          <option value="sports_stadium">Sports Stadium</option>
-          <option value="sports_field">Sports Field</option>
-          <option value="tennis_court">Tennis Court</option>
-          <option value="grand_ballroom">Grand Ballroom</option>
-          <option value="night_club">Night Club</option>
-          <option value="city_rooftop">City Rooftop</option>
-        </select>
+    {# RIGHT — backgrounds as text chips (same style as interactions; no image tiles) #}
+    <aside class="ap-col ap-right">
+      <div class="ap-col-label">Backgrounds</div>
+      <p class="ap-col-hint" id="ap-bg-hint">Default: Roman Colosseum</p>
+      <div class="ap-chips ap-bgs" id="ap-bgs">
+        {% for b in backgrounds %}
+        <button type="button" class="ap-chip ap-bg{% if b.key == 'arena' %} on{% endif %}"
+          data-key="{{ b.key }}"
+          data-label="{{ b.label }}"
+          {% if b.image_url %}data-img="{{ b.image_url }}"{% endif %}
+          onclick="apPickBg('{{ b.key }}', this)">
+          {{ b.label }}
+        </button>
+        {% endfor %}
       </div>
-
-      <!-- Custom Prompt Field -->
-      <div class="control-group" style="margin-bottom: 20px;">
-        <label style="display: block; font-size: 0.8rem; color: var(--accent-2, #f0c674); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Custom Scene Prompt (Optional)</label>
-        <textarea name="custom_prompt" id="custom_prompt" class="form-control" rows="2" placeholder='e.g., "They spar with blades in the Colosseum dust until one bows"' style="width: 100%; padding: 12px; background: var(--bg-3, #221a14); border: 1px solid var(--border-2, #5c4330); color: var(--text, #fff6ea); border-radius: 8px;"></textarea>
-      </div>
-
-      <!-- Generate Button -->
-      <button type="submit" id="generateBtn" class="btn btn-primary" style="width: 100%; padding: 16px; font-size: 1.15rem; font-weight: 800; border: none; border-radius: 10px; background: var(--theme-grad, linear-gradient(135deg, #39c0e6 0%, #c45c2a 50%, #8b2942 100%)); color: #1a1008; cursor: pointer; box-shadow: 0 6px 24px rgba(57,192,230, 0.35); transition: transform 0.15s ease;">
-        ▶ Generate (6s · 48 credits)
-      </button>
-    </div>
-
-    <!-- Interaction & Animation Presets -->
-    <div class="presets-section" style="background: var(--bg-2, #16110d); border: 1px solid var(--border, #3d2e22); border-radius: 14px; padding: 24px; box-shadow: 0 12px 36px rgba(0,0,0,0.4);">
-      <h3 style="font-size: 1.2rem; font-weight: 800; margin-bottom: 16px; color: var(--accent-3, #f5e0b8);">Interaction Presets</h3>
-
-      <!-- Category: Free -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-2, #f0c674); margin: 16px 0 8px;">Free (Quick 6)</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip active" onclick="selectAction('fight', 0, this)">🥊 Fight</button>
-        <button type="button" class="preset-chip" onclick="selectAction('romance', 0, this)">💕 Romance</button>
-        <button type="button" class="preset-chip" onclick="selectAction('dance', 0, this)">💃 Dance</button>
-        <button type="button" class="preset-chip" onclick="selectAction('hug', 0, this)">🤗 Hug</button>
-        <button type="button" class="preset-chip" onclick="selectAction('highfive', 0, this)">🙌 High Five</button>
-        <button type="button" class="preset-chip" onclick="selectAction('faceoff', 0, this)">⚔ Face-Off</button>
-      </div>
-
-      <!-- Category: 18+ -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fb7185; margin: 20px 0 8px;">18+</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('surprise_me', 0, this)">🎲 Surprise me</button>
-        <button type="button" class="preset-chip" onclick="selectAction('partner_yoga', 0, this)">🧘 Partner yoga</button>
-        <button type="button" class="preset-chip" onclick="selectAction('movie_night', 0, this)">🍿 Movie night</button>
-        <button type="button" class="preset-chip" onclick="selectAction('beach_day', 0, this)">🏖 Beach day</button>
-        <button type="button" class="preset-chip" onclick="selectAction('shoulder_rub', 0, this)">💆 Shoulder rub</button>
-        <button type="button" class="preset-chip" onclick="selectAction('caught_in_rain', 0, this)">🌧 Caught in rain</button>
-        <button type="button" class="preset-chip" onclick="selectAction('kitchen_chemistry', 0, this)">👩‍🍳 Kitchen chemistry</button>
-        <button type="button" class="preset-chip" onclick="selectAction('photoshoot', 0, this)">📸 Photoshoot</button>
-        <button type="button" class="preset-chip" onclick="selectAction('sleepover', 0, this)">🛏 Sleepover</button>
-        <button type="button" class="preset-chip" onclick="selectAction('after_the_wine', 0, this)">🍷 After the wine</button>
-        <button type="button" class="preset-chip" onclick="selectAction('invisible_trampoline', 0, this)">🤸 Invisible trampoline</button>
-      </div>
-
-      <!-- Category: Combat -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-2, #f0c674); margin: 20px 0 8px;">Combat (10)</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('fencing', 0, this)">🤺 Fencing Duel</button>
-        <button type="button" class="preset-chip" onclick="selectAction('boxing', 0, this)">🥊 Boxing Match</button>
-        <button type="button" class="preset-chip" onclick="selectAction('sword_fight', 0, this)">⚔ Sword Fight</button>
-        <button type="button" class="preset-chip" onclick="selectAction('kung_fu', 0, this)">🥋 Kung-Fu</button>
-        <button type="button" class="preset-chip" onclick="selectAction('karate', 0, this)">🥷 Karate</button>
-        <button type="button" class="preset-chip" onclick="selectAction('wrestling', 0, this)">🤼 Wrestling</button>
-        <button type="button" class="preset-chip" onclick="selectAction('mma', 0, this)">🥊 MMA Cage</button>
-        <button type="button" class="preset-chip" onclick="selectAction('lightsaber', 0, this)">🔦 Lightsaber</button>
-        <button type="button" class="preset-chip" onclick="selectAction('staff_fight', 0, this)">🥢 Staff Fight</button>
-        <button type="button" class="preset-chip" onclick="selectAction('standoff', 0, this)">😤 Standoff</button>
-      </div>
-
-      <!-- Category: Sports -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-2, #f0c674); margin: 20px 0 8px;">Sports (13)</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('basketball', 0, this)">🏀 Basketball</button>
-        <button type="button" class="preset-chip" onclick="selectAction('football', 0, this)">🏈 Football</button>
-        <button type="button" class="preset-chip" onclick="selectAction('baseball', 0, this)">⚾ Baseball</button>
-        <button type="button" class="preset-chip" onclick="selectAction('soccer', 0, this)">⚽ Soccer</button>
-        <button type="button" class="preset-chip" onclick="selectAction('tennis', 0, this)">🎾 Tennis</button>
-        <button type="button" class="preset-chip" onclick="selectAction('skiing', 0, this)">⛷ Skiing</button>
-        <button type="button" class="preset-chip" onclick="selectAction('snowboarding', 0, this)">🏂 Snowboarding</button>
-        <button type="button" class="preset-chip" onclick="selectAction('dirt_bikes', 0, this)">🏍 Dirt Bikes</button>
-        <button type="button" class="preset-chip" onclick="selectAction('quad_atv', 0, this)">🛞 Quad / ATV</button>
-        <button type="button" class="preset-chip" onclick="selectAction('snowmobile', 0, this)">🛷 Snowmobile</button>
-        <button type="button" class="preset-chip" onclick="selectAction('surfing', 0, this)">🏄 Surfing</button>
-        <button type="button" class="preset-chip" onclick="selectAction('skateboarding', 0, this)">🛹 Skateboarding</button>
-        <button type="button" class="preset-chip" onclick="selectAction('golf', 0, this)">⛳ Golf</button>
-      </div>
-
-      <!-- Category: Dance -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-2, #f0c674); margin: 20px 0 8px;">Dance (9)</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('dance_off', 0, this)">🕺 Dance-Off</button>
-        <button type="button" class="preset-chip" onclick="selectAction('tango', 0, this)">💃 Tango</button>
-        <button type="button" class="preset-chip" onclick="selectAction('ballroom_waltz', 0, this)">🎩 Ballroom Waltz</button>
-        <button type="button" class="preset-chip" onclick="selectAction('salsa', 0, this)">🌶 Salsa</button>
-        <button type="button" class="preset-chip" onclick="selectAction('ballet', 0, this)">🩰 Ballet</button>
-        <button type="button" class="preset-chip" onclick="selectAction('breakdance', 0, this)">🤸 Breakdance</button>
-        <button type="button" class="preset-chip" onclick="selectAction('hip_hop', 0, this)">🧢 Hip-Hop</button>
-        <button type="button" class="preset-chip" onclick="selectAction('contemporary', 0, this)">🌀 Contemporary</button>
-        <button type="button" class="preset-chip" onclick="selectAction('swing', 0, this)">🎷 Swing</button>
-      </div>
-
-      <!-- Category: Racing -->
-      <div class="cat-title" style="font-family: var(--font-mono, monospace); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-2, #f0c674); margin: 20px 0 8px;">Racing (2)</div>
-      <div class="chip-wall" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        <button type="button" class="preset-chip" onclick="selectAction('motorcycle_race', 0, this)">🏍 Motorcycle Race</button>
-        <button type="button" class="preset-chip" onclick="selectAction('convertible_race', 0, this)">🏎 Convertible Race</button>
-      </div>
-    </div>
-  </form>
+    </aside>
+  </div>
 </div>
-
-<style>
-.preset-chip {
-  background: var(--bg-3, #221a14);
-  border: 1px solid var(--border-2, #5c4330);
-  padding: 8px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text, #fff6ea);
-  transition: all 0.15s ease;
-}
-.preset-chip:hover {
-  border-color: var(--accent, #39c0e6);
-  background: rgba(57,192,230, 0.12);
-}
-.preset-chip.active {
-  background: var(--theme-grad, linear-gradient(135deg, #39c0e6, #c45c2a 50%, #8b2942)) !important;
-  border-color: transparent !important;
-  color: #1a1008 !important;
-  font-weight: 700;
-  box-shadow: 0 4px 14px rgba(57,192,230, 0.3);
-}
-.player-card:hover {
-  border-color: var(--accent, #39c0e6) !important;
-  background: rgba(57,192,230, 0.08) !important;
-}
-</style>
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/studio_jobs.js?v=credits-refresh-1"></script>
+<style>
+/* Kill normal page chrome spacing — one giant stage */
+body.arena-proto-page { overflow-x: hidden; }
+body.arena-proto-page .site-footer,
+body.arena-proto-page footer { display: none !important; }
+.ap-root {
+  position: relative;
+  min-height: calc(100vh - 56px);
+  display: flex;
+  flex-direction: column;
+  color: #fff6ea;
+}
+.ap-stage-bg {
+  position: fixed; inset: 0; z-index: 0;
+  background-size: cover; background-position: center;
+  transition: background-image .35s ease, filter .35s ease;
+}
+/* Default Colosseum — sand / stone / arches (no asset file required) */
+.ap-stage-bg[data-key="arena"],
+.ap-sw-arena {
+  background-image:
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(212,165,116,.35), transparent 55%),
+    linear-gradient(180deg, #c4783a 0%, #8b4518 32%, #5c3310 52%, #d4a574 53%, #a67c52 100%),
+    repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(0,0,0,.1) 40px, rgba(0,0,0,.1) 42px);
+  background-blend-mode: normal;
+}
+.ap-stage-bg[data-key="green_stage"],
+.ap-sw-green_stage {
+  background:
+    linear-gradient(rgba(0,255,100,.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,100,.12) 1px, transparent 1px),
+    linear-gradient(180deg, #041a0a, #0a4a18 50%, #062810);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+.ap-sw-studio { background: radial-gradient(ellipse at 50% 30%, #3a3a48, #121218); }
+.ap-sw-neon { background: linear-gradient(135deg, #120828, #0a1828); }
+.ap-sw-forest { background: linear-gradient(180deg, #1a4020, #0a180c); }
+.ap-sw-beach { background: linear-gradient(180deg, #4aa3ff, #f4d03f); }
+.ap-sw-space { background: radial-gradient(ellipse at 30% 20%, #4a2080, #050510); }
+.ap-sw-ring { background: radial-gradient(ellipse at 50% 80%, #333, #111); }
+.ap-sw-highway { background: linear-gradient(180deg, #ff8c42, #1a1a1a); }
+.ap-sw-track { background: linear-gradient(180deg, #3a5, #2a2a2a); }
+.ap-sw-snow, .ap-sw-slope { background: linear-gradient(180deg, #9bb, #fff); }
+.ap-sw-desert { background: linear-gradient(180deg, #f4a460, #8b5a2b); }
+.ap-sw-court, .ap-sw-stadium, .ap-sw-field, .ap-sw-tennis { background: linear-gradient(180deg, #2a4a2a, #1a3018); }
+.ap-sw-ballroom { background: linear-gradient(180deg, #3a2850, #1a1028); }
+.ap-sw-club { background: radial-gradient(circle at 30% 40%, #a0f, #050510); }
+.ap-sw-rooftop { background: linear-gradient(180deg, #0a0a20, #0a0a12); }
+.ap-sw-throne { background: linear-gradient(180deg, #4a3060, #1a1028); }
+
+.ap-coord {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  perspective: 1000px;
+}
+.ap-coord-floor {
+  position: absolute; left: 5%; right: 5%; bottom: 4%; height: 42%;
+  transform: rotateX(64deg); transform-origin: center bottom;
+  background-image:
+    linear-gradient(rgba(0,255,120,.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,120,.22) 1px, transparent 1px);
+  background-size: 36px 36px;
+  border: 1px solid rgba(0,255,140,.28);
+  opacity: .55;
+  mask-image: linear-gradient(180deg, transparent, #000 40%);
+}
+.ap-coord-axes {
+  position: absolute; inset: 0;
+  font-family: var(--font-mono); font-weight: 800; font-size: .68rem;
+}
+.ap-coord-axes .x { position: absolute; right: 18%; bottom: 18%; color: #f87171; }
+.ap-coord-axes .y { position: absolute; left: 8%; top: 22%; color: #4ade80; }
+.ap-coord-axes .z { position: absolute; left: 14%; bottom: 24%; color: #60a5fa; }
+.ap-vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.45) 0%, transparent 25%, transparent 60%, rgba(0,0,0,.55) 100%);
+}
+
+.ap-header {
+  position: relative; z-index: 5;
+  text-align: center; padding: .85rem 1rem .5rem;
+}
+.ap-title {
+  font-size: clamp(1.8rem, 5vw, 2.8rem); font-weight: 900; letter-spacing: -.04em;
+  background: linear-gradient(135deg, #fff8f0, #f0c674 45%, #e8a54b);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.ap-sub { font-size: .88rem; color: #f5e0b8; margin-top: .25rem; min-height: 1.3em; }
+.ap-meta { display: flex; gap: .65rem; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: .45rem; }
+.ap-link { color: var(--accent-2); font-size: .8rem; }
+.ap-badge {
+  font-family: var(--font-mono); font-size: .62rem; font-weight: 800; letter-spacing: .1em;
+  padding: .2rem .5rem; border-radius: 99px; border: 1px solid rgba(232,165,75,.45);
+  color: #f0c674; background: rgba(0,0,0,.4);
+}
+
+.ap-board {
+  position: relative; z-index: 5;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(170px, 220px) minmax(0, 1fr) minmax(160px, 210px);
+  gap: .65rem;
+  padding: .35rem .65rem 1rem;
+  max-width: 1500px;
+  margin: 0 auto;
+  width: 100%;
+  align-items: stretch;
+  min-height: 0;
+}
+.ap-col {
+  background: rgba(12, 9, 7, .72);
+  border: 1px solid rgba(232,165,75,.22);
+  border-radius: 16px;
+  backdrop-filter: blur(10px);
+  padding: .65rem;
+  min-height: 0;
+}
+.ap-left, .ap-right {
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+}
+.ap-col-label {
+  font-family: var(--font-mono); font-size: .68rem; font-weight: 800;
+  letter-spacing: .12em; text-transform: uppercase; color: #f0c674; margin-bottom: .45rem;
+}
+.ap-col-hint { font-size: .72rem; color: var(--text-muted); margin: -.25rem 0 .5rem; }
+.ap-cat {
+  font-family: var(--font-mono); font-size: .62rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; color: rgba(240,198,116,.65);
+  margin: .55rem 0 .3rem;
+}
+.ap-cat-more {
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+  color: #ffb6c9;
+  border-top: 1px solid rgba(255, 80, 140, .45);
+  padding-top: .5rem;
+  margin-top: .35rem;
+  text-shadow: 0 0 12px rgba(255, 80, 140, .35);
+}
+.ap-chips { display: flex; flex-direction: column; gap: .28rem; }
+.ap-chip {
+  display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+  text-align: left; border: 1px solid rgba(255,255,255,.1);
+  background: rgba(0,0,0,.35); color: #fff6ea;
+  border-radius: 10px; padding: .4rem .55rem; font-size: .78rem; font-weight: 600;
+  cursor: pointer; transition: border-color .15s, background .15s, transform .12s, box-shadow .15s;
+}
+.ap-chip:hover { border-color: var(--accent); transform: translateX(2px); }
+.ap-chip.on {
+  background: linear-gradient(135deg, rgba(232,165,75,.35), rgba(196,92,42,.25));
+  border-color: #e8a54b; color: #fff;
+}
+/* Restricted / heat pack — loud pink so they don't get lost */
+.ap-chip-more {
+  border: 1.5px solid #ff4d94;
+  background: linear-gradient(135deg, rgba(255, 45, 120, .42), rgba(140, 20, 90, .55));
+  color: #ffe4f0;
+  box-shadow: 0 0 14px rgba(255, 60, 140, .35), inset 0 0 20px rgba(255, 80, 160, .12);
+}
+.ap-chip-more:hover {
+  border-color: #ff8cc8;
+  transform: translateX(3px);
+  box-shadow: 0 0 20px rgba(255, 80, 160, .55);
+}
+.ap-chip-more.on {
+  background: linear-gradient(135deg, #ff2d78, #c41e6a 55%, #8b1450);
+  border-color: #ffb3d9;
+  color: #fff;
+  box-shadow: 0 0 22px rgba(255, 60, 140, .65);
+}
+/* Movie-style 18 restricted badge */
+.ap-18-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 .2rem;
+  border-radius: 4px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: .62rem;
+  font-weight: 900;
+  letter-spacing: .02em;
+  line-height: 1;
+  color: #fff;
+  background: #c41e3a;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px #8b0000, 0 1px 4px rgba(0,0,0,.45);
+}
+.ap-chip-extra {
+  margin-left: auto;
+  font-size: .65rem; font-weight: 800; font-family: var(--font-mono);
+  color: #ffd6ea;
+  background: rgba(0,0,0,.35);
+  padding: .12rem .35rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 150, 200, .4);
+}
+.ap-custom {
+  width: 100%; margin-top: .55rem;
+  background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.12);
+  border-radius: 10px; color: #fff; padding: .45rem .55rem; font-size: .8rem;
+}
+
+.ap-center {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: min(62vh, 560px);
+  background: rgba(8, 6, 5, .45);
+}
+.ap-stage-row {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: clamp(.5rem, 2vw, 1.25rem); flex: 1; padding: 1rem .5rem .75rem;
+}
+.ap-player {
+  flex: 0 1 28%; max-width: 240px;
+  border: none; background: transparent; color: inherit; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: .35rem;
+  padding: 0;
+}
+.ap-p-tag {
+  font-family: var(--font-mono); font-size: .72rem; font-weight: 900;
+  letter-spacing: .08em; padding: .2rem .55rem; border-radius: 99px;
+  background: rgba(56,189,248,.25); color: #7dd3fc; border: 1px solid rgba(56,189,248,.4);
+}
+.ap-p-tag.p2 { background: rgba(244,63,94,.22); color: #fb7185; border-color: rgba(244,63,94,.4); }
+.ap-p-body {
+  /* Characters are generated strictly 1:1 — box must match or art floats */
+  width: 100%; aspect-ratio: 1/1; max-height: min(42vh, 340px);
+  display: flex; align-items: flex-end; justify-content: center;
+  border-radius: 14px;
+  background: rgba(0,0,0,.25);
+  border: 2px dashed rgba(255,255,255,.18);
+  overflow: hidden; position: relative;
+}
+.ap-player.filled .ap-p-body {
+  border-style: solid; border-color: rgba(232,165,75,.4);
+  background: transparent;
+}
+.ap-p-body img, .ap-p-body video {
+  width: 100%; height: 100%; object-fit: contain; object-position: bottom center;
+  display: block;
+}
+.ap-p-empty {
+  font-size: 2.5rem; font-weight: 900; color: rgba(255,255,255,.2);
+  font-family: var(--font-mono); align-self: center;
+}
+.ap-spin-badge {
+  position: absolute; top: .35rem; right: .35rem;
+  font-size: .58rem; font-weight: 800; font-family: var(--font-mono);
+  padding: .12rem .35rem; border-radius: 5px;
+  background: rgba(0,0,0,.7); color: #86efac; border: 1px solid rgba(52,211,153,.45);
+}
+.ap-p-name {
+  font-size: .82rem; font-weight: 700; text-align: center;
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #f5e0b8;
+}
+
+.ap-mid {
+  flex: 0 0 auto; width: min(200px, 28vw);
+  display: flex; flex-direction: column; align-items: center; gap: .45rem;
+  padding-bottom: 1.5rem;
+}
+.ap-vs {
+  font-family: var(--font-mono); font-weight: 900; font-size: 1.6rem;
+  letter-spacing: .1em; color: #fff;
+  text-shadow: 0 0 24px rgba(232,165,75,.85);
+  opacity: .35; transition: opacity .25s;
+}
+.ap-root.has-duo .ap-vs { opacity: 1; animation: apVs 1.2s ease-in-out infinite; }
+@keyframes apVs {
+  0%,100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+.ap-dur { display: flex; gap: .3rem; }
+.ap-dur-btn {
+  border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.4);
+  color: #ccc; border-radius: 8px; padding: .3rem .5rem; font-size: .75rem; font-weight: 700;
+  cursor: pointer;
+}
+.ap-dur-btn.on { background: var(--accent); color: #1a1008; border-color: transparent; }
+.ap-gen {
+  width: 100%; border: none; cursor: pointer;
+  padding: .85rem 1rem; border-radius: 14px; font-weight: 900; font-size: 1.05rem;
+  background: linear-gradient(135deg, #e8a54b, #c45c2a 50%, #8b2942);
+  color: #1a1008; box-shadow: 0 6px 28px rgba(196,92,42,.45);
+}
+.ap-gen:disabled { opacity: .55; cursor: not-allowed; }
+.ap-gen:not(:disabled):hover { filter: brightness(1.06); transform: translateY(-1px); }
+.ap-cost { font-size: .72rem; color: rgba(245,224,184,.7); text-align: center; margin: 0; max-width: 180px; }
+
+/* Backgrounds = same vertical chip list as interactions (no picture boxes) */
+.ap-bgs.ap-chips { display: flex; flex-direction: column; gap: .28rem; }
+.ap-bgs .ap-bg {
+  position: relative !important;
+  inset: auto !important;
+  z-index: auto !important;
+  width: 100%;
+}
+/* .ap-chip + .on already styled with interactions */
+
+.ap-result {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .65rem; padding: 1rem; min-height: min(50vh, 480px);
+}
+.ap-result[hidden] { display: none !important; }
+.ap-result video {
+  width: min(100%, 920px); max-height: min(48vh, 460px);
+  border-radius: 14px; background: #000; box-shadow: 0 16px 48px rgba(0,0,0,.55);
+}
+.ap-progress { width: min(100%, 400px); }
+.ap-progress-lab { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: .35rem; color: #f5e0b8; }
+.ap-progress-track { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+.ap-progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, #e8a54b, #c45c2a); transition: width .3s; }
+/* order:-1 keeps the buttons ABOVE the video so a tall clip can never push them off-screen */
+.ap-result-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; order: -1; }
+.ap-result-actions[hidden] { display: none !important; }
+.ap-extend {
+  width: min(100%, 920px); margin-top: .5rem; padding: .85rem;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 14px;
+  background: rgba(0,0,0,.28); display: flex; flex-direction: column; gap: .55rem;
+}
+.ap-extend[hidden] { display: none !important; }
+.ap-extend-note { font-size: .8rem; color: #f5e0b8; margin: 0; }
+.ap-extend-row { display: flex; gap: .6rem; align-items: flex-start; flex-wrap: wrap; }
+.ap-extend-prefix {
+  font-family: var(--font-mono); font-size: .78rem; color: #e8a54b;
+  background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px; padding: .5rem .7rem; white-space: nowrap;
+}
+.ap-extend-row textarea { flex: 1; min-width: 180px; margin: 0; }
+.ap-err { color: #fecaca; font-size: .85rem; text-align: center; margin: .5rem 0 0; }
+.ap-err[hidden] { display: none !important; }
+
+.ap-root.mode-result .ap-stage-row { display: none; }
+.ap-root.mode-result .ap-coord { opacity: .2; }
+
+@media (max-width: 960px) {
+  .ap-board { grid-template-columns: 1fr 1fr; }
+  .ap-center { grid-column: 1 / -1; order: -1; min-height: 50vh; }
+  .ap-left, .ap-right { max-height: 40vh; }
+}
+@media (max-width: 600px) {
+  .ap-board { grid-template-columns: 1fr; }
+}
+</style>
 <script>
-let currentDuration = 6;
-let currentDurationCost = 18;
-let currentActionExtra = 0;
-let currentAction = 'fight';
-let selectedPlayers = { 1: null, 2: null };
+(function () {
+  const LOGGED_IN = {{ 'true' if user else 'false' }};
+  const VIDEO_RATE = {{ video_rate|default(6) }};
+  const X18_EXTRA = {{ x18_extra|default(15)|int }};
+  const X18_KEYS = new Set({{ (x18_action_keys or [])|list|tojson }});
+  X18_KEYS.add('lewd');
+  X18_KEYS.add('brandon');
+  // Fixed P1/P2 slots (null = empty). Never a flat list that loses slot identity.
+  let selected = [null, null];
+  let selectedAction = null;
+  let selectedBg = 'arena';
+  let selectedDuration = 6;
+  let chars = [];
+  let timer = null;
+  let needBgAfterPlayers = false;
 
-function setDuration(dur, cr) {
-  currentDuration = dur;
-  currentDurationCost = cr;
-  document.getElementById('duration').value = dur;
-  document.querySelectorAll('.duration-opt').forEach(el => {
-    el.style.borderColor = 'var(--border-2, #5c4330)';
-    el.style.color = 'var(--text-muted, #b8a08a)';
-  });
-  event.target.style.borderColor = 'var(--accent, #39c0e6)';
-  event.target.style.color = 'var(--text, #fff6ea)';
-  updateGenerateButton();
-}
-
-function selectAction(actionKey, extraCost, btn) {
-  currentAction = actionKey;
-  currentActionExtra = extraCost;
-  document.getElementById('action').value = actionKey;
-  document.querySelectorAll('.preset-chip').forEach(el => el.classList.remove('active'));
-  btn.classList.add('active');
-  updateGenerateButton();
-}
-
-function updateGenerateButton() {
-  const totalCredits = currentDurationCost + currentActionExtra;
-  document.getElementById('generateBtn').innerText = `▶ Generate (${currentDuration}s · ~${totalCredits} credits)`;
-}
-
-function openCharacterPicker(slot) {
-  const charId = prompt(`Enter Character ID or Name for Player ${slot}:`);
-  if (charId && charId.trim()) {
-    selectedPlayers[slot] = charId.trim();
-    document.getElementById(`p${slot}-name`).innerText = charId.trim();
-    document.getElementById(`p${slot}-card`).style.borderColor = 'var(--accent, #39c0e6)';
-    const ids = [selectedPlayers[1], selectedPlayers[2]].filter(Boolean);
-    document.getElementById('character_ids').value = ids.join(',');
+  function filledPlayers() {
+    return selected.filter(function (id) { return id != null && id !== ''; });
   }
-}
 
-document.getElementById('arenaForm').addEventListener('submit', function(e) {
-  const ids = document.getElementById('character_ids').value;
-  if (!ids || ids.split(',').length < 2) {
-    e.preventDefault();
-    alert('Please pick two characters to stage the battle.');
+  const BG_META = {
+    {% for b in backgrounds %}
+    {{ b.key|tojson }}: { label: {{ b.label|tojson }}, image: {{ (b.image_url or '')|tojson }} },
+    {% endfor %}
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function err(msg) {
+    const e = $('ap-err');
+    if (!e) return;
+    e.hidden = !msg;
+    e.textContent = msg || '';
   }
-});
+  function hint(msg) {
+    const h = $('ap-hint');
+    if (h) h.textContent = msg;
+  }
+  function escapeHtml(s) {
+    var d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function applyBg(key) {
+    selectedBg = key || 'arena';
+    const el = $('ap-bg');
+    if (!el) return;
+    el.dataset.key = selectedBg;
+    el.style.backgroundImage = '';
+    const meta = BG_META[selectedBg] || {};
+    if (meta.image) {
+      el.style.backgroundImage = 'url("' + String(meta.image).replace(/"/g, '\\"') + '")';
+      el.style.backgroundSize = 'cover';
+      el.style.backgroundPosition = 'center';
+    }
+    document.querySelectorAll('.ap-bgs .ap-bg').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.key === selectedBg);
+    });
+    const lab = meta.label || selectedBg;
+    const bh = $('ap-bg-hint');
+    if (bh) bh.textContent = 'Stage: ' + lab;
+  }
+
+  function apPickBg(key, btn) {
+    applyBg(key);
+    needBgAfterPlayers = false;
+    if (filledPlayers().length >= 2) {
+      hint('Background set · pick an interaction · hit Generate');
+    } else {
+      hint('Background: ' + ((BG_META[key] || {}).label || key) + ' · still need 2 players');
+    }
+    if (btn) {
+      document.querySelectorAll('.ap-bgs .ap-bg').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+    }
+  }
+  window.apPickBg = apPickBg;
+
+  function apSelectAction(key, el) {
+    selectedAction = key;
+    document.querySelectorAll('.ap-chip').forEach(function (c) { c.classList.remove('on'); });
+    if (el) el.classList.add('on');
+    else if (key !== 'custom') {
+      var chip = document.querySelector('.ap-chip[data-action="' + key + '"]');
+      if (chip) {
+        chip.classList.add('on');
+        el = chip;
+      }
+    }
+    // Match stage background to the interaction when chip has a default bg
+    var bgKey = el && el.dataset ? el.dataset.bg : '';
+    if (bgKey && BG_META[bgKey]) {
+      applyBg(bgKey);
+      needBgAfterPlayers = false;
+      var blab = (BG_META[bgKey] || {}).label || bgKey;
+      hint('Interaction set · stage: ' + blab + ' · hit Generate (or change background)');
+    } else if (key === 'custom') {
+      hint('Custom interaction · pick a background on the right · Generate');
+    }
+    updateCost();
+  }
+  window.apSelectAction = apSelectAction;
+
+  function apDur(sec, el) {
+    selectedDuration = sec;
+    document.querySelectorAll('.ap-dur-btn').forEach(b => b.classList.toggle('on', b === el));
+    updateCost();
+  }
+  window.apDur = apDur;
+
+  function actionHasExtra(key) {
+    if (!key) return false;
+    return X18_KEYS.has(String(key).toLowerCase());
+  }
+  function updateCost() {
+    const el = $('ap-cost');
+    if (!el) return;
+    const base = selectedDuration * VIDEO_RATE;
+    const extra = actionHasExtra(selectedAction) ? X18_EXTRA : 0;
+    const total = base + extra;
+    el.textContent = extra
+      ? (selectedDuration + 's · ' + total + ' credits (' + base + ' + ' + extra + ' More)')
+      : (selectedDuration + 's · ~' + total + ' credits · 2 players + scene');
+  }
+
+  function paintPlayers() {
+    var root = $('ap-root');
+    var n = filledPlayers().length;
+    if (root) root.classList.toggle('has-duo', n >= 2);
+    for (var i = 0; i < 2; i++) {
+      var id = selected[i];
+      var body = $('ap-p' + (i + 1) + '-body');
+      var nameEl = $('ap-p' + (i + 1) + '-name');
+      var card = $('ap-p' + (i + 1));
+      if (!body || !nameEl) continue;
+      if (id == null || id === '') {
+        body.innerHTML = '<span class="ap-p-empty">+</span>';
+        nameEl.textContent = i === 0 ? 'Choose Player 1' : 'Choose Player 2';
+        if (card) card.classList.remove('filled');
+        continue;
+      }
+      var c = chars.find(function (x) { return String(x.id) === String(id); }) || {};
+      var img = c.primary_image_url || c.url || '';
+      var spin = c.spin_video_url || c.spin || '';
+      var name = c.name || ('#' + id);
+      if (card) card.classList.add('filled');
+      nameEl.textContent = name;
+      if (spin) {
+        body.innerHTML = '<video class="ap-spin" src="' + escapeHtml(spin) + '" ' +
+          (img ? 'poster="' + escapeHtml(img) + '" ' : '') +
+          'muted loop autoplay playsinline></video><span class="ap-spin-badge">360°</span>';
+        var v = body.querySelector('video');
+        if (v) try { v.muted = true; v.play().catch(function () {}); } catch (_e) {}
+      } else if (img) {
+        body.innerHTML = '<img src="' + escapeHtml(img) + '" alt="">';
+      } else {
+        body.innerHTML = '<span class="ap-p-empty">?</span>';
+      }
+    }
+  }
+
+  function mergeChar(it) {
+    if (!it || it.id == null) return;
+    var row = {
+      id: it.id,
+      name: it.name || it.label || 'Unnamed',
+      primary_image_url: it.primary_image_url || it.url || it.thumb || '',
+      spin_video_url: it.spin_video_url || it.spin || '',
+    };
+    var i = chars.findIndex(function (x) { return String(x.id) === String(row.id); });
+    if (i >= 0) chars[i] = Object.assign({}, chars[i], row);
+    else chars.push(row);
+  }
+
+  function afterPlayersPicked() {
+    paintPlayers();
+    var n = filledPlayers().length;
+    if (n >= 2) {
+      needBgAfterPlayers = true;
+      hint('Players set — choose a background on the right (or keep Colosseum) · then Generate');
+      var bh = $('ap-bg-hint');
+      if (bh) {
+        bh.textContent = 'Choose the background →';
+        bh.style.color = '#86efac';
+      }
+    } else if (n === 1) {
+      var empty = selected[0] == null ? 1 : 2;
+      hint('Player ' + (selected[0] != null ? '1' : '2') + ' set — tap Player ' + empty);
+    } else {
+      hint('Tap P1 or P2 — library opens from the corner');
+    }
+  }
+
+  /**
+   * Pick ONE character into a slot (0 = P1, 1 = P2).
+   * autoDone so one tap selects and closes — no broken multi-select state.
+   */
+  function apPickPlayers(slotHint) {
+    if (!LOGGED_IN) {
+      if (typeof openAuthModal === 'function') openAuthModal('signup');
+      else err('Log in to pick players.');
+      return;
+    }
+    if (typeof PercfectLibrary === 'undefined' || typeof PercfectLibrary.openCharacterPicker !== 'function') {
+      err('Library not loaded — hard refresh (Cmd+Shift+R).');
+      return;
+    }
+    var slot = (slotHint === 0 || slotHint === 1) ? slotHint : 0;
+    err('');
+    var pre = selected[slot] != null ? [String(selected[slot])] : [];
+    PercfectLibrary.openCharacterPicker({
+      min: 1,
+      max: 1,
+      selected: pre,
+      title: slot === 0 ? 'Pick Player 1' : 'Pick Player 2',
+      autoDone: true,
+      open: true,
+      onDone: function (ids, items) {
+        var id = ids && ids[0] != null ? ids[0] : null;
+        if (id == null) return;
+        // Always merge media from library payload first
+        if (items && items.length) {
+          items.forEach(mergeChar);
+        } else if (items && items[0]) {
+          mergeChar(items[0]);
+        }
+        // Keep slots stable: other slot stays put
+        var other = slot === 0 ? 1 : 0;
+        if (selected[other] != null && String(selected[other]) === String(id)) {
+          selected[other] = null; // don't put same fighter in both
+        }
+        selected[slot] = id;
+        afterPlayersPicked();
+      },
+    });
+  }
+  window.apPickPlayers = apPickPlayers;
+
+  function apBackToStage() {
+    const root = $('ap-root');
+    if (root) root.classList.remove('mode-result');
+    const res = $('ap-result');
+    if (res) res.hidden = true;
+    const stage = document.querySelector('.ap-stage-row');
+    if (stage) stage.style.display = '';
+    const v = $('ap-vid');
+    if (v) { try { v.pause(); } catch (_e) {} v.removeAttribute('src'); v.load(); }
+    $('ap-result-actions').hidden = true;
+    $('ap-extend').hidden = true;
+    $('ap-progress').hidden = true;
+    paintPlayers();
+    hint('Back on stage — spin waiting · Generate when ready');
+  }
+  window.apBackToStage = apBackToStage;
+
+  // Stage-based progress: bar fill is driven by real job status (queued /
+  // processing / done) via onProgress — not elapsed seconds.
+  let apStageProg = null;
+  function startProgress() {
+    $('ap-progress').hidden = false;
+    $('ap-bar').style.width = '0%';
+    if (timer) { clearInterval(timer); timer = null; }
+    apStageProg = PercfectStudioJobs.makeStageProgress({ bar: 'ap-bar', label: 'ap-progress-label' });
+    apStageProg({ status: 'queued' }, 'Creating scene…');
+  }
+  function stopProgress() {
+    if (timer) { clearInterval(timer); timer = null; }
+    $('ap-bar').style.width = '100%';
+    setTimeout(() => { $('ap-progress').hidden = true; }, 400);
+  }
+
+  async function apGenerate() {
+    err('');
+    if (!LOGGED_IN) {
+      if (typeof openAuthModal === 'function') openAuthModal('signup');
+      return;
+    }
+    if (filledPlayers().length < 2) {
+      err('Pick 2 players first (tap P1 and P2).');
+      hint('Need 2 players — tap the empty slot');
+      apPickPlayers(selected[0] == null ? 0 : 1);
+      return;
+    }
+    if (!selectedAction && !($('ap-custom').value || '').trim()) {
+      err('Pick an interaction on the left (or type custom).');
+      return;
+    }
+    const action = selectedAction || 'custom';
+    const custom = ($('ap-custom').value || '').trim();
+    if (action === 'custom' && custom.length < 6) {
+      err('Type a short custom interaction.');
+      return;
+    }
+
+    const btn = $('ap-gen');
+    btn.disabled = true;
+    btn.querySelector('.ap-gen-text').style.display = 'none';
+    btn.querySelector('.ap-gen-spin').style.display = '';
+
+    // Stage → loading / result frame
+    const root = $('ap-root');
+    root.classList.add('mode-result');
+    document.querySelector('.ap-stage-row').style.display = 'none';
+    $('ap-result').hidden = false;
+    $('ap-vid').style.display = 'none';
+    $('ap-result-actions').hidden = true;
+    $('ap-extend').hidden = true;
+    startProgress();
+    hint('Generating on the stage…');
+
+    var players = filledPlayers();
+    var fd = new FormData();
+    fd.append('character_ids', players.join(','));
+    fd.append('character_version_ids', players.map(function () { return 'v1'; }).join(','));
+    fd.append('action', action);
+    if (action === 'custom') fd.append('custom_action', custom);
+    fd.append('duration', selectedDuration);
+    fd.append('bg_mode', 'preset');
+    fd.append('bg_preset', selectedBg || 'arena');
+
+    try {
+      const res = await fetch('/studios/percfectcharacter/arena/generate', { method: 'POST', body: fd });
+      let data;
+      try {
+        data = await PercfectStudioJobs.resolveGenerationResponse(res, {
+          onProgress: (d, label) => {
+            if (apStageProg) apStageProg(d, label);
+          },
+        });
+      } catch (e) {
+        err(e.message || 'Generation failed');
+        apBackToStage();
+        return;
+      }
+      stopProgress();
+      const v = $('ap-vid');
+      v.src = data.url;
+      v.style.display = 'block';
+      $('ap-dl').dataset.url = data.url;
+      $('ap-result-actions').hidden = false;
+      $('ap-extend').hidden = false;
+      v.play().catch(() => {});
+      hint('Scene ready — video is on the stage');
+      const vc = $('vid-credits');
+      if (vc && data.charged) {
+        const n = parseInt(vc.textContent, 10);
+        if (!isNaN(n)) vc.textContent = String(Math.max(0, n - data.charged));
+      }
+    } catch (e) {
+      err((e && e.message) || 'Network error — try again');
+      apBackToStage();
+    } finally {
+      btn.disabled = false;
+      btn.querySelector('.ap-gen-text').style.display = '';
+      btn.querySelector('.ap-gen-spin').style.display = 'none';
+      stopProgress();
+      updateCost();
+    }
+  }
+  window.apGenerate = apGenerate;
+
+  // Extend — same shared PercfectVideoExtend as PERCFECT VIDEOS (restored from percfect_arena, af5ce29)
+  const apExtend = (window.PercfectVideoExtend
+    ? PercfectVideoExtend.bind({
+        defaultSec: 6,
+        creditsPerSecond: VIDEO_RATE,
+        chipsSelector: '#ap-ext-chips',
+        chipSelector: '.ap-dur-btn',
+        chipActiveClass: 'on',
+        costId: 'ap-ext-cost',
+        btnId: 'ap-ext-btn',
+        promptId: 'ap-extend-prompt',
+        progressWrap: 'ap-ext-wrap',
+        progressBar: 'ap-ext-bar',
+        progressElapsed: 'ap-ext-elapsed',
+        videoId: 'ap-vid',
+        downloadId: 'ap-dl',
+        actionsId: 'ap-result-actions',
+        creditsId: 'vid-credits',
+        noSourceMsg: 'Generate an Arena scene first, then extend it.',
+        getSource: () => {
+          const v = $('ap-vid');
+          const url = (v && v.src && !v.src.startsWith('blob:') && v.src !== window.location.href) ? v.src : '';
+          const clean = url ? url.split('?')[0] : '';
+          return clean ? { url: clean } : null;
+        },
+        onBefore: () => err(''),
+        onError: (msg) => err(msg || 'Extend failed.'),
+        onSuccess: () => { $('ap-extend').hidden = false; hint('Extended — video updated on the stage'); },
+      })
+    : { setDuration() {}, run() { err('Extend unavailable — hard-refresh the page.'); } });
+  try { apExtend.setDuration(6, document.querySelector('#ap-ext-chips .ap-dur-btn.on')); } catch (_e) {}
+  window.setApExtend = function (sec, el) { apExtend.setDuration(sec, el); };
+  window.extendApVideo = function () {
+    if (!LOGGED_IN) { if (typeof openAuthModal === 'function') openAuthModal('signup'); return; }
+    apExtend.run();
+  };
+
+  // Boot: Colosseum default
+  applyBg('arena');
+  updateCost();
+  hint('Pick two players — library opens from the corner');
+
+  // Library "Take to Arena" handoff — pre-fill P1 from corner library character
+  try {
+    var handoffId = sessionStorage.getItem('percfect_arena_char_id');
+    var handoffUrl = sessionStorage.getItem('percfect_arena_char_url');
+    if (handoffId) {
+      sessionStorage.removeItem('percfect_arena_char_id');
+      sessionStorage.removeItem('percfect_arena_char_url');
+      var cid = handoffId;
+      try { cid = isNaN(Number(handoffId)) ? handoffId : Number(handoffId); } catch (_e) {}
+      if (handoffUrl) {
+        mergeChar({
+          id: cid,
+          url: handoffUrl,
+          primary_image_url: handoffUrl,
+          thumb: handoffUrl,
+          name: 'From library',
+        });
+      }
+      selected[0] = cid;
+      afterPlayersPicked();
+      hint('Player 1 set from library — pick Player 2, then Generate');
+    }
+  } catch (_h) { /* ignore */ }
+})();
 </script>
-<script src="/static/js/world_chat_boards_boot.js"></script>
 {% endblock %}

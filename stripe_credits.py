@@ -7,7 +7,33 @@ import datetime
 import json
 import base64
 import requests
+import stripe
+from credit_wallet import CREDIT_PACKAGES, CUSTOM_MAX_USD, CUSTOM_MIN_USD, CUSTOM_PACKAGE_KEY, SUBSCRIPTION_PLANS, TRIAL_CODE, TRIAL_PACKAGE, TRIAL_PACKAGE_KEY, custom_package, package_line_item, subscription_line_item, topup_bonus_credits
+from account_settings import _ensure_stripe_customer, _load_settings_user, _safe_user_update
+from promo_offers import _lookup_stripe_promo
+from app_shared import supabase, reset_daily_if_needed, STRIPE_WEBHOOK_SECRET, _site_base_url
+from credit_wallet import _user_credits, _grant_credits
 bp = Blueprint("stripe_credits", __name__)
+
+
+# Recovered from app.py @ 39f2dd9^ (deleted in 39f2dd9).
+def _subscription_bonus_pct(user_id) -> int:
+    """Top-up bonus if user has an active subscription (checked via Stripe customer)."""
+    try:
+        res = supabase.table("users").select("stripe_customer_id").eq("id", user_id).single().execute()
+        # stripe_subscription_plan is optional on V2 — probe separately
+        plan_key = None
+        try:
+            r2 = supabase.table("users").select("stripe_subscription_plan").eq("id", user_id).single().execute()
+            plan_key = (r2.data or {}).get("stripe_subscription_plan")
+        except Exception:
+            plan_key = None
+        if plan_key and plan_key in SUBSCRIPTION_PLANS:
+            return int(SUBSCRIPTION_PLANS[plan_key].get("topup_bonus_pct") or 0)
+    except Exception:
+        pass
+    return 0
+
 
 def init_app(app):
     if bp.name not in getattr(app, "blueprints", {}):
@@ -95,12 +121,11 @@ def _pack_checkout_kwargs(package_key, pkg, extra_meta, user_data, customer_id, 
 def buy_credits():
     if not current_user.is_authenticated:
         return redirect(url_for("register", next="/buy-credits"))
-    # Keep private promo rows in sync (amounts/descriptions). Never list codes in the template.
-    for code in _CANONICAL_PROMO_CODES:
-        try:
-            _ensure_canonical_promo(code)
-        except Exception:
-            pass
+    from credit_wallet import (
+        CREDIT_PACKAGES, SUBSCRIPTION_PLANS, TRIAL_PACKAGE, TRIAL_PACKAGE_KEY,
+        CUSTOM_PACKAGE_KEY, CUSTOM_MIN_USD, CUSTOM_MAX_USD,
+    )
+    VIDEO_CREDITS_PER_SECOND = 8
     return render_template(
         "buy_credits.html",
         packages=CREDIT_PACKAGES,
@@ -249,7 +274,7 @@ def create_embedded_checkout_session():
 @login_required
 def api_user_credits():
     reset_daily_if_needed(current_user.id)
-    res = supabase.table("users").select("picture_credits,video_credits").eq(
+    res = supabase.table("users").select("credits,picture_credits,video_credits").eq(
         "id", current_user.id
     ).single().execute()
     u = res.data or {}

@@ -7,6 +7,9 @@ import datetime
 import json
 import base64
 import requests
+import stripe
+from app_shared import supabase
+from typing import Optional
 bp = Blueprint("promo_offers", __name__)
 
 def init_app(app):
@@ -32,12 +35,47 @@ _PROMO_ALIASES = {
     "DEVIANT": "DEVIANTVIP",
     "DEVIANTART": "DEVIANTVIP",
     "DAVIP": "DEVIANTVIP",
+    "400TEST": "TEST400",
+    "500TEST": "TEST500",
 }
 
 # Free promo codes — private (never list on public pages).
 # One unified wallet: image_credits = total credits granted (video_credits always 0).
 # 1 credit = 1 cent. Image 50 credits, video 100 credits/s.
 _CANONICAL_PROMO_CODES = {
+    "300": {
+        "description": "Test code — 300 wallet credits ($3.00)",
+        "image_credits": 300,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "300TEST": {
+        "description": "Test code — 300 wallet credits ($3.00)",
+        "image_credits": 300,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    # Owner test codes. "test 400", "TEST400", "Test 400" all normalize to TEST400.
+    "TEST400": {
+        "description": "Test code — 400 wallet credits ($4.00)",
+        "image_credits": 400,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
+    "TEST500": {
+        "description": "Test code — 500 wallet credits ($5.00)",
+        "image_credits": 500,
+        "video_credits": 0,
+        "max_uses": None,
+        "max_uses_per_user": 1,
+        "active": True,
+    },
     "LAUNCH": {
         "description": "Launch welcome — 250 wallet credits",
         "image_credits": 250,  # ~1/3 of Try pack
@@ -234,7 +272,10 @@ def _redeem_db_promo(user_id, code: str):
         return None, f"The code “{normalized}” doesn’t exist."
 
     try:
-        _grant_credits(user_id, img + vid)
+        from credit_wallet import add_credits_update
+        row = supabase.table("users").select("*").eq("id", user_id).single().execute()
+        update = add_credits_update(row.data or {}, img + vid)
+        supabase.table("users").update(update).eq("id", user_id).execute()
     except Exception as e:
         current_app.logger.exception("promo grant failed user=%s code=%s: %s", user_id, normalized, e)
         return None, "Could not add credits. Try again or email support@percfectai.com."

@@ -15,6 +15,16 @@
     document.body.insertBefore(h, document.body.firstChild);
     var right = document.getElementById('pfRight');
     var next = encodeURIComponent(location.pathname);
+    function refreshChip() {
+      var chip = right.querySelector('.pf-chip');
+      if (!chip) return;
+      fetch('/api/user-credits', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) chip.innerHTML = Number(d.credits || 0).toLocaleString() + '&nbsp;credits'; })
+        .catch(function () {});
+    }
+    window.pfRefreshCredits = refreshChip;
+    window.addEventListener('pf:credits-changed', refreshChip);
     fetch('/api/user-credits', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {

@@ -20,6 +20,14 @@ def dispatch(kind: str, user_id: int, payload: dict) -> dict:
     fn = TASK_HANDLERS.get(kind)
     if not fn:
         raise RuntimeError(f"No task handler registered for kind={kind!r}")
+    # Owner rule (2026-12-08): every generation is charged P×4 credits, admins included —
+    # nobody generates free. This is the single enforcement point for the whole studio job
+    # pipeline (the inline runner and the worker pool both come through here), so admins are
+    # charged exactly like any user without touching each handler's billing gate. Internal
+    # sub-calls inside a bundle (motion/character pack) call the handlers directly, not through
+    # dispatch, so their deliberate is_admin=True (bill the pack once, not each sub-step) stands.
+    if isinstance(payload, dict):
+        payload["is_admin"] = False
     return fn(user_id, payload)
 
 
@@ -27,9 +35,53 @@ def kinds() -> list[str]:
     return sorted(TASK_HANDLERS.keys())
 
 
+# Modules that define the helpers the handlers used to find on `app` (the blueprint
+# split moved them out of app.py). Order matters: first match wins.
+_HELPER_MODULES = (
+    "arena", "arena_helpers", "credit_wallet", "character_helpers", "card_progress",
+    "media_store", "studio_legacy_helpers", "app_shared", "three_d_character_gen",
+    "card_studio", "image_ref_tags", "promo_offers",
+)
+
+
+class _AppResolver:
+    """`a.<name>` -> the app module if it has it, else the module that defines it.
+
+    Handlers call generate_image_xai, video_cost, character helpers, ... through
+    `a = _app()`. Those names no longer exist on app.py, which failed every job
+    with "module 'app' has no attribute ...". Resolution is lazy, per name, so
+    nothing is imported until a handler needs it.
+    """
+
+    def __init__(self):
+        object.__setattr__(self, "_cache", {})
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        import importlib
+        import app as app_module
+        if hasattr(app_module, name):
+            return getattr(app_module, name)
+        cache = object.__getattribute__(self, "_cache")
+        if name in cache:
+            return cache[name]
+        for modname in _HELPER_MODULES:
+            try:
+                mod = importlib.import_module(modname)
+            except Exception:
+                continue
+            if name in vars(mod):
+                cache[name] = vars(mod)[name]
+                return cache[name]
+        raise AttributeError(f"studio handlers: no module defines {name!r}")
+
+
+_APP_RESOLVER = _AppResolver()
+
+
 def _app():
-    import app as app_module
-    return app_module
+    return _APP_RESOLVER
 
 
 def _job_media_key() -> str:
@@ -81,10 +133,13 @@ def _photo_source_images(payload: dict) -> list:
     return source_images[:max_n]
 
 
-def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None, exact: bool = False):
+def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", api_key: str = None, exact: bool = False,
+                        gemini_fallback: bool = True):
     # Photos size chip → Imagine aspect_ratio field (not prompt text)
     ar = (aspect_ratio or "auto").strip() or "auto"
     kw = {"aspect_ratio": ar, "api_key": api_key}
+    if not gemini_fallback:
+        kw["gemini_fallback"] = False  # Pics: SpicyAPI xAI is tried before Gemini
     if exact:
         kw["exact_prompt"] = True  # Card Studio: Nick's prompt goes out word for word
     if not refs:
@@ -92,6 +147,320 @@ def _generate_photo_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "au
     if len(refs) == 1:
         return a.generate_image_xai(full_prompt, refs[0], **kw)
     return a.generate_image_xai(full_prompt, image_urls=refs, **kw)
+
+
+# ── Pics fallback: SpicyAPI's xAI (Grok Imagine) image model ─────────────────
+# Used ONLY when xAI official fails in handle_image (exception, no image, 402/quota).
+# Same key behavior as xai_keys.next_key(): one process-wide round-robin counter, random
+# start per worker process, one key per generation, so concurrent generations get
+# consecutive keys. Only the request script differs; it follows the SpicyAPI docs
+# (https://docs.spicyapi.ai/docs/tasks): POST /api/v1/jobs/createTask?wait=N, then
+# GET /api/v1/jobs/recordInfo?taskId=... until the state is terminal; result URL is
+# data.output.assets[0].url. Nothing here touches the Spicy studio/vault/callback files.
+
+import os as _os
+import re as _re
+import threading as _threading
+
+SPICYAPI_BASE = "https://api.spicyapi.ai/api/v1"
+SPICYAPI_XAI_T2I_MODEL = "xai/grok-imagine-image-2.0/text-to-image"
+SPICYAPI_XAI_EDIT_MODEL = "xai/grok-imagine-image-2.0/edit"
+_SPICYAPI_ASPECTS = ("1:1", "2:3", "3:2", "16:9", "9:16")
+_SPICYAPI_ASPECT_MAP = {"3:4": "2:3", "4:3": "3:2", "square": "1:1", "portrait": "9:16", "landscape": "16:9"}
+_SPICYAPI_EDIT_MAX_REFS = 5
+_SPICYAPI_WAIT_SECS = 30
+_SPICYAPI_TOTAL_TIMEOUT = 120
+_SPICYAPI_IN_FLIGHT = ("queued", "running", "accepted", "pending", "processing", "waiting", "created")
+
+_spicy_named_key = _re.compile(r"^spicy(?:_?api)?(?:_?keys?)?_?\d*$", _re.IGNORECASE)
+_spicy_keys_cache = None
+_spicy_keys_lock = _threading.Lock()
+_spicy_rr_lock = _threading.Lock()
+_spicy_rr_index = 0
+
+
+def _spicy_split(raw: str) -> list:
+    out = []
+    for chunk in (raw or "").replace("\n", ",").split(","):
+        k = chunk.strip()
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+def load_spicyapi_keys() -> list:
+    """[(label, key)] from env: spicy, Spicy, Spicy3..Spicy10, SPICY_API_KEYS (comma list),
+    SPICY_API_KEY. Deduplicated, stable order. Label = env var name (never the key)."""
+    global _spicy_keys_cache
+    with _spicy_keys_lock:
+        if _spicy_keys_cache is not None:
+            return _spicy_keys_cache
+        found = []
+        for i, k in enumerate(_spicy_split(_os.environ.get("SPICY_API_KEYS") or "")):
+            found.append((f"SPICY_API_KEYS[{i}]", k))
+        single = (_os.environ.get("SPICY_API_KEY") or "").strip()
+        if single:
+            found.append(("SPICY_API_KEY", single))
+
+        def _order(name):
+            d = "".join(ch for ch in name if ch.isdigit())
+            return int(d) if d else 1
+
+        names = [n for n in _os.environ if _spicy_named_key.match(n) and n not in ("SPICY_API_KEY", "SPICY_API_KEYS")]
+        for name in sorted(names, key=lambda n: (_order(n), n)):
+            val = (_os.environ.get(name) or "").strip()
+            if val:
+                found.append((name, val))
+        keys, seen = [], set()
+        for label, k in found:
+            if k not in seen:
+                seen.add(k)
+                keys.append((label, k))
+        _spicy_keys_cache = keys
+        return keys
+
+
+def reload_spicyapi_keys() -> list:
+    global _spicy_keys_cache, _spicy_rr_index
+    with _spicy_keys_lock:
+        _spicy_keys_cache = None
+    with _spicy_rr_lock:
+        _spicy_rr_index = 0
+    return load_spicyapi_keys()
+
+
+def next_spicyapi_key() -> tuple:
+    """Round-robin (label, key). Mirrors xai_keys.next_key(): random start per process, +1 per call."""
+    global _spicy_rr_index
+    keys = load_spicyapi_keys()
+    if not keys:
+        raise RuntimeError("No SpicyAPI keys configured (spicy, Spicy3..Spicy10, SPICY_API_KEYS or SPICY_API_KEY).")
+    with _spicy_rr_lock:
+        if _spicy_rr_index == 0:
+            import secrets
+            _spicy_rr_index = secrets.randbelow(len(keys) * 1000)
+        entry = keys[_spicy_rr_index % len(keys)]
+        _spicy_rr_index += 1
+        return entry
+
+
+class _SpicyKeyRejected(Exception):
+    """This key can't be used right now (401/402/429/quota/5xx): try the next key."""
+
+
+def _spicyapi_aspect(aspect_ratio):
+    ar = (str(aspect_ratio or "auto")).strip().lower()
+    ar = _SPICYAPI_ASPECT_MAP.get(ar, ar)
+    return ar if ar in _SPICYAPI_ASPECTS else None
+
+
+def _spicyapi_check_http(r, body: dict):
+    code = body.get("code") if isinstance(body, dict) else None
+    msg = (body.get("msg") if isinstance(body, dict) else "") or ""
+    if r.status_code in (401, 402, 429) or code in (401, 402, 40201, 40202, 429) or r.status_code >= 500:
+        raise _SpicyKeyRejected(f"http={r.status_code} code={code} {msg}"[:200])
+    if r.status_code not in (200, 202) or code not in (200, None):
+        raise Exception(f"SpicyAPI error http={r.status_code} code={code} {msg}"[:300])
+
+
+def _spicyapi_xai_once(key: str, prompt: str, refs: list, aspect_ratio, timeout: float, requests_mod, sleep) -> str:
+    """One key, one task. Returns the image URL; raises _SpicyKeyRejected or Exception."""
+    inp = {"prompt": prompt}
+    ar = _spicyapi_aspect(aspect_ratio)
+    if ar:
+        inp["aspect_ratio"] = ar
+    if refs:
+        model = SPICYAPI_XAI_EDIT_MODEL
+        inp["image_urls"] = refs[:_SPICYAPI_EDIT_MAX_REFS]
+    else:
+        model = SPICYAPI_XAI_T2I_MODEL
+    return _spicyapi_run_task(key, model, inp, timeout, requests_mod, sleep)
+
+
+def _spicyapi_run_task(key: str, model: str, inp: dict, timeout: float, requests_mod, sleep) -> str:
+    """Create one SpicyAPI task with this key and wait for it. Returns the first asset URL;
+    raises _SpicyKeyRejected (try the next key) or Exception (final)."""
+    import time as _t
+    import uuid as _uuid
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    deadline = _t.time() + timeout
+    h = dict(headers, **{"Idempotency-Key": str(_uuid.uuid4())})
+    try:
+        r = requests_mod.post(
+            f"{SPICYAPI_BASE}/jobs/createTask?wait={_SPICYAPI_WAIT_SECS}",
+            headers=h, json={"model": model, "input": inp}, timeout=_SPICYAPI_WAIT_SECS + 20,
+        )
+    except requests_mod.exceptions.RequestException as e:
+        raise _SpicyKeyRejected(f"network {type(e).__name__}")
+    body = r.json()
+    _spicyapi_check_http(r, body)
+    task = body.get("data") or {}
+    task_id = task.get("taskId") or task.get("task_id")
+    delay = 2.0
+
+    def _state(t):
+        return str(t.get("state") or t.get("status") or "queued").lower()
+
+    def _asset_url(t):
+        out = t.get("output") or t.get("result") or {}
+        for asset in (out.get("assets") or []):
+            if asset.get("url") and not asset.get("unavailable"):
+                return asset["url"]
+        return None
+
+    while not _asset_url(task) and _state(task) in _SPICYAPI_IN_FLIGHT:
+        if not task_id:
+            raise Exception("SpicyAPI returned no taskId")
+        if _t.time() > deadline:
+            raise Exception(f"SpicyAPI task {task_id} timed out; last state={_state(task)} keys={sorted(task.keys())}"[:300])
+        sleep(delay)
+        delay = min(delay * 1.5, 10.0)
+        pr = requests_mod.get(f"{SPICYAPI_BASE}/jobs/recordInfo", params={"taskId": task_id},
+                              headers={"Authorization": f"Bearer {key}"}, timeout=20)
+        if pr.status_code == 404:  # older route the Spicy studio uses
+            pr = requests_mod.get(f"{SPICYAPI_BASE}/jobs/getTask/{task_id}",
+                                  headers={"Authorization": f"Bearer {key}"}, timeout=20)
+        pb = pr.json()
+        if pr.status_code == 429 or (isinstance(pb, dict) and pb.get("code") == 429):
+            delay = float(pr.headers.get("Retry-After") or 2)
+            continue
+        _spicyapi_check_http(pr, pb)
+        task = pb.get("data") or {}
+    url = _asset_url(task)
+    if url:
+        return url
+    raise Exception(f"SpicyAPI xAI task {_state(task)}: {task.get('errorCode') or ''} {task.get('errorMessage') or ''}".strip()[:300])
+
+
+# ── Normal Videos fallback: SpicyAPI's xAI (Grok Imagine Video 1.5) ─────────────
+# The owner has no xAI credits, so for Normal videos THIS is the working path; xAI direct is tried first only
+# because it is first in line. Request shapes from https://spicyapi.ai/models/grok-imagine-video-1-5 (2026-12-08):
+#   0 photos  -> text-to-video       {prompt, duration_seconds 1-15, resolution 480p/720p/1080p, aspect_ratio}
+#   1 photo   -> image-to-video      {prompt, image_url, ...; aspect "auto" allowed}
+#   2+ photos -> reference-to-video  {prompt, reference_image_urls (1-7), resolution 480p/720p, aspect 16:9/9:16/1:1/3:2/2:3}
+# SpicyAPI's Grok names the photos @image1, @image2 ... in upload order (1-based). The site's prompt carries
+# 1-based <IMAGE_N> tags (image_ref_tags / _align_photo_prompt_and_refs), so <IMAGE_1> -> @image1. (xAI direct is
+# 0-based; that shift is done only inside arena.generate_video_xai and never reaches this prompt.)
+SPICYAPI_XAI_VIDEO_T2V = "xai/grok-imagine-video-1.5/text-to-video"
+SPICYAPI_XAI_VIDEO_I2V = "xai/grok-imagine-video-1.5/image-to-video"
+SPICYAPI_XAI_VIDEO_R2V = "xai/grok-imagine-video-1.5/reference-to-video"
+SPICYAPI_XAI_VIDEO_MAX_REFS = 7
+SPICYAPI_XAI_VIDEO_TIMEOUT = 480  # the job reaper gives up at 15 min
+_SPICYAPI_VIDEO_ASPECTS = ("16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3")
+_SPICYAPI_R2V_ASPECTS = ("16:9", "9:16", "1:1", "3:2", "2:3")
+
+
+def spicyapi_grok_tags(prompt: str) -> str:
+    """<IMAGE_N> (1-based) -> @imageN, the way SpicyAPI's Grok video reference model names the photos."""
+    return _re.sub(r"<IMAGE_(\d+)>", lambda m: "@image%d" % max(1, int(m.group(1))), prompt or "")
+
+
+def spicyapi_xai_video_request(prompt: str, image_url=None, reference_images=None, duration=6,
+                               resolution="480p", aspect_ratio="") -> tuple:
+    """(model, input) for SpicyAPI's Grok video, with every reference photo in the shape that model takes."""
+    refs = [u for u in (reference_images or []) if u]
+    secs = max(1, min(15, int(duration or 6)))
+    res = resolution if resolution in ("480p", "720p") else "480p"
+    ar = (aspect_ratio or "").strip()
+    if len(refs) >= 2:
+        model = SPICYAPI_XAI_VIDEO_R2V
+        inp = {"prompt": spicyapi_grok_tags(prompt) or "animate these", "reference_image_urls": refs[:SPICYAPI_XAI_VIDEO_MAX_REFS],
+               "duration_seconds": secs, "resolution": res}
+        if ar in _SPICYAPI_R2V_ASPECTS:
+            inp["aspect_ratio"] = ar
+        return model, inp
+    one = image_url or (refs[0] if refs else None)
+    if one:
+        inp = {"prompt": spicyapi_grok_tags(prompt) or "animate this", "image_url": one, "duration_seconds": secs,
+               "resolution": res, "aspect_ratio": ar if ar in _SPICYAPI_VIDEO_ASPECTS else "auto"}
+        return SPICYAPI_XAI_VIDEO_I2V, inp
+    inp = {"prompt": prompt, "duration_seconds": secs, "resolution": res}
+    if ar in _SPICYAPI_VIDEO_ASPECTS:
+        inp["aspect_ratio"] = ar
+    return SPICYAPI_XAI_VIDEO_T2V, inp
+
+
+def _generate_video_spicyapi_xai(a, prompt: str, image_url=None, reference_images=None, duration=6,
+                                 resolution="480p", aspect_ratio="", log=None, requests_mod=None, sleep=None) -> dict:
+    """Same key pool and rules as the Pics fallback. Returns {"url", "provider", "key_label", "model"}."""
+    import time as _t
+    if requests_mod is None:
+        import requests as requests_mod
+    sleep = sleep or _t.sleep
+    pool = load_spicyapi_keys()
+    if not pool:
+        raise RuntimeError("No SpicyAPI keys configured")
+
+    def _pub(u):
+        try:
+            return a._public_image_url_for_xai(u) if hasattr(a, "_public_image_url_for_xai") else u
+        except Exception:
+            return u
+    refs = [_pub(u) for u in (reference_images or []) if u]
+    one = _pub(image_url) if image_url else None
+    model, inp = spicyapi_xai_video_request(prompt, one, refs, duration, resolution, aspect_ratio)
+    last = None
+    for _ in range(len(pool)):
+        label, key = next_spicyapi_key()
+        try:
+            url = _spicyapi_run_task(key, model, inp, SPICYAPI_XAI_VIDEO_TIMEOUT, requests_mod, sleep)
+            return {"url": url, "provider": "spicyapi-xai", "key_label": label, "model": model}
+        except _SpicyKeyRejected as e:
+            last = e
+            if log:
+                log.warning("video spicyapi-xai key=%s rejected (%s); trying next key", label, e)
+    raise Exception(f"All SpicyAPI keys failed: {last}")
+
+
+def _generate_photo_spicyapi_xai(a, full_prompt: str, refs: list, aspect_ratio: str = "auto", log=None,
+                                 requests_mod=None, sleep=None) -> dict:
+    """Fallback generator with the same return shape as generate_image_xai:
+    {"data": [{"url": ...}], "provider": "spicyapi-xai", "key_label": label}.
+    Takes one key per attempt from the round-robin; on 401/402/429/quota/5xx moves to the
+    next key, at most once around the pool. Content refusals and bad requests do not retry."""
+    import time as _t
+    if requests_mod is None:
+        import requests as requests_mod
+    sleep = sleep or _t.sleep
+    pool = load_spicyapi_keys()
+    if not pool:
+        raise RuntimeError("No SpicyAPI keys configured")
+    public = []
+    for u in refs or []:
+        try:
+            public.append(a._public_image_url_for_xai(u) if hasattr(a, "_public_image_url_for_xai") else u)
+        except Exception:
+            public.append(u)
+    last = None
+    for _ in range(len(pool)):
+        label, key = next_spicyapi_key()
+        try:
+            url = _spicyapi_xai_once(key, full_prompt, public, aspect_ratio, _SPICYAPI_TOTAL_TIMEOUT, requests_mod, sleep)
+            return {"data": [{"url": url}], "provider": "spicyapi-xai", "key_label": label}
+        except _SpicyKeyRejected as e:
+            last = e
+            if log:
+                log.warning("pics spicyapi-xai key=%s rejected (%s); trying next key", label, e)
+    raise Exception(f"All SpicyAPI keys failed: {last}")
+
+
+def _fresh_wallet_row(a, user_id, fallback: dict) -> dict:
+    """Re-read the wallet right before charging.
+
+    A photo job can run for minutes; the balance snapshot taken when the job started
+    may be stale by then (another job, a promo, a purchase). Charging from the stale
+    snapshot writes an old balance back and the credits seem not to have been deducted.
+    Falls back to the start-of-job row if the read fails."""
+    try:
+        res = a.supabase.table("users").select(
+            "credits,picture_credits,video_credits,images_today,videos_today"
+        ).eq("id", user_id).single().execute()
+        row = dict(res.data or {})
+        if row:
+            return row
+    except Exception:
+        pass
+    return dict(fallback or {})
 
 
 @register("image")
@@ -102,21 +471,51 @@ def handle_image(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     aspect_ratio = payload.get("aspect_ratio") or "auto"
 
-    res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     # Explicit key for the HTTP call. Prefer get_api_key() so we reuse the key
     # already bound by studio_jobs (use_key(next_key())) — do NOT call next_key()
     # again here or we double-advance the round-robin and skip a media key.
+    import logging as _logging
     import time as _time
+    plog = _logging.getLogger("studio_task_handlers")
     t0 = _time.time()
-    result = _generate_photo_xai(
-        a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key(),
-        exact=bool(payload.get("exact_prompt")),
-    )
+    provider = "xai"
+    image_url = None
+    xai_err = None
+    try:
+        # Order: xAI official -> SpicyAPI xAI model -> Gemini (last resort).
+        result = _generate_photo_xai(
+            a, full_prompt, refs, aspect_ratio=aspect_ratio, api_key=_job_media_key(),
+            exact=bool(payload.get("exact_prompt")), gemini_fallback=False,
+        )
+        data = (result or {}).get("data") or []
+        image_url = data[0].get("url") if data else None
+        if not image_url:
+            raise Exception("xAI returned no image")
+    except Exception as e:
+        xai_err = e
+        plog.warning("pics provider=xai failed (%s); falling back to spicyapi-xai", str(e)[:200])
+    if not image_url:
+        try:
+            result = _generate_photo_spicyapi_xai(a, full_prompt, refs, aspect_ratio=aspect_ratio, log=plog)
+            image_url = ((result or {}).get("data") or [{}])[0].get("url")
+            provider = "spicyapi-xai key=%s" % result.get("key_label")
+        except Exception as e2:
+            plog.warning("pics provider=spicyapi-xai failed (%s); last resort gemini", str(e2)[:200])
+            try:
+                result = a.generate_image_gemini(
+                    full_prompt, image_url=(refs[0] if len(refs) == 1 else None),
+                    image_urls=(refs if len(refs) > 1 else None), aspect_ratio=aspect_ratio,
+                )
+                data = (result or {}).get("data") or []
+                image_url = data[0].get("url") if data else None
+                provider = "gemini"
+            except Exception:
+                image_url = None
+    plog.info("pics provider=%s user=%s", provider, user_id)
     t_xai = _time.time() - t0
-    data = (result or {}).get("data") or []
-    image_url = data[0].get("url") if data else None
     if not image_url:
         raise Exception(
             "No image was returned — this usually means the prompt was filtered. "
@@ -143,6 +542,7 @@ def handle_image(user_id: int, payload: dict) -> dict:
     except Exception:
         cost = 10
     if not is_admin:
+        user_data = _fresh_wallet_row(a, user_id, user_data)
         if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
             raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
@@ -172,7 +572,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     aspect_ratio = payload.get("aspect_ratio") or "auto"
 
-    res = a.supabase.table("users").select("picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     from xai_keys import load_xai_keys, next_key
@@ -235,6 +635,7 @@ def handle_batch(user_id: int, payload: dict) -> dict:
     urls = urls[:batch_n]
     made = len(urls)
     if made and not is_admin:
+        user_data = _fresh_wallet_row(a, user_id, user_data)
         a._apply_spend(user_id, user_data, made, {"images_today": int(user_data.get("images_today") or 0) + made})
 
     now = datetime.datetime.utcnow().isoformat()
@@ -272,7 +673,7 @@ def handle_video(user_id: int, payload: dict) -> dict:
     is_admin = bool(payload.get("is_admin"))
     model = (payload.get("model") or "grok").strip().lower()
 
-    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     used_model = "grok-imagine-video"
@@ -294,26 +695,49 @@ def handle_video(user_id: int, payload: dict) -> dict:
         video_url = (result.get("video") or {}).get("url") or result.get("url")
         used_model = "wan-2.2"
     else:
-        # 2+ refs → xAI reference-to-video; 0–1 → text / image-to-video
-        result = a.generate_video_xai(
-            prompt,
-            image_url=image_url,
-            duration=duration,
-            api_key=_job_media_key(),
-            reference_images=reference_images,
-            resolution=payload.get("resolution") or "480p",
-            aspect_ratio=payload.get("aspect_ratio") or "",
-        )
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
+        # Order: xAI direct -> SpicyAPI's xAI (Grok Imagine Video 1.5). The owner has no xAI credits, so the
+        # SpicyAPI path is the one that normally runs; any xAI failure (402, no credits, 4xx, no URL) falls back.
+        # 2+ refs → reference-to-video; 0–1 → text / image-to-video (same on both providers).
+        import logging as _logging
+        vlog = _logging.getLogger("studio_task_handlers")
+        video_url = None
+        try:
+            result = a.generate_video_xai(
+                prompt,
+                image_url=image_url,
+                duration=duration,
+                api_key=_job_media_key(),
+                reference_images=reference_images,
+                resolution=payload.get("resolution") or "480p",
+                aspect_ratio=payload.get("aspect_ratio") or "",
+            )
+            video_url = (result.get("video") or {}).get("url") \
+                or result.get("url") \
+                or (result.get("data") or [{}])[0].get("url")
+            if not video_url:
+                raise Exception("xAI returned no video")
+        except Exception as e:
+            vlog.warning("video provider=xai failed (%s); falling back to spicyapi-xai refs=%d",
+                         str(e)[:200], len(reference_images or []))
+            try:
+                result = _generate_video_spicyapi_xai(
+                    a, prompt, image_url=image_url, reference_images=reference_images, duration=duration,
+                    resolution=payload.get("resolution") or "480p", aspect_ratio=payload.get("aspect_ratio") or "",
+                    log=vlog,
+                )
+            except Exception as e2:
+                vlog.warning("video provider=spicyapi-xai failed (%s)", str(e2)[:300])
+                raise Exception(f"Video failed on both providers. xAI: {str(e)[:200]} | SpicyAPI: {str(e2)[:200]}")
+            video_url = result.get("url")
+            vlog.info("video provider=spicyapi-xai key=%s model=%s user=%s", result.get("key_label"),
+                      result.get("model"), user_id)
         if reference_images:
             used_model = "grok-imagine-video-ref"
     if not video_url:
         raise Exception("Video generator returned no URL.")
     video_url = a._persist_video(video_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits for this video length.")
 
@@ -359,7 +783,7 @@ def handle_extend(user_id: int, payload: dict) -> dict:
         cost = int(payload.get("cost") or a.video_cost(secs))
     is_admin = bool(payload.get("is_admin"))
 
-    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
     result = a.extend_video_xai(prompt, video_url, secs, api_key=_job_media_key())
@@ -370,7 +794,7 @@ def handle_extend(user_id: int, payload: dict) -> dict:
         raise Exception("no video url returned")
     new_url = a._persist_video(new_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception("Not enough credits to extend this video.")
 
@@ -409,28 +833,19 @@ def handle_arena(user_id: int, payload: dict) -> dict:
     duration = int(payload.get("duration") or 6)
     cost = int(payload.get("cost") or a.video_cost(duration))
     is_admin = bool(payload.get("is_admin"))
-    # Battle Cards: tickets charged at enqueue; cost is 0 credits
+    # Battle Cards: credits (payload cost), charged below only after the video exists
     is_battle = (payload.get("source") or "") == "battle_cards"
 
-    res = a.supabase.table("users").select("picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,videos_today").eq("id", user_id).single().execute()
     user_data = res.data or {}
 
-    try:
-        result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
-        video_url = (result.get("video") or {}).get("url") \
-            or result.get("url") \
-            or (result.get("data") or [{}])[0].get("url")
-        video_url = a._persist_video(video_url)
-    except Exception:
-        # Battle entry tickets are charged up front: no fight video means they go back.
-        if is_battle and not is_admin:
-            try:
-                a._grant_tickets(user_id, int(payload.get("ticket_cost") or 0), "battle entry refunded (video failed)")
-            except Exception:
-                pass
-        raise
+    result = a.generate_video_xai(prompt, composite, duration, api_key=_job_media_key())
+    video_url = (result.get("video") or {}).get("url") \
+        or result.get("url") \
+        or (result.get("data") or [{}])[0].get("url")
+    video_url = a._persist_video(video_url)
 
-    if not is_admin and cost > 0:
+    if not is_admin and cost > 0 and not payload.get("_prepaid"):
         if not a._apply_spend(user_id, user_data, cost, {"videos_today": int(user_data.get("videos_today") or 0) + 1}):
             raise Exception(f"This needs {cost} credits — you don't have enough.")
 
@@ -440,31 +855,14 @@ def handle_arena(user_id: int, payload: dict) -> dict:
         "created_at": datetime.datetime.utcnow().isoformat(),
     }).execute()
 
-    out = {"url": video_url, "charged": cost if not is_battle else 0}
+    out = {"url": video_url, "charged": cost if not is_admin else 0}
     if is_battle:
-        out["ticket_cost"] = int(payload.get("ticket_cost") or 0)
-        win = int(payload.get("ticket_win") or 0)
-        out["ticket_win"] = win
+        out["credit_cost"] = cost
         out["winner_name"] = payload.get("winner_name")
         out["battle_mode"] = payload.get("battle_mode")
         out["winner_char_id"] = payload.get("winner_char_id")
         out["loser_char_id"] = payload.get("loser_char_id")
         msgs = []
-        if win > 0 and not is_admin:
-            try:
-                new_tix = a._grant_tickets(user_id, win, "battle win")
-                out["tickets"] = new_tix
-                msgs.append(f"+{win} tickets")
-            except Exception:
-                pass
-        # Lost while fighting a higher level: half the entry back (handoff 4.5).
-        refund = int(payload.get("ticket_refund") or 0)
-        if refund > 0 and not is_admin:
-            try:
-                out["tickets"] = a._grant_tickets(user_id, refund, "battle refund (fought up)")
-                msgs.append(f"+{refund} tickets back for fighting up")
-            except Exception:
-                pass
         # Card XP / levels — abilities unlock at 1, 2, 3, 4
         progress_notes = []
         try:
@@ -571,7 +969,7 @@ def handle_motion_build_character_preview(user_id: int, payload: dict) -> dict:
         raise Exception("Missing character extract video.")
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -644,11 +1042,11 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
         raise Exception("Approve a front photo first (missing primary_image_url).")
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today,videos_today"
+        "credits,picture_credits,video_credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < pack_cost:
+    if not is_admin and bal < pack_cost and not payload.get("_prepaid"):
         raise Exception(
             f"Full pack (sides + back + 360) needs {pack_cost} credits — you have {bal}."
         )
@@ -742,9 +1140,11 @@ def handle_motion_build_character(user_id: int, payload: dict) -> dict:
             spin_error = f"{spin_error + ' · ' if spin_error else ''}{e}"
 
     charged = 0
-    if video_url and not is_admin:
+    if video_url and not is_admin and payload.get("_prepaid"):
+        charged = pack_cost  # taken up front (see _install_credit_reservations); refunded below if no video
+    elif video_url and not is_admin:
         res2 = a.supabase.table("users").select(
-            "picture_credits,video_credits,images_today,videos_today"
+            "credits,picture_credits,video_credits,images_today,videos_today"
         ).eq("id", user_id).single().execute()
         u2 = res2.data or u
         if a._apply_spend(user_id, u2, pack_cost, {
@@ -824,7 +1224,7 @@ def handle_motion_save_background(user_id: int, payload: dict) -> dict:
         raise Exception("Missing background extract video.")
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -962,7 +1362,7 @@ def handle_motion_retarget(user_id: int, payload: dict) -> dict:
         raise Exception("Missing character or analysis outputs for retarget. Run Analyze first.")
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
+        "credits,picture_credits,video_credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     if not is_admin and a._user_credits(user_data) < cost:
@@ -1188,11 +1588,11 @@ def handle_spin(user_id: int, payload: dict) -> dict:
         image_url = a._persist_image(image_url)
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
+        "credits,picture_credits,video_credits,videos_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)
-    if not free_spin and bal < cost:
+    if not free_spin and bal < cost and not payload.get("_prepaid"):
         raise Exception(f"360 spin needs {cost} credits — you have {bal}.")
 
     def _diy_spin_from_angles() -> str:
@@ -1332,7 +1732,7 @@ def handle_spin(user_id: int, payload: dict) -> dict:
                 "You were NOT charged for the spin."
             ) from e
 
-    if not free_spin and cost > 0:
+    if not free_spin and cost > 0 and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, user_data, cost,
             {"videos_today": int(user_data.get("videos_today") or 0) + 1},
@@ -1378,11 +1778,11 @@ def handle_fight(user_id: int, payload: dict) -> dict:
     cost = int(payload.get("cost") or a.video_cost(duration))
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,videos_today,username"
+        "credits,picture_credits,video_credits,videos_today,username"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < cost:
+    if not is_admin and bal < cost and not payload.get("_prepaid"):
         raise Exception(f"A fight needs {cost} credits — you have {bal}.")
 
     cres = a.supabase.table("characters").select("*").in_("id", ids).eq("user_id", user_id).execute()
@@ -1402,7 +1802,7 @@ def handle_fight(user_id: int, payload: dict) -> dict:
         raise Exception("The fight video didn't generate. You were NOT charged.")
     video_url = a._persist_video(video_url)
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, u, cost,
             {"videos_today": int(u.get("videos_today") or 0) + 1},
@@ -1427,11 +1827,11 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
     cost = int(payload.get("cost") or a.video_cost(duration))
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
+        "credits,picture_credits,video_credits,videos_today"
     ).eq("id", user_id).single().execute()
     user = res.data or {}
     bal = credit_balance(user)
-    if bal < cost:
+    if bal < cost and not payload.get("_prepaid"):
         raise Exception(f"Not enough credits. You have {bal}, need {cost}.")
 
     result = a.generate_video_xai(prompt, image_url, duration, api_key=_job_media_key())
@@ -1440,7 +1840,7 @@ def handle_api_video(user_id: int, payload: dict) -> dict:
         or (result.get("data") or [{}])[0].get("url")
     video_url = a._persist_video(video_url)
 
-    if not a._apply_spend(
+    if not payload.get("_prepaid") and not a._apply_spend(
         user_id, user, cost,
         {"videos_today": int(user.get("videos_today") or 0) + 1},
     ):
@@ -1561,7 +1961,7 @@ def handle_character_one(user_id: int, payload: dict) -> dict:
         cost = int(PERCFECT_PRECISION_COST)
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -1815,11 +2215,11 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
         or 40
     )
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today,videos_today"
+        "credits,picture_credits,video_credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
-    if not is_admin and bal < pack_cost:
+    if not is_admin and bal < pack_cost and not payload.get("_prepaid"):
         raise Exception(
             f"Full pack (360 + 4 clean stills) needs {pack_cost} credits — you have {bal}."
         )
@@ -1938,7 +2338,7 @@ def handle_character_pack(user_id: int, payload: dict) -> dict:
             "spin_video_url": video_url,
         }).eq("id", char_id).execute()
 
-    if not is_admin:
+    if not is_admin and not payload.get("_prepaid"):
         if not a._apply_spend(
             user_id, u, pack_cost,
             {
@@ -1994,7 +2394,7 @@ def handle_character_finalize(user_id: int, payload: dict) -> dict:
     source_mode = payload.get("source_mode") or "describe"
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     extra_n = 3
@@ -2085,7 +2485,7 @@ def handle_character_refine(user_id: int, payload: dict) -> dict:
     from credit_wallet import credit_balance
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     if not is_admin and credit_balance(u) < 1:
@@ -2182,7 +2582,7 @@ def handle_character_restyle(user_id: int, payload: dict) -> dict:
     from credit_wallet import credit_balance
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -2343,7 +2743,7 @@ def handle_character_split_version(user_id: int, payload: dict) -> dict:
         pass
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today,videos_today"
+        "credits,picture_credits,video_credits,images_today,videos_today"
     ).eq("id", user_id).single().execute()
     u = res.data or {}
     bal = credit_balance(u)
@@ -2525,7 +2925,7 @@ def handle_picture_logo(user_id: int, payload: dict) -> dict:
     prompt = payload["prompt"]
 
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     if not is_admin and credit_balance(user_data) < 1:
@@ -2580,7 +2980,7 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
 
     cost = int(payload.get("cost") or photo_generate_cost(1))  # base + 1 identity (logo free)
     res = a.supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", user_id).single().execute()
     user_data = res.data or {}
     bal = credit_balance(user_data)
@@ -2661,3 +3061,118 @@ def handle_trading_card(user_id: int, payload: dict) -> dict:
         "charged": 0 if is_admin else cost,
     }
 
+
+
+# ── Credits are taken BEFORE a video job spends provider money ──────────────────────────────────
+# These jobs used to check the balance when the job was queued, make the video, and only then charge from the
+# balance they had read at the start. Jobs that started together all passed the check and then each wrote back
+# "old balance - cost", so extra videos cost nothing, and a job that found the wallet short at the end still
+# handed over the video. Now every one of them takes its price first (a fresh balance, written only if nobody
+# changed it meanwhile: credit_wallet.reserve_credits) and gives it back if the job fails or makes less than it
+# was paid for. The handlers see payload["_prepaid"] and skip their own end-of-job charge.
+import logging as _logging
+
+_prepay_log = _logging.getLogger("studio_task_handlers.prepay")
+
+
+def _cost_by_duration(a, p):
+    return int(p.get("cost") or a.video_cost(int(p.get("duration") or 6)))
+
+
+def _cost_extend(a, p):
+    from credit_wallet import extend_video_cost
+    return int(p.get("cost") or extend_video_cost(int(p.get("secs") or a.EXTEND_SECONDS)))
+
+
+def _cost_spin(a, p):
+    # pack_included is free only because the route already charged the pack and validated it
+    # (studios_hub guards it). Admins are NOT free here — owner rule 2026-12-08, everyone pays.
+    if p.get("pack_included"):
+        return 0
+    return int(p.get("cost") or a.video_cost(int(p.get("duration") or getattr(a, "CHARACTER_SPIN_DURATION_SEC", 6) or 6)))
+
+
+def _cost_fight(a, p):
+    return int(p.get("cost") or a.video_cost(6))
+
+
+def _cost_pack(a, p):
+    return int(p.get("pack_cost") or getattr(a, "CHARACTER_PACK_CREDIT_COST", 40) or 40)
+
+
+def _cost_motion_pack(a, p):
+    return int(getattr(a, "CHARACTER_PACK_CREDIT_COST", 500) or 500)
+
+
+# kind -> (what it costs, counters to bump with the charge, charge admins too)
+# charge_admin is True everywhere: owner rule (2026-12-08) — no free generations, admins pay P×4
+# like any user. (dispatch() also forces is_admin=False for the whole pipeline; this keeps the
+# reserve-on-submit wrapper correct on its own, e.g. when a handler is called directly in tests.)
+_PREPAID_KINDS = {
+    "video": (_cost_by_duration, {"videos_today": 1}, True),
+    "extend": (_cost_extend, {"videos_today": 1}, True),
+    "arena": (_cost_by_duration, {"videos_today": 1}, True),
+    "spin": (_cost_spin, {"videos_today": 1}, True),
+    "fight": (_cost_fight, {"videos_today": 1}, True),
+    "api_video": (_cost_by_duration, {"videos_today": 1}, True),
+    "character_pack": (_cost_pack, {"images_today": 1, "videos_today": 1}, True),
+    "motion_build_character": (_cost_motion_pack, {"images_today": 4, "videos_today": 1}, True),
+}
+
+
+def _prepaid(kind: str, fn, cost_of, bump, charge_admin: bool):
+    def run(user_id, payload):
+        from credit_wallet import add_credits, reserve_credits
+
+        a = _app()
+        payload.pop("_prepaid", None)  # a value that came in with the request is never believed
+        held = 0
+        if charge_admin or not payload.get("is_admin"):
+            cost = int(cost_of(a, payload) or 0)
+            if cost > 0:
+                try:
+                    ok, bal = reserve_credits(a.supabase, user_id, cost, bump)
+                except RuntimeError:
+                    raise Exception("Your balance was being updated. Please try again in a moment. You were not charged.")
+                if not ok:
+                    raise Exception(f"Not enough credits. This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
+                held = cost
+                payload["_prepaid"] = held
+                if kind in ("video", "extend", "arena", "fight", "api_video"):
+                    payload.setdefault("cost", held)
+
+        def give_back(amount):
+            if amount <= 0:
+                return
+            try:
+                add_credits(a.supabase, user_id, amount, {k: -v for k, v in bump.items()})
+            except Exception:
+                _prepay_log.exception("PREPAID REFUND FAILED kind=%s user=%s amount=%s", kind, user_id, amount)
+
+        try:
+            result = fn(user_id, payload)
+        except BaseException:
+            give_back(held)
+            raise
+        if held and isinstance(result, dict):
+            try:
+                kept = int(result.get("charged"))
+            except (TypeError, ValueError):
+                kept = held
+            if kept < held:
+                give_back(held - kept)
+        return result
+
+    run._prepaid_wrapper = True
+    run.__wrapped__ = fn
+    return run
+
+
+def _install_prepaid_kinds() -> None:
+    for kind, (cost_of, bump, charge_admin) in _PREPAID_KINDS.items():
+        fn = TASK_HANDLERS.get(kind)
+        if fn is not None and not getattr(fn, "_prepaid_wrapper", False):
+            TASK_HANDLERS[kind] = _prepaid(kind, fn, cost_of, bump, charge_admin)
+
+
+_install_prepaid_kinds()

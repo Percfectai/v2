@@ -163,6 +163,11 @@
         continue;
       }
 
+      if (res.status === 402) {
+        location.href = (data && data.redirect) || '/buy-credits';
+        return;
+      }
+
       if (res.status === 401 || res.status === 403) {
         const msg = String((data && data.error) || '');
         // Never show "API key required" in the website UI
@@ -172,6 +177,10 @@
             continue;
           }
           throw new Error('Session expired — refresh the page and log in again.');
+        }
+        if (/out of credits|buy credits/i.test(msg)) {
+          location.href = (data && data.redirect) || '/buy-credits';
+          return;
         }
         throw new Error(msg || 'Log in to continue.');
       }
@@ -209,6 +218,7 @@
         throw new Error(errMsg);
       }
       if (st === 'done' || st === 'completed' || st === 'success') {
+        try { window.dispatchEvent(new Event('pf:credits-changed')); } catch (_e) {}
         return flattenDone(data);
       }
       // Media payload without a running status → treat as done (proxy edge cases)
@@ -218,6 +228,7 @@
           (data.result && (data.result.url || (Array.isArray(data.result.urls) && data.result.urls.length))));
       const stillRunning = !st || st === 'queued' || st === 'pending' || st === 'processing' || st === 'running';
       if (hasMedia && !stillRunning) {
+        try { window.dispatchEvent(new Event('pf:credits-changed')); } catch (_e) {}
         return flattenDone(data);
       }
       await new Promise((r) => setTimeout(r, interval));
@@ -240,6 +251,11 @@
       data = await res.json();
     } catch (_e) {
       data = {};
+    }
+    if (res.status === 402) {
+      // Out of credits on the generate request itself: send them to buy more.
+      location.href = (data && data.redirect) || '/buy-credits';
+      return new Promise(function () {});
     }
     if (!res.ok) {
       const err = new Error(data.error || 'Generation failed.');

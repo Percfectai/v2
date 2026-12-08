@@ -248,12 +248,21 @@ def _gemini_text(prompt: str, system: str = "", json_mode: bool = False, api_key
         body["systemInstruction"] = {"parts": [{"text": system}]}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        headers={"X-goog-api-key": key, "Content-Type": "application/json"},
-        json=body,
-        timeout=60,
-    )
+    # A retired model name (e.g. GEMINI_MODEL=gemini-2.5-flash) answers 404 and broke
+    # every Posts AI call; fall back to Google's rolling aliases instead of failing.
+    tried = []
+    for m in [model, "gemini-flash-latest", "gemini-pro-latest"]:
+        if m in tried:
+            continue
+        tried.append(m)
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+            headers={"X-goog-api-key": key, "Content-Type": "application/json"},
+            json=body,
+            timeout=60,
+        )
+        if r.status_code != 404:
+            break
     r.raise_for_status()
     parts = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])
     return "".join(p.get("text") or "" for p in parts)

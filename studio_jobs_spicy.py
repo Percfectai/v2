@@ -4,7 +4,7 @@ studio_jobs_spicy.py — Spicy generate, extend and their prices.
 Routing (picked automatically from how many reference images the user loaded):
   Image  · no reference   → alibaba/z-image-spicy-pro/text-to-image
   Image  · 1–14 refs      → bytedance/seedream-4.5/edit              (image-to-image, policy "unrestricted")
-  Video  · 1 reference    → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
+  Video  · 1 reference    → the model picked on the Videos page (default LTX 2.3 Spicy LoRA, ≤20s; see VIDEO_TIER_MODELS)
   Video  · 2+ references  → H3 Lite reference (≤15s) · H3 reference (≤30s)   (policy "unrestricted")
   Extend                  → H3 Spicy (≤15s) · LTX 2.3 Spicy (≤20s) · Seedance 2.5 Spicy (≤30s)
   Site resolutions 480p/720p/1080p map onto each model's own tiers (VIDEO_MODELS["res"]).
@@ -25,6 +25,7 @@ import math
 from flask import current_app
 import spicy_keys
 import spicy_media
+import spicy_photo_models
 from credit_wallet import CREDIT_USD, credit_balance, deduct_update, add_credits_update
 
 log = logging.getLogger("studio_jobs_spicy")
@@ -38,6 +39,10 @@ IMAGE_ONE_REF_MODEL = "alibaba/qwen-image-spicy-edit/edit"
 IMAGE_MULTI_REF_MODEL = "bytedance/seedream-4.5/edit"
 IMAGE_MULTI_REF_MAX = 14
 VIDEO_MULTI_REF_MAX = 9
+# Reference-to-video (H3 / H3 Lite): the first 5 photos are in the price, each one after adds a charge the price
+# table doesn't include, so more than this is refused with a message instead of being cut or charged wrong.
+VIDEO_R2V_REF_LIMIT = 5
+R2V_LONG_SECONDS = 15  # past this the provider doubles the price and 2k is not allowed
 
 IMAGE_RATES = {
     IMAGE_TEXT_MODEL: 0.019,
@@ -57,6 +62,13 @@ VIDEO_MODELS = {
     "lightricks/ltx-2.3-spicy/image-to-video": {
         "secs": (3, 20), "kind": "i2v",
         "usd": {"480p": 0.019, "720p": 0.038, "1080p": 0.057},
+        "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
+    },
+    # LTX 2.3 Spicy LoRA (verified on SpicyAPI 2026-12-06, policyTier "unrestricted"). Same request fields as
+    # LTX 2.3 Spicy plus an optional `loras` list we don't send (the "tuned" preset's built-in LoRA set applies).
+    "lightricks/ltx-2.3-spicy-lora/image-to-video": {
+        "secs": (3, 20), "kind": "i2v",
+        "usd": {"480p": 0.0285, "720p": 0.0475, "1080p": 0.0665},
         "res": {"480p": "480p", "720p": "720p", "1080p": "1080p"},
     },
     "bytedance/seedance-2.5-spicy/image-to-video": {
@@ -195,10 +207,22 @@ def _clean_refs(payload: dict, user_id=None) -> list:
         if not u or u.endswith("#") or u in seen:
             continue
         seen.add(u)
+        if u.startswith("/") and not u.startswith("//"):  # a library link from this site
+            import os
+            u = (os.environ.get("PUBLIC_BASE_URL") or "https://percfectai.com").rstrip("/") + u
         signed = _app._prepare_spicy_ref(u, user_id=user_id)
         if signed and signed not in out:
             out.append(signed)
     return out
+
+
+def _distinct_refs(payload: dict) -> int:
+    """How many different reference photos the person sent (the same link twice counts once)."""
+    refs = payload.get("image_urls") or []
+    if isinstance(refs, str):
+        refs = [refs]
+    refs = list(refs) + ([payload["image_url"]] if payload.get("image_url") else [])
+    return len({(u or "").strip() for u in refs if (u or "").strip() and not (u or "").strip().endswith("#")})
 
 
 def image_model_for(n_refs: int) -> str:
@@ -222,7 +246,8 @@ IMAGE_SIZES = {
     "16:9": (1536, 864), "4:3": (1536, 1152), "3:2": (1536, 1024),
     "2:3": (1024, 1536), "21:9": (1536, 656),
 }
-LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend")
+LTX_VIDEO_MODELS = ("lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend",
+                    "lightricks/ltx-2.3-spicy-lora/image-to-video")
 SEEDANCE_VIDEO_MODELS = ("bytedance/seedance-2.5-spicy/image-to-video", "bytedance/seedance-2.5-spicy/video-extend")
 # Models that accept a generate_audio flag.
 AUDIO_VIDEO_MODELS = (
@@ -234,6 +259,7 @@ AUDIO_VIDEO_MODELS = (
 # Models with NO closing-frame (last_image_url) field — sending one would be rejected.
 NO_LAST_FRAME_MODELS = (
     "lightricks/ltx-2.3-spicy/image-to-video", "lightricks/ltx-2.3-spicy/video-extend",
+    "lightricks/ltx-2.3-spicy-lora/image-to-video",
     "alibaba/wan-2.7-spicy/image-to-video",
 )
 
@@ -241,19 +267,22 @@ NO_LAST_FRAME_MODELS = (
 # The front end shows ONLY an anonymized label ("Tier 1 · $" … "Tier 3 · $$");
 # the tier is cosmetic, this id just chooses the model. Within a tier, "_low" is the
 # cheaper "$" and "_high" the pricier "$$". Ordered priciest→cheapest across tiers.
-# If the user picks nothing, DEFAULT_VIDEO_TIER (the cheapest, LTX) is used.
+# If the user picks nothing, DEFAULT_VIDEO_TIER (LTX 2.3 Spicy LoRA, owner's choice 2026-12-06) is used.
+# The Videos page buttons come from spicy_video_models.py, which reads this table. The ids are stable keys;
+# the tier a button shows under is set in spicy_video_models.VIDEO_TIER_LAYOUT, not by the id's prefix.
 VIDEO_TIER_MODELS = {
     "t1_high": "bytedance/seedance-2.5-spicy/image-to-video",       # Tier 1 · $$  (0.216/s)
     "t1_low":  "alibaba/wan-2.7-spicy/image-to-video",              # Tier 1 · $   (0.1235/s, 720p+)
     "t2_high": "alibaba/wan-3.0-spicy/image-to-video",              # Tier 2 · $$  (0.057/s)
     "t2_low":  "bytedance/seedance-2.0-mini-spicy/image-to-video",  # Tier 2 · $   (0.0387/s)
     "t3_high": "minimax/h3-spicy/image-to-video",                   # Tier 3 · $$  (0.038/s)
-    "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)  DEFAULT
+    "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)
+    "t3_lora": "lightricks/ltx-2.3-spicy-lora/image-to-video",      # Tier 3 · LTX 2.3 Spicy LoRA (0.0285/s)  DEFAULT
 }
-DEFAULT_VIDEO_TIER = "t3_low"
+DEFAULT_VIDEO_TIER = "t3_lora"
 
 def tier_model(tier_id: str | None) -> str:
-    """Resolve a front-end tier id to a real model; default to LTX when unset/unknown."""
+    """Resolve a front-end tier id to a real model; default to LTX 2.3 Spicy LoRA when unset/unknown."""
     return VIDEO_TIER_MODELS.get((tier_id or "").strip(), VIDEO_TIER_MODELS[DEFAULT_VIDEO_TIER])
 
 
@@ -327,7 +356,14 @@ def extend_model_for(secs: int) -> str:
     return "bytedance/seedance-2.5-spicy/video-extend"
 
 
-def image_quote(n_refs: int) -> dict:
+def image_quote(n_refs: int, photo_model: str | None = None) -> dict:
+    """Price of a Spicy picture. `photo_model` is a tier pick from spicy_photo_models; unset or the
+    default "sd45" is today's built-in routing (Seedream 4.5 with photos, Z-Image Spicy Pro without)."""
+    spec = spicy_photo_models.get(photo_model)
+    if spec is not None and not spec.get("legacy"):
+        q = spicy_photo_models.quote(spec["id"], n_refs)
+        return {"model": q["model"], "credits": q["credits"], "usd": q["usd"], "ok": q["ok"],
+                "hint": q["hint"], "notes": q["notes"]}
     model = image_model_for(n_refs)
     return {"model": model, "credits": usd_to_credits(IMAGE_RATES[model]), "usd": IMAGE_RATES[model]}
 
@@ -339,7 +375,7 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
     elif n_refs >= 2:
         model = video_model_for(n_refs, secs)   # 2+ references → reference-to-video (auto)
     else:
-        model = tier_model(tier_id)              # single image → user-picked model (default LTX)
+        model = tier_model(tier_id)              # single image → user-picked model (default LTX 2.3 Spicy LoRA)
     spec = VIDEO_MODELS[model]
     lo, hi = spec["secs"]
     secs = max(lo, min(hi, secs))
@@ -347,6 +383,9 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
     if site_res not in SITE_RESOLUTIONS:
         site_res = "480p"
     tier = spec["res"][site_res]
+    long_r2v = spec["kind"] == "r2v" and secs > R2V_LONG_SECONDS
+    if long_r2v and tier == "2k":
+        tier = "768p"  # 2k is limited to 15 seconds on the reference-to-video models
     asked_secs = _secs(duration)
     what = "Spicy Extend" if extend else ("Spicy video with 2+ references" if n_refs >= 2 else "Spicy video")
     notes = []
@@ -356,6 +395,8 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
         notes.append(f"{what} goes up to {hi} seconds, so it will make {hi}s.")
     elif asked_secs < lo:
         notes.append(f"{what} needs at least {lo} seconds, so it will make {lo}s.")
+    if long_r2v:
+        notes.append(f"Videos with several photos cost double past {R2V_LONG_SECONDS} seconds.")
     if not extend and spec["kind"] == "i2v":
         notes.append("With one reference, the video keeps your image's shape.")
     return {
@@ -364,8 +405,9 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
         "resolution": tier,
         "site_resolution": site_res,
         "duration": secs,
-        "credits": usd_to_credits(spec["usd"][tier] * secs),
-        "usd": round(spec["usd"][tier] * secs, 6),
+        # past 15 seconds the provider bills the whole reference-to-video clip at twice the rate
+        "credits": usd_to_credits(spec["usd"][tier] * secs * (2 if long_r2v else 1)),
+        "usd": round(spec["usd"][tier] * secs * (2 if long_r2v else 1), 6),
         "notes": notes,
     }
 
@@ -373,18 +415,22 @@ def video_quote(n_refs: int, duration=6, resolution=None, extend: bool = False, 
 # —— credit hold ——————————————————————————————————————————————
 
 def _hold(user_id, cost: int, is_admin: bool) -> int:
-    """Take the credits now. Returns the amount held (0 for admins)."""
-    if is_admin or cost <= 0:
+    """Take the credits now. Returns the amount held (0 only when there is nothing to charge).
+
+    Owner rule (2026-12-08): everyone pays P×4, admins included — no free generations. The is_admin
+    argument is kept for call-site compatibility but no longer grants a free pass.
+    The balance is read fresh from the database and the new balance is written only if nobody changed it in
+    between (credit_wallet.reserve_credits), so two creations started together can't both spend the same credits."""
+    if cost <= 0:
         return 0
-    
-    row = current_app.supabase.table("users").select("picture_credits,video_credits").eq(
-        "id", user_id
-    ).single().execute().data or {}
-    upd = deduct_update(row, cost)
-    if not upd:
-        bal = credit_balance(row)
+    from credit_wallet import reserve_credits
+
+    try:
+        ok, bal = reserve_credits(current_app.supabase, user_id, cost)
+    except RuntimeError:
+        raise SpicyUserError("Your balance was being updated. Please try again in a moment. You were not charged.")
+    if not ok:
         raise SpicyUserError(f"This needs {cost:,} credits and you have {bal:,}. Buy credits to continue.")
-    current_app.supabase.table("users").update(upd).eq("id", user_id).execute()
     return cost
 
 
@@ -393,7 +439,10 @@ def _release(user_id, held: int) -> None:
         return
     
     try:
-        add_credits_update(user_id, held)
+        # add_credits_update(row, n) only builds the new balance; _grant_credits reads the
+        # current balance and writes it. (Calling add_credits_update(user_id, ...) refunded nothing.)
+        from credit_wallet import _grant_credits
+        _grant_credits(user_id, held)
     except Exception:
         log.exception("spicy hold refund failed user=%s amount=%s", user_id, held)
 
@@ -549,6 +598,20 @@ def run_spicy_image(user_id, payload: dict) -> dict:
     prompt = _styled(prompt, payload)
     aspect = (payload.get("aspect_ratio") or "").strip()
 
+    # A tier pick from the Photos page (spicy_photo_models). Unset or "sd45" keeps the built-in path below.
+    pick = spicy_photo_models.from_request(payload)
+    spec = spicy_photo_models.get(pick) if pick else None
+    if pick and spec is None:
+        raise SpicyUserError("That photo model isn't available. You were not charged.")
+    if spec is not None and not spec.get("legacy"):
+        q = spicy_photo_models.quote(spec["id"], len(refs))
+        if not q["ok"]:
+            raise SpicyUserError(q["hint"] + " You were not charged.")
+        inp = spicy_photo_models.input_for(spec, q["kind"], prompt, refs, aspect, _seed(payload), _nearest_aspect)
+        result, held = _create(user_id, payload, "image", q["model"], inp, q["credits"],
+                               {"refs": len(refs), "photo_model": spec["id"]}, q["usd"])
+        return {"task_id": result["task_id"], "status": "rendering", "credits": held}
+
     if refs:
         model = IMAGE_MULTI_REF_MODEL
         size = str(payload.get("image_size") or "2k").lower()
@@ -583,15 +646,22 @@ def run_spicy_image(user_id, payload: dict) -> dict:
 
 def run_spicy_video(user_id, payload: dict) -> dict:
     prompt = (payload.get("prompt") or "").strip()
+    _tid = str(payload.get("tier_id") or "").strip()
+    if _tid and _tid not in VIDEO_TIER_MODELS:
+        raise SpicyUserError("That video model isn't available. You were not charged.")
+    given = _distinct_refs(payload)
     refs = _model_https(_clean_refs(payload, user_id))[:VIDEO_MULTI_REF_MAX]
     if not refs:
         raise SpicyUserError("Add a reference image to make a spicy video.")
+    if len(refs) < min(given, VIDEO_MULTI_REF_MAX):
+        # A photo that can't be read must not quietly turn a multi-photo video into a one-photo video.
+        raise SpicyUserError("One of your reference photos couldn't be read. Please re-add it and try again. You were not charged.")
+    if len(refs) > VIDEO_R2V_REF_LIMIT:
+        raise SpicyUserError(f"Videos take up to {VIDEO_R2V_REF_LIMIT} reference photos. Remove {len(refs) - VIDEO_R2V_REF_LIMIT} and try again. You were not charged.")
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"),
                     tier_id=payload.get("tier_id"))
     if VIDEO_MODELS[q["model"]].get("requires_prompt") and not prompt:
         raise SpicyUserError("This video option needs a prompt — describe the motion you want, then try again.")
-    if q["model"] == "minimax/h3-lite/reference-to-video" and len(refs) > 5:
-        refs = refs[:5]  # images past the fifth carry an extra charge the price table doesn't include
     if q["kind"] == "i2v":
         inp = {"image_url": refs[0], "duration_seconds": q["duration"], "resolution": q["resolution"]}
         if prompt:

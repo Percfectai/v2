@@ -242,32 +242,6 @@ _wire_promo_offers()
 _wire_stripe_credits()
 
 
-def _wire_percfect_characters() -> None:
-    try:
-        import app as app_mod
-        import percfect_characters
-        flask_app = getattr(app_mod, "app", None)
-        if flask_app is not None:
-            percfect_characters.init_app(flask_app)
-    except Exception:
-        pass
-
-
-def _wire_character_shop() -> None:
-    try:
-        import app as app_mod
-        import character_shop
-        flask_app = getattr(app_mod, "app", None)
-        if flask_app is not None:
-            character_shop.init_app(flask_app)
-    except Exception:
-        pass
-
-
-_wire_percfect_characters()
-_wire_character_shop()
-
-
 def _wire_arena() -> None:
     try:
         import app as app_mod

@@ -90,7 +90,7 @@ Each lane below is a feature Nick has perfected. Code moves as-is; an agent owns
 | Piece | Path |
 |---|---|
 | Providers | `percfect_3d_providers.py` (Tripo multiview→GLB; meshy/replicate alts — env `PERCFECT_3D_PROVIDER`) |
-| API | `percfect_api_3d.py` · blueprint `three_d_character_gen.py` (`/api/3d/generate-character`, `/library-characters`, `/upload-character`) · `routes/3d_characters.py` |
+| API | `percfect_api_3d.py` · blueprint `three_d_character_gen.py` (`/api/3d/generate-character`, `/library-characters`, `/upload-character`) · `archive/routes/3d_characters.py` (archived, not registered) |
 | Motion/rig | `motion_retarget.py`, `motion_analyze_poyo.py`, `motion_analyzer/`, `percfect_spin_renderer.py` |
 | JS | `static/js/percfect_stage_3d.js`, `stage_glb_file_drop.js`, `user_library_glb_drop.js` |
 | Pipeline (matches dictation) | character's 360 spin → multi-pose angle shots → Tripo multi-image → rigged `.glb` |
@@ -127,7 +127,7 @@ Each lane below is a feature Nick has perfected. Code moves as-is; an agent owns
 
 ## 3. Supabase schema to recreate in the new project (`yncgfgmtuigguuphmcav`)
 
-From `supabase_schema.sql`:
+From `migrations/supabase_schema.sql`:
 - **Tables:** `users`, `generations`, `promo_codes`, `promo_redemptions`, `api_keys`, `api_jobs`, `generation_jobs`
 - **Functions:** `claim_studio_job()`, `studio_queue_ahead()`
 - Recreate via a single migration in the new repo; verify RLS before go-live.

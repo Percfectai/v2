@@ -321,11 +321,21 @@ def credit_balance(row: Optional[Dict[str, Any]]) -> int:
     return int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0)
 
 
+def _wallet_cols(total: int) -> Dict[str, int]:
+    """New balance for an account that uses the unified `credits` column.
+
+    picture_credits is kept equal and video_credits at 0, so any code that still
+    reads only the legacy columns sees the same balance as credit_balance().
+    """
+    total = int(total)
+    return {"credits": total, "picture_credits": total, "video_credits": 0}
+
+
 def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
     amount = int(amount)
     if amount <= 0:
         if row.get("credits") is not None:
-            return {"credits": int(row.get("credits") or 0)}
+            return _wallet_cols(int(row.get("credits") or 0))
         return {
             "picture_credits": int(row.get("picture_credits") or 0),
             "video_credits": int(row.get("video_credits") or 0),
@@ -334,7 +344,7 @@ def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
         cur = int(row.get("credits") or 0)
         if cur < amount:
             return None
-        return {"credits": cur - amount}
+        return _wallet_cols(cur - amount)
     pic = int(row.get("picture_credits") or 0)
     vid = int(row.get("video_credits") or 0)
     total = pic + vid
@@ -351,7 +361,7 @@ def deduct_update(row: Dict[str, Any], amount: int) -> Optional[Dict[str, int]]:
 def add_credits_update(row: Dict[str, Any], amount: int) -> Dict[str, int]:
     amount = int(amount)
     if row.get("credits") is not None:
-        return {"credits": int(row.get("credits") or 0) + amount}
+        return _wallet_cols(int(row.get("credits") or 0) + amount)
     pic = int(row.get("picture_credits") or 0) + int(row.get("video_credits") or 0) + amount
     return {"picture_credits": pic, "video_credits": 0}
 
@@ -393,3 +403,78 @@ def subscription_line_item(plan: Dict[str, Any]) -> Dict[str, Any]:
         },
         "quantity": 1,
     }
+
+
+# ── Shared wallet helpers (restored; removed from app.py in 39f2dd9 / 613b807) ──
+# stripe_credits and percfect_comics call these
+# by bare name; they now live here and are imported explicitly by those modules.
+def _user_credits(row) -> int:
+    return credit_balance(row)
+
+
+def _grant_credits(user_id, amount: int) -> None:
+    from flask import current_app
+    add_credits(current_app.supabase, user_id, int(amount))
+
+
+# ── Race-safe wallet moves ──────────────────────────────────────────────────────────────────────
+# Reading a balance and writing back "balance - cost" lets two jobs that start together both pass the
+# check and both write the same new balance, so the second video is free. These helpers write only if the
+# balance is still what we just read (a compare-and-set on the row), and read again if it moved.
+def _wallet_select(bump) -> str:
+    cols = ["credits", "picture_credits", "video_credits"]
+    for c in (bump or {}):
+        if c not in cols:
+            cols.append(c)
+    return ",".join(cols)
+
+
+def _cas_write(sb, user_id, row: Dict[str, Any], vals: Dict[str, Any]) -> bool:
+    """Write `vals` only if the wallet columns still hold what `row` says. True when it was applied."""
+    q = sb.table("users").update(vals).eq("id", user_id)
+    if row.get("credits") is not None:
+        q = q.eq("credits", int(row["credits"]))
+    else:
+        for col in ("picture_credits", "video_credits"):
+            if row.get(col) is None:
+                q = q.is_(col, "null")
+            else:
+                q = q.eq(col, int(row[col]))
+    return bool(q.execute().data)
+
+
+def _bumped(row: Dict[str, Any], vals: Dict[str, Any], bump) -> Dict[str, Any]:
+    for col, delta in (bump or {}).items():
+        vals[col] = max(0, int(row.get(col) or 0) + int(delta))
+    return vals
+
+
+def reserve_credits(sb, user_id, amount: int, bump: Optional[Dict[str, int]] = None, attempts: int = 8):
+    """Take `amount` credits from the CURRENT balance (read fresh from the database, never a cached one).
+
+    Returns (True, new_balance) when taken, (False, current_balance) when the balance is too low.
+    `bump` adds to counter columns in the same write, e.g. {"videos_today": 1}.
+    Raises RuntimeError if the balance kept changing under us (callers treat that as a refusal)."""
+    amount = int(amount)
+    if amount <= 0:
+        return True, None
+    for _ in range(max(1, int(attempts))):
+        row = sb.table("users").select(_wallet_select(bump)).eq("id", user_id).single().execute().data or {}
+        upd = deduct_update(row, amount)
+        if upd is None:
+            return False, credit_balance(row)
+        if _cas_write(sb, user_id, row, _bumped(row, dict(upd), bump)):
+            return True, credit_balance(upd)
+    raise RuntimeError("wallet busy, try again")
+
+
+def add_credits(sb, user_id, amount: int, bump: Optional[Dict[str, int]] = None, attempts: int = 8) -> int:
+    """Add `amount` credits (refund, grant) to the CURRENT balance. Returns the new balance."""
+    amount = int(amount)
+    for _ in range(max(1, int(attempts))):
+        row = sb.table("users").select(_wallet_select(bump)).eq("id", user_id).single().execute().data \
+            or {"picture_credits": 0, "video_credits": 0}
+        upd = add_credits_update(row, amount)
+        if _cas_write(sb, user_id, row, _bumped(row, dict(upd), bump)):
+            return credit_balance(upd)
+    raise RuntimeError("wallet busy, try again")

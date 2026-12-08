@@ -45,6 +45,7 @@ except Exception:
 
 load_dotenv()
 
+from credit_wallet import _user_credits, _grant_credits  # noqa: F401 (percfect_comics uses app._grant_credits)
 from credit_wallet import (
     CREDIT_PACKAGES,
     CUSTOM_MAX_USD,
@@ -220,14 +221,19 @@ app.supabase = supabase
 
 from studio_jobs import StudioJobRunner
 from studio_enqueue import enqueue, async_payload
-try:
-    import character_shop as char_shop
-except Exception as _char_shop_err:
-    char_shop = None
-    try:
-        app.logger.warning("character_shop import failed (broken blueprint): %s", _char_shop_err)
-    except Exception:
-        pass
+from arena_helpers import _apply_spend
+from card_helpers import (
+    CARD_FRAMES, CARD_RARITIES, CARD_SPIN_CREDITS, CARD_STATIC_CREDITS,
+    CARD_THEMES, TRADING_CARD_BUY_CREDITS,
+)
+
+
+def _studio_user_credits(*args, **kwargs):
+    # lazy: studios_hub imports a lot; keep app.py importable if it ever breaks
+    from studios_hub import _studio_user_credits as _impl
+    return _impl(*args, **kwargs)
+
+
 studio_jobs = StudioJobRunner(supabase, app)
 
 # /3d Generate Character (PoYo Meshy-6 multi-image) — blueprint routes under /api/3d/*
@@ -340,6 +346,7 @@ class User(UserMixin):
         self.username = data["username"]
         self.picture_credits = data.get("picture_credits", 0)
         self.video_credits = data.get("video_credits", 0)
+        self._credits_col = data.get("credits")
         self.images_today = data.get("images_today", 0)
         self.videos_today = data.get("videos_today", 0)
         self.last_reset = data.get("last_reset")
@@ -351,6 +358,8 @@ class User(UserMixin):
     @property
     def credits(self) -> int:
         """Unified wallet total (everyone is on one credit system)."""
+        if self._credits_col is not None:
+            return int(self._credits_col or 0)
         return int(self.picture_credits or 0) + int(self.video_credits or 0)
 
 
@@ -614,6 +623,9 @@ def _get_form_reference_slots(max_n: int = None) -> list:
     single = (request.form.get("image_url") or "").strip()
     if single:
         extras.append(single)
+    # The page also sends its first photo as the plain image_file / image_url field. That is the same photo as
+    # slot 0, so it must not be dropped into the next empty slot as a made-up extra reference.
+    extras = [u for u in extras if u not in slots]
     ei = 0
     for i in range(max_n):
         if slots[i] is None and ei < len(extras):
@@ -1675,18 +1687,18 @@ def _layout_page_html(folder: str) -> str:
             reset_daily_if_needed(current_user.id)
             row = (
                 supabase.table("users")
-                .select("picture_credits,video_credits,tickets")
+                .select("credits,picture_credits,video_credits,tickets")
                 .eq("id", current_user.id)
                 .limit(1)
                 .execute()
             )
             data = (row.data or [None])[0] or {}
-            credits = int(data.get("picture_credits") or 0) + int(data.get("video_credits") or 0)
+            credits = _user_credits(data)
             tickets = int(data.get("tickets") or 0)
         except Exception:
             try:
                 u = _studio_user_credits() or {}
-                credits = int(u.get("picture_credits") or 0) + int(u.get("video_credits") or 0)
+                credits = _user_credits(u)
             except Exception:
                 pass
     # Sample chips in the design mock → live wallet
@@ -1706,58 +1718,7 @@ def _layout_page_html(folder: str) -> str:
     return html
 
 
-@app.route("/")
-def index():
-    """Homepage = new Percfect World diner hub (from site layouts). Old hub at /homebase-legacy."""
-    return Response(_layout_page_html("home"), mimetype="text/html")
-
-
-@app.route("/build")
-def build_hub_page():
-    """Build hub: Cards, Comics, Character."""
-    return Response(_layout_page_html("build-hub"), mimetype="text/html")
-
-
-@app.route("/studios/build")
-def studios_build_redirect():
-    return redirect("/build")
-
-
-@app.route("/create")
-@app.route("/studios/create")
-def create_hub_page():
-    """Create hub: Pictures · Productions · Videos."""
-    return Response(_layout_page_html("create"), mimetype="text/html")
-
-
-@app.route("/play")
-@app.route("/studios/play")
-def play_hub_page():
-    """Play hub: Arena (live) · 3-D (under construction)."""
-    return Response(_layout_page_html("play"), mimetype="text/html")
-
-
-@app.route("/cards")
-@app.route("/studios/cards")
-def cards_hub_page():
-    """Cards hub: Card Studio · Battle Cards · Card Shop."""
-    return Response(_layout_page_html("cards"), mimetype="text/html")
-
-
-@app.route("/re-up")
-@app.route("/reup")
-@app.route("/studios/re-up")
-def reup_hub_page():
-    """Re-Up hub: credits, library, profile, password, billing, API keys, support."""
-    return render_template("reup.html")
-
-
-@app.route("/credits")
-def credits_page():
-    """Credits purchase UI — send logged-out visitors to create an account first."""
-    if not current_user.is_authenticated:
-        return redirect(url_for("register", next="/credits"))
-    return buy_credits()
+# Hub pages (/ , /create, /build, /play, /re-up, /credits) live in hub_pages.py
 
 
 @app.route("/welcome")
@@ -1839,7 +1800,7 @@ def proto_trading_cards():
         reset_daily_if_needed(current_user.id)
         try:
             res = supabase.table("users").select(
-                "picture_credits,video_credits,tickets"
+                "credits,picture_credits,video_credits,tickets"
             ).eq("id", current_user.id).single().execute()
             user_data = res.data
             bal = _user_credits(user_data)
@@ -1847,7 +1808,7 @@ def proto_trading_cards():
         except Exception:
             try:
                 res = supabase.table("users").select(
-                    "picture_credits,video_credits"
+                    "credits,picture_credits,video_credits"
                 ).eq("id", current_user.id).single().execute()
                 user_data = res.data
                 bal = _user_credits(user_data)
@@ -1924,7 +1885,7 @@ def chatroom():
     user_data = None
     if current_user.is_authenticated:
         reset_daily_if_needed(current_user.id)
-        res = supabase.table("users").select("picture_credits,video_credits").eq("id", current_user.id).single().execute()
+        res = supabase.table("users").select("credits,picture_credits,video_credits").eq("id", current_user.id).single().execute()
         user_data = res.data
     return render_template("chatroom.html", user=user_data,
                            is_admin=bool(current_user.is_authenticated and current_user.is_admin))
@@ -1974,7 +1935,7 @@ def chatroom_fight():
     """Generate a fight clip between 2 of the user's characters and post it to the room."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,videos_today"
+        "credits,picture_credits,video_credits,videos_today"
     ).eq("id", current_user.id).single().execute()
     u = res.data or {}
 
@@ -1987,8 +1948,9 @@ def chatroom_fight():
     bal = _user_credits(u)
     if not current_user.is_admin and bal < cost:
         return jsonify({
-            "error": f"A fight needs {cost} credits — you have {bal}. Buy credits or redeem a coupon code.",
+            "error": f"You're out of credits — a fight needs {cost}, you have {bal}.",
             "needed": cost,
+            "redirect": "/buy-credits",
         }), 402
 
     cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
@@ -2070,12 +2032,12 @@ def picture_percfect_process():
     Returns finished JPEGs as data URIs — nothing is stored server-side."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     user_data = res.data or {}
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < 1:
-        return jsonify({"error": f"No credits remaining (you have {bal}). Buy credits or redeem a coupon code."}), 402
+        return jsonify({"error": f"You're out of credits (you have {bal}).", "redirect": "/buy-credits"}), 402
 
     photo = request.files.get("photo")
     logo = request.files.get("logo")
@@ -2118,7 +2080,7 @@ def picture_percfect_process():
             current_user.id, user_data, 1,
             {"images_today": int(user_data.get("images_today") or 0) + 1},
         ):
-            return jsonify({"error": "No credits remaining."}), 402
+            return jsonify({"error": "No credits remaining.", "redirect": "/buy-credits"}), 402
 
     images = ["data:image/jpeg;base64," + base64.b64encode(b).decode() for b in results]
     return jsonify({"ok": True, "count": len(images), "images": images,
@@ -2131,12 +2093,12 @@ def picture_percfect_generate_logo():
     """Generate a watermark logo with AI (1 credit) — same engine as image gen."""
     reset_daily_if_needed(current_user.id)
     res = supabase.table("users").select(
-        "picture_credits,video_credits,images_today"
+        "credits,picture_credits,video_credits,images_today"
     ).eq("id", current_user.id).single().execute()
     user_data = res.data or {}
     bal = _user_credits(user_data)
     if not current_user.is_admin and bal < 1:
-        return jsonify({"error": f"No credits remaining (you have {bal})."}), 402
+        return jsonify({"error": f"No credits remaining (you have {bal}).", "redirect": "/buy-credits"}), 402
 
     brand = request.form.get("brand", "").strip()
     style = request.form.get("logo_style", "clean minimal").strip()
@@ -2149,6 +2111,92 @@ def picture_percfect_generate_logo():
     payload = {"prompt": prompt, "is_admin": current_user.is_admin}
     return jsonify(async_payload(enqueue(studio_jobs, current_user.id, "picture_logo", payload)))
 
+
+
+# ── Thin navigation hubs (buttons only — real work lives in blueprints) ──
+@app.route("/")
+def index():
+    """Homepage."""
+    return Response(_layout_page_html("home"), mimetype="text/html")
+
+@app.route("/create")
+@app.route("/studios/create")
+def create_hub_page():
+    """Create buttons → Pics · Productions · Vids."""
+    return Response(_layout_page_html("create"), mimetype="text/html")
+
+@app.route("/build")
+@app.route("/studios/build")
+def build_hub_page():
+    """Build buttons → Cards · Comics · Character."""
+    return Response(_layout_page_html("build-hub"), mimetype="text/html")
+
+@app.route("/play")
+@app.route("/studios/play")
+def play_hub_page():
+    """Play buttons → Arena · 3-D."""
+    return Response(_layout_page_html("play"), mimetype="text/html")
+
+@app.route("/re-up")
+@app.route("/reup")
+@app.route("/studios/re-up")
+def reup_hub_page():
+    """Re-Up hub."""
+    return render_template("reup.html")
+
+@app.route("/credits")
+def credits_page():
+    """Credits — send logged-out users to register, logged-in to buy-credits."""
+    if not current_user.is_authenticated:
+        return redirect(url_for("register", next="/credits"))
+    return redirect(url_for("stripe_credits.buy_credits"))
+
+# Page blueprints — app.py only registers; each page lives in its own .py
+try:
+    import percfect_pics as _pics
+    _pics.init_app(app)
+except Exception as _pics_err:
+    app.logger.exception("percfect_pics init failed: %s", _pics_err)
+try:
+    import percfect_vids as _vids
+    _vids.init_app(app)
+except Exception as _vids_err:
+    app.logger.exception("percfect_vids init failed: %s", _vids_err)
+try:
+    import percfect_comics as _comics
+    _comics.init_app(app)
+except Exception as _comics_err:
+    app.logger.exception("percfect_comics init failed: %s", _comics_err)
+try:
+    import arena as _arena
+    _arena.init_app(app)
+except Exception as _arena_err:
+    app.logger.exception("arena init failed: %s", _arena_err)
+try:
+    import studios_hub as _studios
+    _studios.init_app(app)
+except Exception as _studios_err:
+    app.logger.exception("studios_hub init failed: %s", _studios_err)
+try:
+    import stripe_credits as _stripe_credits
+    _stripe_credits.init_app(app)
+except Exception as _stripe_err:
+    app.logger.exception("stripe_credits init failed: %s", _stripe_err)
+try:
+    import promo_offers as _promo
+    _promo.init_app(app)
+except Exception as _promo_err:
+    app.logger.exception("promo_offers init failed: %s", _promo_err)
+try:
+    import card_shop as _card_shop
+    _card_shop.init_app(app)
+except Exception as _shop_err:
+    app.logger.exception("card_shop init failed: %s", _shop_err)
+try:
+    import saved_prompts as _saved_prompts
+    _saved_prompts.init_app(app)
+except Exception as _prompts_err:
+    app.logger.exception("saved_prompts init failed: %s", _prompts_err)
 
 from percfect_posts_bp import percfect_posts_bp
 app.register_blueprint(percfect_posts_bp)
@@ -2196,7 +2244,7 @@ def admin_credits_migration():
 
 
 # ── Share app-level helpers with the blueprint modules split out of app.py ──────
-# studios_hub, card_shop, character_shop, stripe_credits, arena, … reference shared
+# studios_hub, card_shop, stripe_credits, arena, … reference shared
 def _grant_credits(user_id, amount: int):
     amount = int(amount)
     if amount <= 0:
@@ -2205,6 +2253,7 @@ def _grant_credits(user_id, amount: int):
     row = res.data or {}
     updates = add_credits_update(row, amount)
     supabase.table("users").update(updates).eq("id", int(user_id)).execute()
+
 
 
 # helpers (supabase, reset_daily_if_needed, _reclaim_pending_videos, requests, …) as
@@ -2221,7 +2270,7 @@ def _bind_shared_app_globals():
     # (arena holds _reclaim_pending_videos / _apply_style / generate_image_xai, etc.),
     # then let this module's own globals win on any name defined in both.
     merged = {}
-    for _src in ("credit_wallet", "three_d_character_gen", "card_studio", "arena"):
+    for _src in ("credit_wallet", "three_d_character_gen", "card_studio", "arena", "promo_offers"):
         try:
             merged.update({k: v for k, v in vars(importlib.import_module(_src)).items()
                            if not k.startswith("__")})
@@ -2230,9 +2279,8 @@ def _bind_shared_app_globals():
     merged.update({k: v for k, v in globals().items() if not k.startswith("__")})
 
     for _name in (
-        "studios_hub", "card_shop", "character_shop", "stripe_credits",
+        "studios_hub", "card_shop", "stripe_credits",
         "arena", "auth_routes", "account_settings", "promo_offers",
-        "percfect_characters",
     ):
         try:
             _m = importlib.import_module(_name)

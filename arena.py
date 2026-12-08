@@ -1,5 +1,12 @@
 """Arena blueprint — hidden prompt engine and secret sauce."""
 from flask import Blueprint
+import datetime
+import json
+import os
+import requests
+from app_shared import FAL_KEY, FAL_MODEL, XAI_BASE_URL, _align_photo_prompt_and_refs, _persist_video, _public_image_url_for_xai, app, supabase
+from credit_wallet import MAX_REFERENCE_PHOTOS
+from arena_helpers import _apply_spend
 bp = Blueprint("arena", __name__)
 
 def init_app(app):
@@ -144,8 +151,12 @@ def generate_image_xai(
     force_aspect: bool = False,
     exact_prompt: bool = False,
     provider: str = None,
+    gemini_fallback: bool = True,
 ) -> dict:
-    """Generate or edit via Grok Imagine (fast path first, fail fast), with Gemini fallback."""
+    """Generate or edit via Grok Imagine (fast path first, fail fast), with Gemini fallback.
+
+    gemini_fallback=False: raise on xAI failure instead of calling Gemini, so the caller
+    (Pics handle_image) can try the SpicyAPI xAI model first. Default True = unchanged."""
     if provider == "gemini":
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     if provider == "fal":
@@ -159,6 +170,8 @@ def generate_image_xai(
     except Exception:
         key = ""
     if not key:
+        if not gemini_fallback:
+            raise Exception("No xAI image key configured.")
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     headers = {
         "Authorization": f"Bearer {key}",
@@ -364,7 +377,7 @@ def generate_image_xai(
         if _is_model_unavailable(status_code or 0, body):
             continue
         # Fallback to Gemini on 402 credits exhausted or moderation blocks
-        if (status_code == 402 or "credit" in body.lower() or "limit" in body.lower() or _is_content_block(body)):
+        if gemini_fallback and (status_code == 402 or "credit" in body.lower() or "limit" in body.lower() or _is_content_block(body)):
             try:
                 app.logger.info("xAI error (%s); falling back to Gemini image generation", status_code or body[:60])
                 return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
@@ -373,6 +386,8 @@ def generate_image_xai(
         # Real API error (bad request, rate limit after, etc.) — don't stack slow retries
         raise Exception(last_err)
 
+    if not gemini_fallback:
+        raise Exception(last_err or "Image generation failed.")
     try:
         return generate_image_gemini(prompt, image_url=image_url, image_urls=image_urls, aspect_ratio=aspect_ratio)
     except Exception:
@@ -530,23 +545,25 @@ def _reclaim_pending_videos(user_id: int) -> int:
             url = _extract_video_url(result)
             if status in ("done", "succeeded", "completed", "complete") and url:
                 url = _persist_video(url)
-                supabase.table("generations").update(
-                    {"type": "video", "output_url": url}
-                ).eq("id", row["id"]).execute()
-                recovered += 1
                 if cost > 0:
-                    # Charge now — generation was never billed when it timed out.
-                    # Best-effort: the video is delivered either way.
-                    try:
-                        ures = supabase.table("users").select(
-                            "picture_credits,video_credits,videos_today"
-                        ).eq("id", user_id).single().execute()
-                        udata = ures.data or {}
-                        _apply_spend(user_id, udata, cost, {
-                            "videos_today": int(udata.get("videos_today") or 0) + 1,
-                        })
-                    except Exception:
-                        app.logger.warning("reclaim: charge %s failed for user %s", cost, user_id)
+                    # Charge first, from a fresh balance. A video is only handed over once it is paid for;
+                    # if the wallet is short the row stays pending and the next sweep tries again.
+                    from credit_wallet import reserve_credits
+                    ok, _bal = reserve_credits(supabase, user_id, cost, {"videos_today": 1})
+                    if not ok:
+                        app.logger.info("reclaim: user %s can't pay %s yet; video stays pending", user_id, cost)
+                        continue
+                flipped = False
+                try:
+                    flipped = bool(supabase.table("generations").update(
+                        {"type": "video", "output_url": url}
+                    ).eq("id", row["id"]).eq("type", "video_pending").execute().data)
+                finally:
+                    if not flipped and cost > 0:  # failed, or another sweep already delivered it: give the charge back
+                        from credit_wallet import add_credits
+                        add_credits(supabase, user_id, cost, {"videos_today": -1})
+                if flipped:
+                    recovered += 1
             # any other status: still rendering — next sweep gets it
         except Exception as e:
             app.logger.warning("reclaim pending video row %s failed: %s", row.get("id"), e)
@@ -744,6 +761,17 @@ def _poll_xai_video_job(
     )
 
 
+XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS = 10
+
+
+def zero_based_image_tags(prompt: str) -> str:
+    """The site writes reference tags 1-based (<IMAGE_1> is the first photo). xAI's reference-to-video counts from
+    0 (<IMAGE_0> is the first photo), so with 2 photos "<IMAGE_2>" pointed at nothing and the request was rejected.
+    Shift every tag down by one just before it goes to xAI."""
+    import re as _re
+    return _re.sub(r"<IMAGE_(\d+)>", lambda m: "<IMAGE_%d>" % max(0, int(m.group(1)) - 1), prompt or "")
+
+
 def generate_video_xai(
     prompt: str,
     image_url: str = None,
@@ -815,6 +843,9 @@ def generate_video_xai(
                 preferred.append(m)
         models = preferred
 
+    if use_reference_to_video:
+        prompt = zero_based_image_tags(prompt)
+
     last_submit_err = None
     job = None
     mode_label = "reference-to-video" if use_reference_to_video else (
@@ -827,6 +858,8 @@ def generate_video_xai(
             "duration": duration,
             "resolution": resolution if resolution in ("480p", "720p") else "480p",
         }
+        if use_reference_to_video and model != "grok-imagine-video-1.5":
+            payload["duration"] = min(int(duration or 6), XAI_REF_VIDEO_OLD_MODEL_MAX_SECONDS)  # older model: 10s with references
         if aspect_ratio in ("16:9", "9:16", "1:1") and not safe_image:
             payload["aspect_ratio"] = aspect_ratio
         if use_reference_to_video:
@@ -973,3 +1006,530 @@ def extend_video_xai(
 
 
 
+
+
+# ── Arena pages + generate (/studios/percfectcharacter/arena/*) ─────────────
+# Restored from character_shop.py (deleted in d22d399 together with these
+# routes, which left the Arena 404). The video itself runs in the "arena" task
+# handler (studio_task_handlers.handle_arena) and charges video_cost(duration).
+import base64
+import re
+import urllib.parse
+from pathlib import Path
+from flask import Response, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from app_shared import (
+    GOOGLE_MAPS_IFRAME_KEY, GOOGLE_MAPS_SNAP_KEY, _file_to_data_uri, _persist_data_uri,
+    reset_daily_if_needed, studio_jobs,
+)
+from arena_helpers import (
+    ARENA_ACTIONS_MAIN, ARENA_ACTIONS_OTHER, ARENA_BACKGROUNDS, ARENA_BG_BY_KEY,
+    ARENA_EXTRA_SCENE_CREDITS, MOTION_SCENARIOS, _load_background_image, _load_image_any,
+    arena_action_prompt, arena_adult_surcharge, composite_characters, composite_on_background,
+    is_lewd_random_action,
+)
+from credit_wallet import STANDARD_VIDEO_CREDITS_PER_SEC as VIDEO_CREDITS_PER_SECOND, _user_credits, video_cost
+from character_helpers import _primaries_for_ids
+from studio_enqueue import async_payload, enqueue
+
+
+def _arena_page_context():
+    """Shared context for live Arena + proto (full-page stage)."""
+    user_data = None
+    if current_user.is_authenticated:
+        reset_daily_if_needed(current_user.id)
+        try:
+            res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
+            user_data = dict(res.data or {})
+            user_data["has_purchased"] = bool(user_data.get("is_admin"))
+            user_data["credits"] = _user_credits(user_data)
+        except Exception:
+            user_data = None
+    backgrounds = []
+    for b in ARENA_BACKGROUNDS:
+        row = dict(b)
+        for ext in (".jpg", ".jpeg", ".png", ".webp"):
+            img_path = os.path.join(app.static_folder or "static", "backgrounds", f"{b['key']}{ext}")
+            if os.path.exists(img_path):
+                row["image_url"] = f"/static/backgrounds/{b['key']}{ext}"
+                break
+        backgrounds.append(row)
+    return dict(
+        user=user_data,
+        actions=ARENA_ACTIONS_MAIN,
+        other_actions=ARENA_ACTIONS_OTHER,
+        x18_action_keys=list(ARENA_ACTIONS_OTHER.keys()),
+        x18_extra=ARENA_EXTRA_SCENE_CREDITS,
+        scenarios=MOTION_SCENARIOS,
+        backgrounds=backgrounds,
+        video_rate=VIDEO_CREDITS_PER_SECOND,
+    )
+
+
+@bp.route("/studios/percfectcharacter/arena")
+def percfect_arena():
+    # Full-page stage layout (was 500 on broken percfect_arena.html thrash).
+    # Template: proto_arena_stage.html — one big Colosseum stage.
+    return render_template("proto_arena_stage.html", **_arena_page_context())
+
+
+MOTION_ANALYZER_URL = os.getenv(
+    "MOTION_ANALYZER_URL", "https://percfect-motion-analyzer.onrender.com"
+).rstrip("/")
+
+# Motion 4.5 — async track jobs (disk-backed so multi-thread/worker polls find them).
+# In-memory-only caused "started" + "Unknown job_id" at the same time when poll
+# hit a different worker or process recycle.
+_MOTION_JOB_TTL_SEC = 3600
+_MOTION_ANALYZE_TIMEOUT = 600  # analyzer CPU can take several minutes
+_MOTION_JOB_DIR = Path(os.environ.get("TMPDIR") or "/tmp") / "percfect_motion_jobs"
+
+
+
+STREETS_USER_AGENT = (
+    "PercfectAI-GlobeSelect/1.0 (https://percfectai.com; support@percfectproposal.com)"
+)
+STREETS_BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+STREETS_CAPTURE_WIDTH = 1280
+STREETS_CAPTURE_HEIGHT = 720
+STREETS_MIN_IMAGE_BYTES = 8000
+STREETS_PREVIEW_WIDTH = 960
+STREETS_PREVIEW_HEIGHT = 540
+STREETS_PREVIEW_MIN_BYTES = 2500
+_streets_chromium_ready = False
+
+
+def _ensure_streets_chromium():
+    """Install/locate Chromium on Render if the Docker layer was missed."""
+    global _streets_chromium_ready
+    if _streets_chromium_ready:
+        return
+
+    browsers_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    if browsers_path and browsers_path != "0":
+        root = Path(browsers_path)
+        if root.exists() and any(root.glob("chromium-*/chrome-linux/chrome")):
+            _streets_chromium_ready = True
+            return
+
+    import subprocess
+    import sys
+
+    if not browsers_path:
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "0"
+    try:
+        from playwright._impl._driver import compute_driver_executable
+
+        driver = compute_driver_executable()
+        subprocess.run(
+            [sys.executable, driver, "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=180,
+        )
+    except Exception:
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=False,
+            capture_output=True,
+            timeout=180,
+        )
+    _streets_chromium_ready = True
+
+
+def _streets_parse_view(data: dict):
+    mode = (data.get("mode") or "streetview").strip().lower()
+    if mode not in ("streetview", "street", "pano", ""):
+        return None, ("Only Street View is allowed — no map or satellite.", 400)
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return None, ("Invalid map coordinates.", 400)
+    heading = max(0, min(360, float(data.get("heading", 34))))
+    pitch = max(-90, min(90, float(data.get("pitch", 10))))
+    fov = max(10, min(120, float(data.get("fov", 90))))
+    pano = (data.get("pano") or "").strip() or None
+    return {
+        "lat": lat,
+        "lng": lng,
+        "heading": heading,
+        "pitch": pitch,
+        "fov": fov,
+        "pano": pano,
+    }, None
+
+
+def _streets_static_capture(data: dict, *, preview: bool = False):
+    """Street View Static API — same pose as Maps JS iframe (second API key)."""
+    if not GOOGLE_MAPS_SNAP_KEY:
+        return None, None
+
+    view, err = _streets_parse_view(data)
+    if err:
+        return None, err
+
+    w = STREETS_PREVIEW_WIDTH if preview else STREETS_CAPTURE_WIDTH
+    h = STREETS_PREVIEW_HEIGHT if preview else STREETS_CAPTURE_HEIGHT
+    min_bytes = STREETS_PREVIEW_MIN_BYTES if preview else STREETS_MIN_IMAGE_BYTES
+    params = {
+        "size": f"{w}x{h}",
+        "heading": view["heading"],
+        "pitch": view["pitch"],
+        "fov": view["fov"],
+        "source": "outdoor",
+        "key": GOOGLE_MAPS_SNAP_KEY,
+    }
+    if view["pano"]:
+        params["pano"] = view["pano"]
+    else:
+        params["location"] = f"{view['lat']},{view['lng']}"
+
+    try:
+        resp = requests.get(
+            "https://maps.googleapis.com/maps/api/streetview",
+            params=params,
+            timeout=45,
+        )
+    except requests.exceptions.RequestException:
+        return None, ("Could not reach Google Street View Static API.", 502)
+
+    if resp.status_code != 200 or not resp.content:
+        return None, (
+            "Snap demo key failed — enable Street View Static API on GOOGLE_MAPS_SNAP_DEMO_KEY.",
+            400,
+        )
+    if len(resp.content) < min_bytes:
+        return None, (
+            "No Street View here — drag pegman to a blue street or try another spot.",
+            400,
+        )
+    return resp.content, None
+
+
+def _streets_capture(data: dict, *, preview: bool = False):
+    """Demo key 2 — Street View Static API, same pose as iframe panorama."""
+    image_bytes, err = _streets_static_capture(data, preview=preview)
+    if image_bytes:
+        return image_bytes, None
+    if err:
+        return None, err
+    return None, (
+        "Add GOOGLE_MAPS_SNAP_DEMO_KEY on Render (Street View Static API demo key).",
+        503,
+    )
+
+
+def _streets_streetview_url(lat: float, lng: float, heading: float, pitch: float, fov: float) -> str:
+    params = urllib.parse.urlencode({
+        "api": "1",
+        "map_action": "pano",
+        "viewpoint": f"{lat},{lng}",
+        "heading": heading,
+        "pitch": pitch,
+        "fov": fov,
+    })
+    return f"https://www.google.com/maps/@?{params}"
+
+
+def _page_is_streetview(page) -> bool:
+    """True only when Playwright landed on a panorama, not map/satellite."""
+    url = (page.url or "").lower()
+    if "map_action=pano" in url:
+        return True
+    if re.search(r"3a,\d+y", url) or "1e3" in url or "!1e1" in url or "!2e10" in url:
+        return True
+    try:
+        if page.locator("canvas.widget-scene-canvas, #scene canvas, .widget-scene, canvas").count() > 0:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _streets_playwright_capture(data: dict, *, preview: bool = False):
+    """Playwright fallback when GOOGLE_MAPS_SNAP_KEY is not configured."""
+    view, err = _streets_parse_view(data)
+    if err:
+        return None, err
+    lat, lng = view["lat"], view["lng"]
+    heading, pitch, fov = view["heading"], view["pitch"], view["fov"]
+    url = _streets_streetview_url(lat, lng, heading, pitch, fov)
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None, ("Playwright is not available on the server.", 503)
+
+    _ensure_streets_chromium()
+    cap_w = STREETS_PREVIEW_WIDTH if preview else STREETS_CAPTURE_WIDTH
+    cap_h = STREETS_PREVIEW_HEIGHT if preview else STREETS_CAPTURE_HEIGHT
+    min_bytes = STREETS_PREVIEW_MIN_BYTES if preview else STREETS_MIN_IMAGE_BYTES
+    jpeg_q = 78 if preview else 88
+    wait_ms = 5500 if preview else 7000
+
+    last_err = ("Could not capture Street View — try again.", 500)
+    for attempt in range(2):
+        browser = None
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    headless=True,
+                    args=[
+                        "--disable-blink-features=AutomationControlled",
+                        "--no-sandbox",
+                        "--disable-dev-shm-usage",
+                    ],
+                )
+                context = browser.new_context(
+                    viewport={"width": cap_w, "height": cap_h},
+                    user_agent=STREETS_BROWSER_UA,
+                    locale="en-US",
+                )
+                page = context.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                page.wait_for_timeout(wait_ms if attempt == 0 else wait_ms + 4000)
+                if not _page_is_streetview(page):
+                    last_err = (
+                        "Street View only — no coverage at this spot. "
+                        "Search a city street or famous landmark.",
+                        400,
+                    )
+                    browser.close()
+                    continue
+                page.evaluate("""() => {
+                    document.querySelectorAll(
+                        'header, [role="banner"], .scene-footer, #minimap, .app-viewcard-strip'
+                    ).forEach(el => { el.style.visibility = 'hidden'; });
+                }""")
+                page.wait_for_timeout(400)
+                image_bytes = page.screenshot(type="jpeg", quality=jpeg_q)
+                browser.close()
+                browser = None
+                if image_bytes and len(image_bytes) >= min_bytes:
+                    return image_bytes, None
+                last_err = (
+                    "No Street View here — search a city street or famous landmark.",
+                    400,
+                )
+        except Exception as exc:
+            current_app.logger.exception("Street View capture failed: %s", exc)
+            if browser:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+            last_err = ("Could not capture Street View — try again.", 500)
+    return None, last_err
+
+
+def _streets_capture_via_worker(data: dict, *, preview: bool = False):
+    """Run Playwright in a child process so gunicorn does not fight the browser."""
+    import subprocess
+    import sys
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+        json.dump(data, tmp)
+        payload_path = tmp.name
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "scripts" / "street_capture_worker.py")]
+    if preview:
+        cmd.append("--preview")
+    cmd.append(payload_path)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=150)
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            current_app.logger.error("Street worker empty output stderr=%s", proc.stderr[:500])
+            return None, ("Could not capture Street View — try again.", 500)
+        result = json.loads(raw)
+        if result.get("error"):
+            return None, (result["error"], int(result.get("status", 500)))
+        image_b64 = result.get("image_b64")
+        if not image_b64:
+            return None, ("Could not capture Street View — try again.", 500)
+        return base64.b64decode(image_b64), None
+    except subprocess.TimeoutExpired:
+        return None, ("Street View capture timed out — try again.", 504)
+    except Exception as exc:
+        current_app.logger.exception("Street worker failed: %s", exc)
+        return None, ("Could not capture Street View — try again.", 500)
+    finally:
+        try:
+            os.unlink(payload_path)
+        except OSError:
+            pass
+
+
+
+
+@bp.route("/studios/take-it-to-the-streets")
+@bp.route("/studios/take-it-to-the-streets/<path:_unused>")
+def take_it_to_the_streets_redirect(_unused=None):
+    """Retired — Globe Select lives on The Arena."""
+    return redirect(url_for("arena.percfect_arena"))
+
+
+@bp.route("/studios/percfectcharacter/arena/street-picker")
+def arena_street_picker():
+    """Google Maps JS iframe picker; snap uses GOOGLE_MAPS_SNAP_KEY (Static API)."""
+    return render_template(
+        "arena_street_picker.html",
+        maps_iframe_key=GOOGLE_MAPS_IFRAME_KEY,
+        maps_configured=bool(GOOGLE_MAPS_IFRAME_KEY),
+        snap_configured=bool(GOOGLE_MAPS_SNAP_KEY),
+    )
+
+
+@bp.route("/studios/percfectcharacter/arena/street-search")
+def arena_street_search():
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 2:
+        return jsonify([])
+    try:
+        resp = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": q, "format": "json", "limit": 6},
+            headers={"User-Agent": STREETS_USER_AGENT},
+            timeout=12,
+        )
+        return jsonify(resp.json()), resp.status_code
+    except requests.exceptions.RequestException:
+        return jsonify({"error": "Place search unavailable — try again."}), 502
+
+
+@bp.route("/studios/percfectcharacter/arena/street-preview")
+def arena_street_preview():
+    """Server-rendered Street View preview (Google blocks iframe embed)."""
+    data = {
+        "lat": request.args.get("lat"),
+        "lng": request.args.get("lng"),
+        "heading": request.args.get("heading", 34),
+        "pitch": request.args.get("pitch", 10),
+        "fov": request.args.get("fov", 90),
+        "mode": "streetview",
+    }
+    image_bytes, err = _streets_capture(data, preview=True)
+    if err:
+        return jsonify({"error": err[0]}), err[1]
+    return Response(image_bytes, mimetype="image/jpeg")
+
+
+@bp.route("/studios/percfectcharacter/arena/street-capture", methods=["POST"])
+def arena_street_capture():
+    data = request.get_json(silent=True) or {}
+    image_bytes, err = _streets_capture(data, preview=False)
+    if err:
+        return jsonify({"error": err[0]}), err[1]
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    return jsonify({
+        "image": f"data:image/jpeg;base64,{b64}",
+        "filename": "globe-select.jpg",
+    })
+
+
+@bp.route("/studios/percfectcharacter/arena/generate", methods=["POST"])
+@login_required
+def arena_generate():
+    reset_daily_if_needed(current_user.id)
+    res = supabase.table("users").select("*").eq("id", current_user.id).single().execute()
+    user_data = res.data
+
+    ids = [i.strip() for i in request.form.get("character_ids", "").split(",") if i.strip()]
+    action = request.form.get("action", "")
+    if len(ids) < 2:
+        return jsonify({"error": "Pick at least 2 characters."}), 400
+    if len(ids) > 3:
+        return jsonify({"error": "The Arena supports up to 3 characters."}), 400
+
+    bg_mode = request.form.get("bg_mode", "none")
+    scene = None
+    bg_image = None
+    if bg_mode == "preset":
+        preset = ARENA_BG_BY_KEY.get(request.form.get("bg_preset", ""))
+        if preset:
+            scene = preset.get("scene")
+            bg_image = _load_background_image(preset["key"])
+    elif bg_mode == "text":
+        scene = request.form.get("bg_text", "").strip() or None
+    elif bg_mode == "upload":
+        f = request.files.get("bg_file")
+        if f and f.filename:
+            try:
+                bg_image = _load_image_any(_file_to_data_uri(f))
+            except Exception:
+                return jsonify({"error": "Couldn't read that background image."}), 400
+
+    custom_action = (request.form.get("custom_action") or request.form.get("custom_prompt") or "").strip()
+    if not action and custom_action:
+        action = "custom"
+    if not action:
+        return jsonify({"error": "Pick an interaction or write a custom one."}), 400
+    if (action or "").strip().lower() == "custom":
+        if len(custom_action) < 8:
+            return jsonify({"error": "Describe your custom interaction (a short sentence is enough)."}), 400
+        if len(custom_action) > 500:
+            custom_action = custom_action[:500]
+
+    try:
+        duration = int(request.form.get("duration", 6))
+    except (TypeError, ValueError):
+        duration = 6
+    duration = max(5, min(15, duration))
+    adult_surcharge = arena_adult_surcharge(action)
+    cost = video_cost(duration) + adult_surcharge
+    bal = _user_credits(user_data)
+    if not current_user.is_admin and bal < cost:
+        err_extra = f" (+{adult_surcharge})" if adult_surcharge else ""
+        return jsonify({
+            "error": f"This needs {cost} credits ({duration}s @ {VIDEO_CREDITS_PER_SECOND}/sec{err_extra}) — "
+                     f"you have {bal}. Buy credits or redeem a coupon code.",
+        }), 402
+
+    try:
+        cres = supabase.table("characters").select("*").in_("id", ids).eq("user_id", current_user.id).execute()
+    except Exception:
+        # malformed / unknown ids (wrong id type) are a bad request, not a server error
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
+    rows = {str(c["id"]): c for c in (cres.data or [])}
+    if len(rows) != len(set(ids)):
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
+    prompt, picked_action = arena_action_prompt(
+        action, scene, rows=rows, ids=ids, custom_action=custom_action,
+    )
+    if not prompt:
+        return jsonify({"error": "Pick an interaction or write a custom one."}), 400
+    # Optional extra direction on top of a preset (not used for full custom)
+    if (action or "").strip().lower() != "custom":
+        extra = (request.form.get("custom_prompt") or "").strip()
+        if extra and extra != custom_action:
+            prompt = f"{prompt} Additional direction: {extra[:300]}"
+
+    raw_vids = [v.strip() for v in (request.form.get("character_version_ids") or "").split(",")]
+    primaries = _primaries_for_ids(rows, ids, raw_vids)
+    if len(primaries) != len(ids):
+        return jsonify({"error": "One or more characters could not be loaded."}), 400
+
+    try:
+        composite = composite_on_background(primaries, bg_image) if bg_image is not None \
+            else composite_characters(primaries)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    payload = {
+        "prompt": prompt,
+        "composite": _persist_data_uri(composite),
+        "duration": duration,
+        "cost": cost,
+        "is_admin": current_user.is_admin,
+    }
+    if is_lewd_random_action(action):
+        payload["lewd_pick"] = picked_action
+    job_id = enqueue(studio_jobs, current_user.id, "arena", payload)
+    resp = async_payload(job_id)
+    if is_lewd_random_action(action):
+        resp["lewd_pick"] = picked_action
+    return jsonify(resp)
