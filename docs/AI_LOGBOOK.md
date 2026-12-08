@@ -369,5 +369,10 @@ Agent names were not recorded before this logbook; all commits are by the `Percf
 ## 2026-12-08 — Old studio pages open Percfect Studios
 - `app.py` before_request: plain GET of /percfectstudios, /percfectstudios/photos, /studios/photos, /percfectstudios/videos, /studios/percfectcharacter -> 302 /studios/all#<mode>. Any query string (embed, animate, image...) still reaches the page.
 
+## 2026-12-08 — Crop tool works; page script error fixed
+- New `static/js/photo_crop.js`: the Photos crop tool (load / use last result / drag / save PNG / clear). Its buttons called functions that never existed.
+- percfectstudios.html: `window.savePrompt = savePrompt` threw (no such function); now guarded.
+- Character page: Start building shows its price (1 credit; vault: the chosen Spicy photo model), Percfect Precision shows 5 credits. genCost honours window.pfCharGenCost (vault).
+- Vault saved prompts use the same saved_prompts list: POST /api/spicy/vault-saved-prompts {user_id, op list|save|delete}.
 ## 2026-12-08 — Home: Create -> Studios; Productions moved to Build
 - home/index.html: Create button now "Studios" -> /studios/all. build-hub: Productions tile added (2x2 grid).
