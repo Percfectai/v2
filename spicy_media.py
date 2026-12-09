@@ -45,7 +45,7 @@ def create_task_with_callback(
         f"{SPICY_BASE}/jobs/createTask",
         headers=headers,
         json=payload,
-        timeout=30,
+        timeout=90,
     )
     data = r.json()
     if r.status_code not in (200, 202) or data.get("code") not in (200, None):

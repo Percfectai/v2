@@ -13,6 +13,15 @@
 
 ---
 
+## 2026-12-09 (late) — Reverts, character jobs fixed, SpicyAPI timeout
+
+- Reverted on main at owner's request: #54 pre-charge, #65 GitHub Actions, #62 P-Video 2 Pro, last-10 recent strip.
+- Spicy prompts are PRIVATE by owner rule: `private_library_items.prompt` stays NULL. PR #67 (store prompts) closed; backfill undone.
+- DB: `generation_jobs_kind_check` lacked 8 registered kinds (character_pack, character_precision_seed, character_split_version, motion_*, trading_card) → Build Your Character failed with 23514. Constraint widened (migration `generation_jobs_kind_allow_all_registered`).
+- `spicy_media.py`: createTask timeout 30s → 90s (two spicy jobs failed at 06:15/06:17 on a slow accept).
+
+---
+
 ## Generation providers — read this before touching any photo or video code
 
 These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.
