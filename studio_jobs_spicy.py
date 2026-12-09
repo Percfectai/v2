@@ -103,6 +103,13 @@ VIDEO_MODELS = {
         # no 1080p tier on this model → 1080p requests render at 720p
         "res": {"480p": "480p", "720p": "720p", "1080p": "720p"},
     },
+    # P-Video 2 Pro (Pruna AI, verified on SpicyAPI 2026-12-08, policyTier "unrestricted"). Sent with the
+    # default generation_mode "speed": $0.02/s at 480p, $0.035/s at 768p. Has sound. Needs a prompt.
+    "pruna-ai/p-video-2-pro/image-to-video": {
+        "secs": (5, 15), "kind": "i2v", "requires_prompt": True,
+        "usd": {"480p": 0.02, "768p": 0.035},
+        "res": {"480p": "480p", "720p": "768p", "1080p": "768p"},
+    },
     "minimax/h3-lite/reference-to-video": {
         "secs": (4, 15), "kind": "r2v",
         "usd": {"480p": 0.025, "768p": 0.04},
@@ -285,6 +292,7 @@ VIDEO_TIER_MODELS = {
     "t2_low":  "bytedance/seedance-2.0-mini-spicy/image-to-video",  # Tier 2 · $   (0.0387/s)
     "t3_high": "minimax/h3-spicy/image-to-video",                   # Tier 3 · $$  (0.038/s)
     "t3_low":  "lightricks/ltx-2.3-spicy/image-to-video",           # Tier 3 · $   (0.019/s)
+    "t2_pv2":  "pruna-ai/p-video-2-pro/image-to-video",            # P-Video 2 Pro (0.02/s 480p, 0.035/s 768p)
     "t3_lora": "lightricks/ltx-2.3-spicy-lora/image-to-video",      # Tier 3 · LTX 2.3 Spicy LoRA (0.0285/s)  DEFAULT
 }
 DEFAULT_VIDEO_TIER = "t3_lora"
