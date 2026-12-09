@@ -483,18 +483,15 @@ def handle_image(user_id: int, payload: dict) -> dict:
     a = _app()
     full_prompt = payload["full_prompt"]
     refs = _photo_source_images(payload)
+    is_admin = bool(payload.get("is_admin"))
     aspect_ratio = payload.get("aspect_ratio") or "auto"
 
-    try:
-        from credit_wallet import photo_generate_cost, reserve_credits, add_credits
-        cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
-    except Exception:
-        cost = 10
+    res = a.supabase.table("users").select("credits,picture_credits,video_credits,images_today").eq("id", user_id).single().execute()
+    user_data = res.data or {}
 
-    ok, _bal = reserve_credits(a.supabase, user_id, cost, {"images_today": 1})
-    if not ok:
-        raise Exception("No credits remaining. Buy credits or redeem a coupon.")
-
+    # Explicit key for the HTTP call. Prefer get_api_key() so we reuse the key
+    # already bound by studio_jobs (use_key(next_key())) — do NOT call next_key()
+    # again here or we double-advance the round-robin and skip a media key.
     import logging as _logging
     import time as _time
     plog = _logging.getLogger("studio_task_handlers")
@@ -535,13 +532,9 @@ def handle_image(user_id: int, payload: dict) -> dict:
     plog.info("pics provider=%s user=%s", provider, user_id)
     t_xai = _time.time() - t0
     if not image_url:
-        try:
-            add_credits(a.supabase, user_id, cost)
-        except Exception:
-            plog.warning("refund failed user=%s cost=%s", user_id, cost)
         raise Exception(
             "No image was returned — this usually means the prompt was filtered. "
-            "Your credits have been refunded. Try rephrasing your prompt."
+            "You were NOT charged a credit. Try rephrasing your prompt."
         )
 
     t1 = _time.time()
@@ -558,6 +551,15 @@ def handle_image(user_id: int, payload: dict) -> dict:
     except Exception:
         pass
 
+    try:
+        from credit_wallet import photo_generate_cost
+        cost = int(payload.get("cost") or photo_generate_cost(len(refs)))
+    except Exception:
+        cost = 10
+    if not is_admin:
+        user_data = _fresh_wallet_row(a, user_id, user_data)
+        if not a._apply_spend(user_id, user_data, cost, {"images_today": int(user_data.get("images_today") or 0) + 1}):
+            raise Exception("No credits remaining. Buy credits or redeem a coupon.")
 
     a.supabase.table("generations").insert({
         "user_id": user_id,
