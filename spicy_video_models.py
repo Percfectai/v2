@@ -55,7 +55,7 @@ def catalog(n_refs=0, duration=6, resolution="480p"):
         q = video_quote(1, duration, resolution, tier_id=tid)
         lo, hi = VIDEO_MODELS[VIDEO_TIER_MODELS[tid]]["secs"]
         tiers.setdefault(tier, []).append({
-            "id": tid, "short": short, "name": name, "usd": q["usd"], "usd_text": _usd_text(q["usd"]),
+            "id": tid, "short": short, "name": name,
             "credits": q["credits"], "seconds": q["duration"], "resolution": q["resolution"],
             "min_seconds": lo, "max_seconds": hi,
             "enabled": not multi,

@@ -41,8 +41,8 @@ def test_catalog_groups_tiers_and_hides_empty():
     assert [m["id"] for m in cat[0]["models"]] == ["sd45", "sd55"]
     assert [m["id"] for m in cat[1]["models"]] == ["qes", "q2t", "q3"]
     m = cat[1]["models"][1]
-    assert m["usd_text"] == "$0.0144" and m["credits"] == 6 and m["name"] == "Qwen Image 2.1 Turbo"
-    assert cat[0]["models"][0]["usd_text"] == "$0.04" and cat[0]["models"][1]["usd_text"] == "$0.02"
+    assert m["credits"] == 6 and m["name"] == "Qwen Image 2.1 Turbo"
+    assert all("usd" not in x and "usd_text" not in x for t in cat for x in t["models"])
     # a new tier is one table entry; a tier with no models never shows
     extra = {"id": "x9", "tier": 3, "name": "X", "short": "X", "edit": "a/b/edit", "edit_usd": 0.01,
              "t2i": None, "t2i_usd": 0, "t2i_name": "", "max_refs": 1, "min_refs": 1}

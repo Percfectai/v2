@@ -186,7 +186,7 @@ def catalog(n_refs):
             continue
         tiers.setdefault(int(spec["tier"]), []).append({
             "id": spec["id"], "name": spec["name"], "short": spec["short"],
-            "usd": q["usd"], "usd_text": _usd_text(q["usd"]), "credits": q["credits"],
+            "credits": q["credits"],
             "max_refs": q["max_refs"], "enabled": q["ok"], "hint": q["hint"],
             "via": spec["t2i_name"] if (int(n_refs or 0) == 0 and spec.get("t2i_name")) else spec["name"],
         })

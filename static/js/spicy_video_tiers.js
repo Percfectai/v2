@@ -98,7 +98,7 @@
           (m.enabled ? '' : ' disabled') + ' title="' + esc(m.name + (m.note ? ' · ' + m.note : '')) + '"' +
           '>' +
           '<span class="pf-pm-name">' + esc(m.short || m.name) + '</span>' +
-          '<span class="pf-pm-price">' + esc(m.usd_text) + ' · ' + creditsText(m.credits) + '</span>' +
+          '<span class="pf-pm-price">' + creditsText(m.credits) + '</span>' +
           '</button>';
       });
       html += '</div></div>';
