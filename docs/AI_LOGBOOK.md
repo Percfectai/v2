@@ -27,6 +27,13 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+### 2026-12-09 — GitHub Actions: CI pipeline, deploy trigger, security hardening
+- **Hardened existing workflows**: pinned actions to commit SHAs, added `permissions: {}` / `permissions: contents: read`, added `timeout-minutes` to all jobs.
+- **New `ci.yml`**: runs lint (compile + pyflakes undefined names) and pytest on every push to main and every PR.
+- **New `deploy.yml`**: manual deploy trigger via workflow_dispatch with confirmation input, triggers Render deploy via API, runs smoke test after. Requires `RENDER_API_KEY` and `RENDER_SERVICE_ID` secrets in GitHub.
+
+---
+
 ## Planned features — not built yet (specs and handoffs)
 
 ### Prompt saver (spec in Nick's words) — NOT IMPLEMENTED YET
