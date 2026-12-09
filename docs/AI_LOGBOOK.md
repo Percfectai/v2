@@ -27,6 +27,14 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+### 2026-12-08 — Pre-charge credits for regular image generation
+- `studio_task_handlers.handle_image`: switched from post-charge (after success) to pre-charge (before generation) using `credit_wallet.reserve_credits` (CAS-safe).
+- Credits deduct BEFORE the provider chain runs. If all providers fail, credits are refunded via `add_credits`.
+- Removed `is_admin` billing exemption from `handle_image` — everyone pays.
+- This matches how the spicy pipeline already works (`studio_jobs_spicy._hold` uses `reserve_credits`).
+
+---
+
 ## Planned features — not built yet (specs and handoffs)
 
 ### Prompt saver (spec in Nick's words) — NOT IMPLEMENTED YET
