@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
+        with:
+          python-version: '3.11'
+      - run: pip install --quiet pyflakes
+      - name: Compile check
+        run: python -m compileall -q -x '(node_modules|percfect-posts-app|perfect-comics-app)' .
+      - name: Undefined names
+        run: |
+          python -m pyflakes $(git ls-files '*.py') | grep -E "undefined name" > undefined.txt || true
+          if [ -s undefined.txt ]; then
+            echo "::error::Undefined names found:"
+            cat undefined.txt
+            exit 1
+          fi
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install dependencies
+        run: |
+          pip install --quiet -r requirements.txt
+          pip install --quiet pytest
+      - name: Run tests
+        run: python -m pytest tests/ -q --tb=short
