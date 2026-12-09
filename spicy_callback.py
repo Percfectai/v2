@@ -197,7 +197,8 @@ def spicy_callback():
 
     # The pending row was written when the task was created (studio_jobs_spicy).
     # SpicyAPI does not echo our metadata, so the row is the source of truth.
-    res = sb.table(TASKS_TABLE).select("*").eq("task_id", task_id).limit(1).execute()
+    # Use service-role client to bypass RLS and get all columns (including prompt).
+    res = _vault_client().table(TASKS_TABLE).select("*").eq("task_id", task_id).limit(1).execute()
     row = (res.data or [None])[0]
     if not row:
         log.warning("spicy callback for unknown task %s", task_id)
@@ -238,14 +239,15 @@ def spicy_callback():
 
     # Credits were taken when the task was created; nothing more to charge.
     _update(sb, task_id, {"status": "ready", "storage_path": storage_path, "content_type": ctype})
-    # The vault row, in the layout the vault site reads. Nothing here names a model:
-    # the vault site returns this row to the user's browser.
+    # The vault row, in the layout the vault site reads.  Use the service-role
+    # client so the INSERT has full column privileges on private_library_items.
     try:
         title = "PercfectAI video" if kind == "video" else "PercfectAI image"
-        sb.table(VAULT_TABLE).insert([{
+        prompt_text = row.get("prompt") or None
+        _vault_client().table(VAULT_TABLE).insert([{
             "user_id": user_id,
             "title": title,
-            "prompt": row.get("prompt") or None,
+            "prompt": prompt_text,
             "media_type": "video" if kind == "video" else "image",
             "storage_path": storage_path,
             "collection": "PercfectAI",

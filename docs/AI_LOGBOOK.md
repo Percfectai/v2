@@ -27,6 +27,21 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+### 2026-12-09 — Fix spicy library prompts saved as NULL
+
+**Root cause:** `spicy_callback.py` used the main app Supabase client (`current_app.supabase`,
+likely the anon key) for both the `spicy_tasks` SELECT and the `private_library_items` INSERT.
+The anon role has no privileges on `private_library_items`, so the prompt column was silently
+dropped during INSERT — rows got `storage_path` but `prompt` stayed NULL.
+
+**Fix:** switched the SELECT from `spicy_tasks` and the INSERT into `private_library_items`
+to use `_vault_client()` (service-role key), same client already used for the storage upload.
+Backfilled 73 existing rows via SQL UPDATE joining on `metadata->>'task_id'`.
+
+Files changed: `spicy_callback.py` (protected — PR for review).
+
+---
+
 ### 2026-12-09 — GitHub Actions: CI pipeline, deploy trigger, security hardening
 - **Hardened existing workflows**: pinned actions to commit SHAs, added `permissions: {}` / `permissions: contents: read`, added `timeout-minutes` to all jobs.
 - **New `ci.yml`**: runs lint (compile + pyflakes undefined names) and pytest on every push to main and every PR.
