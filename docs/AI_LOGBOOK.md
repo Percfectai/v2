@@ -27,6 +27,11 @@ These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must 
 
 ---
 
+### 2026-12-09 — GitHub Actions: CI pipeline, deploy trigger, security hardening
+- **Hardened existing workflows**: pinned actions to commit SHAs, added `permissions: {}` / `permissions: contents: read`, added `timeout-minutes` to all jobs.
+- **New `ci.yml`**: runs lint (compile + pyflakes undefined names) and pytest on every push to main and every PR.
+- **New `deploy.yml`**: manual deploy trigger via workflow_dispatch with confirmation input, triggers Render deploy via API, runs smoke test after. Requires `RENDER_API_KEY` and `RENDER_SERVICE_ID` secrets in GitHub.
+
 ### 2026-12-08 — Pre-charge credits for regular image generation
 - `studio_task_handlers.handle_image`: switched from post-charge (after success) to pre-charge (before generation) using `credit_wallet.reserve_credits` (CAS-safe).
 - Credits deduct BEFORE the provider chain runs. If all providers fail, credits are refunded via `add_credits`.
