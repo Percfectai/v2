@@ -166,12 +166,9 @@
               aria-label="Video prompt"></textarea>
             <button type="button" class="vid-clear-btn" id="vid-clear-prompt" onclick="clearVidPrompt()" title="Clear prompt">Clear</button>
           </div>
-          <div class="style-chips photos-split-chips duration-chips" id="vid-duration-chips" role="group" aria-label="Generate seconds">
-            <span class="style-chip active" onclick="setDuration(this,6)">6s</span>
-            <span class="style-chip" onclick="setDuration(this,10)">10s</span>
-            <span class="style-chip" onclick="setDuration(this,15)">15s</span>
-            <span class="style-chip pf-spicy-only" onclick="setDuration(this,20)">20s</span>
-            <span class="style-chip pf-spicy-only" onclick="setDuration(this,30)">30s</span>
+          <div class="duration-chips pf-dur" id="vid-duration-chips" role="group" aria-label="Generate seconds">
+            <input type="range" id="vid-dur-slider" min="3" max="15" step="1" value="6" aria-label="Video length in seconds" oninput="setDuration(null, this.value)">
+            <span id="vid-dur-val">6s</span>
           </div>
           <div class="style-chips photos-split-chips duration-chips aspect-chips pf-need" data-need="vidShape" data-why="With one photo, the video keeps your photo's shape." id="vid-aspect-chips" role="group" aria-label="Shape">
             <span class="style-chip active" data-aspect="16:9" onclick="setVidAspect(this,'16:9')">16:9</span>
@@ -1482,6 +1479,9 @@ body.theme-videos .user-lib-panel.open { transform: translateX(0); }
 .batch-toast { background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.28); color:var(--success); border-radius:10px; padding:.65rem 1rem; font-size:.85rem; margin-top:.5rem; }
 .mb-6 { margin-bottom: 4rem; }
 .duration-chips { display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem; }
+.pf-dur { align-items:center;gap:.75rem;flex-wrap:nowrap; }
+.pf-dur input[type=range] { flex:1;min-width:0;accent-color:#39c0e6;height:28px;cursor:pointer; }
+#vid-dur-val { min-width:3ch;font-weight:700;text-align:right; }
 </style>
 
 <script src="/static/js/paste_drop.js"></script>
@@ -1504,7 +1504,6 @@ const ANIMATE_DEFAULT_PROMPT = 'animate this';
 const VIDEO_RATE = {{ video_rate|default(3)|int }};
 const VIDEO_REF_RATE = {{ video_ref_rate|default(6)|int }};
 const VIDEO_EXTEND_RATE = {{ video_extend_rate|default(6)|int }};
-const VIDEO_DURATIONS = [6, 10, 15, 20, 30];
 // MUST be before vidPaintSlots / initVidRefs — those call updateVidCostUI on load.
 // TDZ on `let _duration` was killing the whole script so Generate did nothing.
 let _duration = 6;
@@ -1516,7 +1515,7 @@ let _extendSec = 6;
 window._duration = 6;
 window._extendSec = 6;
 function videoCreditCost(secs) {
-  const s = VIDEO_DURATIONS.includes(parseInt(secs, 10)) ? parseInt(secs, 10) : 6;
+  const s = Math.max(1, Math.min(30, parseInt(secs, 10) || 6));
   const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
   const rate = n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
   return s * rate;
@@ -3513,18 +3512,27 @@ function showError(panel, msg) {
   setLoading(panel, false);
 }
 
-/* ── Duration (6 / 10 / 15 only · never 5) ──────── */
+/* ── Duration slider: 3s up to the selected model's limit (regular 15, Spicy up to 30) ── */
 // _duration declared near VIDEO_RATE (must be before initVidRefs)
+function pfDurRange() {
+  const spicy = document.body.classList.contains('spicy-mode');
+  const r = spicy ? (window.pfVidRange || [3, 30]) : [3, 15];
+  const lo = Math.max(1, parseInt(r[0], 10) || 3), hi = Math.min(30, parseInt(r[1], 10) || 30);
+  return [lo, Math.max(lo, hi)];
+}
 function setDuration(chip, secs) {
-  secs = parseInt(secs, 10);
-  if (!VIDEO_DURATIONS.includes(secs)) secs = 6;
-  const root = chip?.closest?.('.duration-chips') || document.getElementById('vid-duration-chips') || document;
-  root.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
-  if (chip) chip.classList.add('active');
+  const [lo, hi] = pfDurRange();
+  secs = Math.max(lo, Math.min(hi, parseInt(secs, 10) || 6));
+  const sl = document.getElementById('vid-dur-slider');
+  if (sl) { sl.min = lo; sl.max = hi; sl.value = secs; }
+  const v = document.getElementById('vid-dur-val');
+  if (v) v.textContent = secs + 's';
   _duration = secs;
   window._duration = secs;
   updateVidCostUI();
+  if (window.PercfectPrices) window.PercfectPrices.refresh();
 }
+window.pfSyncDuration = function () { setDuration(null, window._duration || 6); };
 
 /* ── Extend (one input: { file } or { url }) ───────────── */
 window._extendInput = null;

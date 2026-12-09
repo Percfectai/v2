@@ -279,6 +279,7 @@
     });
     if (!spicy) ['vid-duration-chips', 'vid-res-chips', 'extend-chips', 'ext-res-chips'].forEach(function (g) { fixGroup(g); });
     if (!spicy) fixGroup('vid-aspect-chips', true);
+    if (window.pfSyncDuration) window.pfSyncDuration();
     tick();
     // Photo slots: Normal allows 3, Spicy 4. The extra slot is crossed out, and emptied if switching back.
     window.photoLimit = spicy ? (window.pfPhotoMaxRefs ? window.pfPhotoMaxRefs() : 4) : 3;

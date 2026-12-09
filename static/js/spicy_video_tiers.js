@@ -106,6 +106,11 @@
     var key = html + '|' + cur;
     if (key !== painted) { root.innerHTML = html; painted = key; }
     var note = $('pf-video-model-note'), m = find(cur);
+    var range = (!multi && m && m.min_seconds && m.max_seconds) ? [m.min_seconds, m.max_seconds] : [3, 30];
+    if (String(range) !== String(global.pfVidRange)) {
+      global.pfVidRange = range;
+      if (global.pfSyncDuration) global.pfSyncDuration();
+    }
     if (note) {
       var bits = [];
       if (multi) bits.push('With 2 or more photos the video model is chosen for you.');
