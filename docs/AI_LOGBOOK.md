@@ -13,6 +13,12 @@
 
 ---
 
+## 2026-12-09 (late) — P-Video 2 Pro restored
+
+- Owner: the model went missing after tonight's reverts. Re-applied #62 (undo of revert e031f99). Nothing else changed.
+
+---
+
 ## Generation providers — read this before touching any photo or video code
 
 These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.
