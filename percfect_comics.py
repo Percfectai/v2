@@ -102,7 +102,11 @@ def _xai_text(system: str, user: str, *, max_tokens: int = 900, json_mode: bool 
     try:
         return _gemini_text(system, user, max_tokens=max_tokens, json_mode=json_mode)
     except Exception as e:
-        log.info("comic writer: Gemini unavailable (%s), using xAI", e)
+        log.info("comic writer: Gemini unavailable (%s), trying Pollinations/xAI", e)
+    from llm_client import pollinations_text
+    pol = pollinations_text(system, user, json_mode=json_mode, max_tokens=max_tokens, temperature=0.85)
+    if pol is not None:
+        return pol
     key = _text_key()
     if not key:
         raise RuntimeError("No writer key available (set GEMINI_API_KEY or XAI_API_KEY).")

@@ -96,6 +96,16 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 
 ## Entries
 
+### 2026-12-09 ET · Claude Code (Haiku 5.5) · Providers · Opt-in Pollinations text client (off by default)
+- What / why: owner is running out of paid AI credits. New `llm_client.py` sends text chat to Pollinations' OpenAI-compatible endpoint (per-token pricing, not free). Runs only when `POLLINATIONS_API_KEY` AND `LLM_PRIMARY=pollinations` are set on Render. Any failure returns None and the existing Gemini/xAI path runs unchanged.
+- Wired into text writers only: `percfect_comics._xai_text` (after Gemini, before xAI) and `percfect_posts_studio._xai_text` (only when no user-supplied key). Optional `POLLINATIONS_TEXT_MODEL` (default `openai/gpt-5.4-nano`).
+- Price snapshot (USD, Pollinations catalog, 2026-12-09): no free video or 3D (all `paid_only`). Normal xAI video is cheaper direct than via Pollinations (Grok Video 1.5 Lite $0.02/s direct vs $0.03/s; Grok Video $0.05/s vs $0.07/s). Spicy models are SpicyAPI only (boundary rule). Cheaper normal images exist (Z-Image Turbo $0.004, FLUX.1 Schnell $0.002) but NOT switched; look change needs owner preview approval.
+- Not changed: card studio writer (`card_studio.py`), vision/frame labeling (`percfect_api.py`), 3D providers, all image/video paths. Owner: these are unfinished and will be revisited.
+- Files: `llm_client.py` (new), `tests/test_llm_client.py` (new, 5 tests), `percfect_comics.py`, `percfect_posts_studio.py`, `docs/AI_LOGBOOK.md`.
+- Status: pushed to branch `claudio/beautiful-hamilton-5zrwfh`, not deployed. PR: draft, see the PR.
+- Tested: `python -m compileall` OK; pyflakes shows no undefined names in changed files; `pytest tests/test_llm_client.py` 5 passed. Full `pytest tests` NOT run (Flask and other requirements not installed in this sandbox; collection errors also happen without these changes). Route-count import smoke test NOT run for the same reason.
+- Owner to do before enabling: create a Pollinations key at enter.pollinations.ai/keys, add `POLLINATIONS_API_KEY` and `LLM_PRIMARY=pollinations` in Render → `percfect-v2` → Environment, then check one comic or posts text generation.
+
 ### 2026-12-08 ET · Haru (Claude) · Credits · ⚠️ SHARED studio_task_handlers.py, studio_jobs_spicy.py, percfect_vids.py · Admins pay like users (branch fix-admin-credit-charge, NOT deployed)
 
 - Owner rule: every generation costs P×4 credits and admins pay too. Found admin-exempt billing in `dispatch()` (forced free path), `_PREPAID_KINDS` (charge_admin False), `_cost_spin` (admin = 0), spicy `_hold` (is_admin returned 0), and the vids pre-check (skipped for admin).
