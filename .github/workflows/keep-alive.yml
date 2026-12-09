@@ -2,15 +2,14 @@ name: Keep Alive
 
 on:
   schedule:
+    # Every 14 minutes, 24/7.
+    # /ping returns 200, ~50 bytes, so this uses almost zero bandwidth.
     - cron: '*/14 * * * *'
   workflow_dispatch:
-
-permissions: {}
 
 jobs:
   poke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - name: Poke percfectai.com
         run: |
