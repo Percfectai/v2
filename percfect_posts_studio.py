@@ -269,6 +269,11 @@ def _gemini_text(prompt: str, system: str = "", json_mode: bool = False, api_key
 
 
 def _xai_text(prompt: str, system: str = "", json_mode: bool = False, api_key: str = "") -> str:
+    if not api_key:
+        from llm_client import pollinations_text
+        pol = pollinations_text(system, prompt, json_mode=json_mode, max_tokens=1800, temperature=0.8)
+        if pol is not None:
+            return pol
     key = _xai_chat_key(api_key)
     if not key:
         raise RuntimeError("No xAI chat key configured")
