@@ -88,8 +88,8 @@ Lanes: Auth · Credits/Stripe · Pics/Vids · Spicy · Characters · Arena · Ca
 - Data: Photos/Videos/Characters/Cards = existing `/api/my-library`; 3D = existing `/api/3d/characters`; Prompts = existing `/api/saved-prompts/list` plus recent prompts taken from the user's photo/video rows in `/api/my-library`; References = NEW read-only `GET /api/my-library/references` in `studios_hub.py` (pulls `source_images` / `source_image` / `image_url` / `reference_images` from the user's `generation_jobs` payloads, https only, deduped, newest first, max 120; skips any job with `_spicy` or a spicy kind).
 - Gaps: reference photos have no table of their own, so the References tab only lists refs whose generate job row is still in `generation_jobs` (nothing if the queue ran on the storage backend, or rows were cleaned up). 3D models are listed from the server's local `data/user_glb_characters.json` registry, which a Render redeploy can wipe unless a disk is attached. Studios page and `card_shop.py` untouched; `app.py` untouched.
 - Files: `templates/library_page.html`, `studios_hub.py`, `docs/AI_LOGBOOK.md`
-- Commit / PR: branch `library-sections-preview` · PR (preview, not merged)
-- Status: PR (look change: needs Nick's preview approval; not merged, not deployed)
+- Commit / PR: branch `library-sections-preview` · PR #63 (preview, not merged)
+- Status: PR #63 (look change: needs Nick's preview approval; not merged, not deployed)
 - Tested: local real app with fake Supabase data (`/workspace/studio-previews/library-notes/preview_server_library.py`, puppeteer `test_library.js`): all 7 tabs render with the right counts (6/2/2/2/1/10/4); Quick Look opens with Use/Copy/Download actions; "→ Pictures" on a saved prompt lands on `/studios/all#pictures` with the prompt carried; "Use in Videos" on a reference lands on `/studios/all#videos` and the Videos prompt box and reference slot both picked it up; references endpoint dropped the `_spicy` job, the `data:` URI and a duplicate; zip download 200; no JS errors; no horizontal overflow at 1440 and 390. No generations, no credits spent.
 - Needs Nick: look at the two screenshots and say go / changes before merge.
 
