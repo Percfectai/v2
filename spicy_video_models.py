@@ -24,7 +24,6 @@ VIDEO_TIER_LAYOUT = [
     ("t3_high", 1, "MH3", "MiniMax H3 Spicy", "Up to 15 seconds."),
     ("t1_high", 2, "SD2.5", "Seedance 2.5 Spicy", ""),
     ("t2_low", 2, "SD2", "Seedance 2.0 Mini Spicy", "Up to 720p."),
-    ("t2_pv2", 2, "PV2", "P-Video 2 Pro", "5 to 15 seconds, up to 768p, with sound. Needs a prompt."),
     ("t2_high", 3, "W3", "Wan 3.0 Spicy", ""),
     ("t1_low", 3, "W27", "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
 ]
