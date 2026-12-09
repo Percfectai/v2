@@ -1,122 +1,222 @@
-{% extends "base.html" %}
-{% block title %}Library — Percfect Studios{% endblock %}
-{% block content %}
-<div style="max-width:1200px; margin:0 auto; padding:24px 20px;">
-    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-        <div>
-            <h1 style="margin:0;">Your Library</h1>
-            <p style="margin:4px 0 0; font-size:0.85rem; color:var(--text-muted, #94a3b8);">Public generations are stored here. Private generations live in your personal vault.</p>
-        </div>
-        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" class="btn-accent" style="display:inline-flex; align-items:center; gap:8px;">
-            🔒 Personal Vault ↗
-        </a>
-    </div>
-
-    <div style="margin-top:16px; padding:14px 16px; border-radius:12px; border:1px solid rgba(57,192,230,.45); background:rgba(57,192,230,.08);">
-        <strong style="color:#fde68a;">Looking for private generations?</strong>
-        <p style="margin:6px 0 10px; font-size:.85rem; color:#cbd5e1;">Mature content is stored only in your personal vault. Use the same username and password.</p>
-        <a href="https://pornvault.si" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:6px; padding:.55rem 1rem; border-radius:10px; background:linear-gradient(135deg,#e11d48,#9333ea); color:#fff; font-weight:700; text-decoration:none;">
-            Open Personal Vault on pornvault.si ↗
-        </a>
-    </div>
-
-    <div id="library-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; margin-top:20px;">
-        <!-- Loaded via JS -->
-    </div>
-
-    <div id="library-empty" style="display:none; text-align:center; padding:2.5rem 1rem; margin-top:1.5rem; border:1px dashed rgba(255,255,255,.15); border-radius:16px;">
-        <p style="margin:0 0 .5rem; color:#94a3b8;">No public generations in this library yet.</p>
-        <p style="margin:0; font-size:.8rem; color:#64748b;">Private generations appear only in your Personal Vault.</p>
-    </div>
-</div>
-{% endblock %}
-{% block scripts %}
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Library — Percfect Studios</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Library: same shell as Percfect Studios (/studios/all). Each tab has its own color. */
+:root{--void:#04090d;--inset:#0f1a26;--panel:rgba(2,6,11,.55);--line2:#263d52;--ink:#eef4f9;--muted:#8aa0b2;--faint:#5b6d7c;--gold:#e0a94e;--gold-hi:#ffeaa5;--cyan:#39c0e6;
+ --v:#a05cff;--vh:#c9a3ff;--rgb:160,92,255;color-scheme:dark}
+body[data-t=videos]{--v:#ff3d7f;--vh:#ffa3c2;--rgb:255,61,127}
+body[data-t=characters]{--v:#22d3ee;--vh:#a5f3fc;--rgb:34,211,238}
+body[data-t=cards]{--v:#e0a94e;--vh:#ffeaa5;--rgb:224,169,78}
+body[data-t=models]{--v:#34d399;--vh:#a7f3d0;--rgb:52,211,153}
+body[data-t=prompts]{--v:#60a5fa;--vh:#bfdbfe;--rgb:96,165,250}
+body[data-t=refs]{--v:#fb923c;--vh:#fed7aa;--rgb:251,146,60}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;transition:background .4s;
+ background:radial-gradient(1200px 640px at 82% -8%,rgba(var(--rgb),.16),transparent 60%),radial-gradient(900px 520px at 0% 22%,rgba(43,127,212,.10),transparent 55%),var(--void)}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px 6px 18px;flex-wrap:wrap}
+.logo-nav{position:relative}
+.logo-btn{display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;padding:5px;border-radius:12px}
+.logo-btn img{height:52px;filter:drop-shadow(0 0 16px rgba(var(--rgb),.55))}
+.dropdown{position:absolute;top:calc(100% + 6px);left:6px;min-width:210px;padding:8px;background:rgba(13,23,34,.98);border:1px solid var(--line2);border-radius:14px;box-shadow:0 20px 46px rgba(0,0,0,.7);display:none;z-index:40}
+.logo-nav.open .dropdown{display:block}
+.dropdown a{display:block;padding:11px 12px;border-radius:10px;text-decoration:none;color:var(--ink);font:700 15px Rajdhani;letter-spacing:.04em}
+.dropdown a:hover{background:rgba(var(--rgb),.16);color:var(--vh)}
+.wallet{display:flex;align-items:center;gap:10px}
+.chip-w{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font:14px "JetBrains Mono";border:1px solid var(--cyan);color:var(--cyan);background:var(--inset)}
+.dot{width:9px;height:9px;border-radius:50%;background:currentColor}
+.reup{padding:8px 16px;border-radius:999px;text-decoration:none;font:700 14px Rajdhani;letter-spacing:.05em;color:#07131f;background:linear-gradient(180deg,var(--gold-hi),var(--gold));box-shadow:0 0 18px rgba(224,169,78,.45)}
+.greeting{text-align:center;padding:2px 0 12px}
+.gtag{font:700 11px Rajdhani;text-transform:uppercase;letter-spacing:.34em;color:var(--muted);margin:0 0 4px}
+.gtitle{font:900 clamp(26px,3.8vw,38px) Orbitron;letter-spacing:.05em;margin:0;line-height:1;background:linear-gradient(180deg,var(--vh),var(--v));-webkit-background-clip:text;background-clip:text;color:transparent}
+.modes{display:flex;gap:6px;margin:14px auto 0;padding:5px;border-radius:14px;background:rgba(2,6,11,.6);border:1px solid var(--line2);width:max-content;max-width:calc(100% - 28px);overflow-x:auto;scrollbar-width:none}
+.modes::-webkit-scrollbar{display:none}
+.modes button{flex:0 0 auto;border:0;background:none;cursor:pointer;color:var(--muted);font:700 15px Rajdhani;letter-spacing:.08em;text-transform:uppercase;padding:10px 16px;border-radius:10px;min-height:44px;white-space:nowrap}
+.modes button .n{font:600 11px "JetBrains Mono";opacity:.7;margin-left:6px}
+.modes button.on{color:#0a0f16;background:linear-gradient(180deg,var(--vh),var(--v));box-shadow:0 0 18px rgba(var(--rgb),.5)}
+.wrap{max-width:1240px;margin:0 auto;padding:6px 16px 110px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 14px}
+.bar p{margin:0;color:var(--muted);font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--inset);color:var(--ink);font:700 14px Rajdhani;letter-spacing:.05em;padding:8px 14px;border-radius:10px;cursor:pointer;text-decoration:none;min-height:38px}
+.btn:hover{border-color:var(--v);color:var(--vh)}
+.btn.pri{border:0;color:#0a0f16;background:linear-gradient(180deg,var(--vh),var(--v))}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.tile{position:relative;border-radius:14px;overflow:hidden;background:var(--inset);border:1px solid var(--line2);aspect-ratio:1/1;cursor:zoom-in;transition:transform .15s,border-color .15s,box-shadow .15s}
+.tile:hover{transform:translateY(-2px);border-color:var(--v);box-shadow:0 10px 26px rgba(var(--rgb),.25)}
+.tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block}
+.tile.card{aspect-ratio:5/7}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.85));font:700 14px Rajdhani;letter-spacing:.04em;display:flex;justify-content:space-between;gap:6px;align-items:flex-end}
+.tile .cap small{font:11px "JetBrains Mono";color:var(--muted)}
+.tile .play{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.6);font-size:12px}
+.tile .acts{position:absolute;top:8px;left:8px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.tile:hover .acts,.tile:focus-within .acts{opacity:1}
+@media(hover:none){.tile .acts{opacity:1}}
+.mini{border:0;border-radius:8px;padding:6px 9px;font:700 12px Rajdhani;letter-spacing:.05em;cursor:pointer;background:rgba(0,0,0,.65);color:#fff}
+.mini.pri{background:linear-gradient(180deg,var(--vh),var(--v));color:#0a0f16}
+.model{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:default;background:radial-gradient(circle at 50% 35%,rgba(var(--rgb),.25),var(--inset) 70%)}
+.model .cube{font-size:54px;filter:drop-shadow(0 0 14px rgba(var(--rgb),.6))}
+.list{display:flex;flex-direction:column;gap:10px}
+.prow{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:14px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--panel)}
+.prow .txt{font-size:14px;line-height:1.5;color:#dbe6ef;white-space:pre-wrap;word-break:break-word;flex:1}
+.prow .meta{font:11px "JetBrains Mono";color:var(--faint);margin-top:6px}
+.prow .pacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+h3.sub{font:800 13px Orbitron;letter-spacing:.06em;color:var(--vh);margin:22px 0 10px}
+.empty{grid-column:1/-1;text-align:center;padding:2.4rem 1rem;border:1px dashed rgba(255,255,255,.15);border-radius:16px;color:var(--muted);font-size:14px}
+.empty b{display:block;color:var(--ink);font:700 16px Rajdhani;letter-spacing:.05em;margin-bottom:4px}
+.vault{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:26px 0 0;padding:14px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--panel);font-size:14px;color:#cfdbe6}
+.ql{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:12px}
+.ql.on{display:flex}
+.ql .media{max-width:min(1100px,100%);max-height:72vh;display:flex;gap:8px;overflow-x:auto}
+.ql .media img,.ql .media video{max-width:100%;max-height:72vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.ql .media.multi img{max-height:60vh;max-width:none;height:60vh}
+.ql .info{max-width:900px;text-align:center;color:#cfdbe6;font-size:14px;max-height:5.5em;overflow:auto}
+.ql .qacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ql .x{position:absolute;top:14px;right:16px;font-size:26px;background:none;border:0;color:#fff;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:rgba(13,23,34,.98);border:1px solid var(--v);color:var(--ink);font:700 14px Rajdhani;letter-spacing:.04em;z-index:80;display:none}
+@media(max-width:560px){.logo-btn img{height:42px}.modes button{padding:10px 11px;font-size:14px}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.prow{flex-direction:column}.prow .pacts{justify-content:flex-start}}
+</style></head>
+<body data-t="photos">
+<header class="topline">
+ <div class="logo-nav" id="nav"><button class="logo-btn" id="logoBtn" aria-haspopup="true"><img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI — menu" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'PERCFECT AI',style:'font:900 20px Orbitron;color:#fff'}))"></button>
+  <div class="dropdown"><a href="/">Home</a><a href="/studios/all">Studios</a><a href="/library">Library</a><a href="/buy-credits">Re-Up credits</a><a href="/settings">Settings</a></div></div>
+ <div class="wallet"><span class="chip-w" title="One balance for pictures, videos and characters"><span class="dot"></span><span id="cr">—</span>&nbsp;credits</span><a href="/buy-credits" class="reup">Re-Up</a></div>
+</header>
+<section class="greeting">
+ <p class="gtag" id="tag">Everything you've made</p>
+ <h1 class="gtitle" id="title">LIBRARY</h1>
+ <nav class="modes" id="tabs">
+  <button data-t="photos" class="on">Photos<span class="n" id="n-photos"></span></button>
+  <button data-t="videos">Videos<span class="n" id="n-videos"></span></button>
+  <button data-t="characters">Characters<span class="n" id="n-characters"></span></button>
+  <button data-t="cards">Cards<span class="n" id="n-cards"></span></button>
+  <button data-t="models">3D<span class="n" id="n-models"></span></button>
+  <button data-t="prompts">Prompts<span class="n" id="n-prompts"></span></button>
+  <button data-t="refs">References<span class="n" id="n-refs"></span></button>
+ </nav>
+</section>
+<main class="wrap">
+ <div class="bar"><p id="hint"></p><div id="baracts" style="display:flex;gap:8px;flex-wrap:wrap"></div></div>
+ <div id="pane"></div>
+ <div class="vault"><span>Private generations aren't kept here. They live in your private vault (same username and password).</span>
+  <a class="btn" href="https://pornvault.si" target="_blank" rel="noopener noreferrer">🔒 Open your private vault ↗</a></div>
+</main>
+<div class="ql" id="ql" role="dialog" aria-modal="true"><button class="x" id="qlx" aria-label="Close">✕</button><div class="media" id="qlm"></div><div class="info" id="qli"></div><div class="qacts" id="qla"></div></div>
+<div class="toast" id="toast"></div>
 <script>
-/* Full-page library loader — fills #library-grid from the same source the
-   crown tray uses (/percfectstudios/library = public generations only). */
-(function () {
-  var grid = document.getElementById('library-grid');
-  var empty = document.getElementById('library-empty');
-  if (!grid) return;
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when=d=>{try{return d?new Date(d).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):""}catch(e){return ""}};
+const D={photos:null,videos:null,characters:null,cards:null,models:null,saved:null,recent:null,refs:null,err:{}};
+const T={
+ photos:{t:"PHOTOS",tag:"Pictures you generated",hint:"Tap a photo for Quick Look. Reuse any photo as a reference."},
+ videos:{t:"VIDEOS",tag:"Videos you generated",hint:"Tap a video to play it full size."},
+ characters:{t:"CHARACTERS",tag:"Characters you built",hint:"Every character with its angle shots and 360 spin."},
+ cards:{t:"CARDS",tag:"Your trading cards",hint:"Card art made from your characters, with serial and level."},
+ models:{t:"3D",tag:"Your 3D models",hint:"3D bodies you generated or uploaded. Download the model file or open it in 3D."},
+ prompts:{t:"PROMPTS",tag:"Saved and recent prompts",hint:"Copy a prompt or send it straight into the Studios prompt box."},
+ refs:{t:"REFERENCES",tag:"Reference photos you used",hint:"Photos you uploaded as references. Use one again in Pictures or Videos."}};
+let tab="photos";
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2200)}
+function count(id,n){$("n-"+id).textContent=n==null?"":n}
 
-  function kind(t, u) {
-    t = String(t || '').toLowerCase(); u = String(u || '');
-    if (t.indexOf('char') >= 0) return 'character';
-    if (t.indexOf('video') >= 0 || /\.(mp4|webm|mov)(\?|$)/i.test(u)) return 'video';
-    return 'picture';
-  }
+/* ---- carry into Studios (same localStorage the Studios pages read: static/js/pf_carry.js) ---- */
+const CARRY="pf_carry_v1";
+function carry(){try{return JSON.parse(localStorage.getItem(CARRY)||"null")||{}}catch(e){return {}}}
+function sendTo(mode,{prompt,ref}){const c=carry();const out={prompt:typeof c.prompt==="string"?c.prompt:"",refs:Array.isArray(c.refs)?c.refs.filter(u=>/^https?:/.test(u)):[]};
+ if(typeof prompt==="string")out.prompt=prompt;
+ if(ref){out.refs=out.refs.filter(u=>u!==ref);out.refs.push(ref);out.refs=out.refs.slice(-4)}
+ try{localStorage.setItem(CARRY,JSON.stringify(out))}catch(e){}
+ location.href="/studios/all#"+mode}
+async function copy(text){try{await navigator.clipboard.writeText(text);toast("Prompt copied")}catch(e){const a=document.createElement("textarea");a.value=text;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("Prompt copied")}catch(_){}a.remove()}}
+async function download(url,name){try{const r=await fetch(url,{mode:"cors"});if(!r.ok)throw 0;const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name||url.split("/").pop().split("?")[0]||"percfect";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}catch(e){window.open(url,"_blank","noopener")}}
+async function zip(urls){urls=urls.filter(u=>/^https?:/.test(u)).slice(0,80);if(!urls.length)return toast("Nothing to download");toast("Preparing zip…");
+ try{const r=await fetch("/api/my-library/download",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({urls})});if(!r.ok)throw 0;const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="percfect-library.zip";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1500)}catch(e){toast("Couldn't build the zip. Try again.")}}
 
-  function msg(text) {
-    grid.innerHTML = '<p style="grid-column:1/-1; color:var(--text-muted,#94a3b8); padding:1rem 0;">' + text + '</p>';
-  }
+/* ---- Quick Look ---- */
+function ql({urls,video,info,actions}){const m=$("qlm");m.innerHTML="";m.className="media"+(urls.length>1?" multi":"");
+ urls.forEach(u=>{let el;if(video){el=document.createElement("video");el.src=u;el.controls=true;el.autoplay=true;el.loop=true;el.playsInline=true}else{el=document.createElement("img");el.src=u;el.alt=""}m.appendChild(el)});
+ $("qli").textContent=info||"";const a=$("qla");a.innerHTML="";(actions||[]).forEach(([label,fn,pri])=>{const b=document.createElement("button");b.className="btn"+(pri?" pri":"");b.textContent=label;b.onclick=fn;a.appendChild(b)});
+ $("ql").classList.add("on")}
+function closeQl(){$("ql").classList.remove("on");$("qlm").querySelectorAll("video").forEach(v=>{try{v.pause()}catch(e){}});$("qlm").innerHTML=""}
+$("qlx").onclick=closeQl;$("ql").onclick=e=>{if(e.target.id==="ql")closeQl()};document.addEventListener("keydown",e=>{if(e.key==="Escape")closeQl()});
 
-  function showEmpty() {
-    grid.innerHTML = '';
-    if (empty) empty.style.display = 'block';
-  }
+/* ---- data (all existing feeds except /api/my-library/references) ---- */
+async function getJSON(u){const r=await fetch(u,{credentials:"same-origin",headers:{Accept:"application/json"}});if(r.status===401||r.redirected)throw "login";if(!r.ok)throw "http";return r.json()}
+const loads={
+ lib:()=>getJSON("/api/my-library").then(j=>{D.photos=j.photos||[];D.videos=j.videos||[];D.characters=j.characters||[];D.cards=j.cards||[];
+   const seen=new Set();D.recent=[];[...D.photos,...D.videos].sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||""))).forEach(g=>{const p=(g.prompt||"").trim();if(!p||seen.has(p)||/^motion filled background/i.test(p))return;seen.add(p);D.recent.push({prompt_text:p,created_at:g.created_at,from:g.type==="video"?"video":"photo"})});D.recent=D.recent.slice(0,60)})
+   .catch(e=>{D.err.lib=e;D.photos=D.videos=D.characters=D.cards=D.recent=[]}),
+ models:()=>getJSON("/api/3d/characters").then(j=>{D.models=j.characters||[]}).catch(e=>{D.err.models=e;D.models=[]}),
+ saved:()=>getJSON("/api/saved-prompts/list").then(j=>{D.saved=j.prompts||[]}).catch(e=>{D.err.saved=e;D.saved=[]}),
+ refs:()=>getJSON("/api/my-library/references").then(j=>{D.refs=j.references||[];D.err.refsNote=j.note}).catch(e=>{D.err.refs=e;D.refs=[]})};
+function centerTab(){const on=document.querySelector("#tabs button.on"),bar=$("tabs");if(on&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft+=on.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-on.offsetWidth)/2}
+function counts(){count("photos",D.photos&&D.photos.length);count("videos",D.videos&&D.videos.length);count("characters",D.characters&&D.characters.length);count("cards",D.cards&&D.cards.length);
+ count("models",D.models&&D.models.length);count("prompts",D.saved&&D.recent?D.saved.length+D.recent.length:null);count("refs",D.refs&&D.refs.length);centerTab()}
 
-  function lightbox(url, isVideo) {
-    if (!url) return;
-    var ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,.92); display:flex; align-items:center; justify-content:center; padding:24px; cursor:zoom-out;';
-    var m;
-    if (isVideo) { m = document.createElement('video'); m.src = url; m.controls = true; m.autoplay = true; m.loop = true; m.playsInline = true; }
-    else { m = document.createElement('img'); m.src = url; m.alt = ''; }
-    m.style.cssText = 'max-width:100%; max-height:100%; border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,.6);';
-    m.addEventListener('click', function (e) { e.stopPropagation(); });
-    ov.appendChild(m);
-    function close() { try { if (isVideo) m.pause(); } catch (e) {} ov.remove(); document.removeEventListener('keydown', onKey); }
-    function onKey(e) { if (e.key === 'Escape') close(); }
-    ov.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    document.body.appendChild(ov);
-  }
-
-  function render(rows) {
-    var items = (Array.isArray(rows) ? rows : []).filter(function (g) {
-      var u = g.output_url || g.preview_url || '';
-      return u && /^https?:|^\//.test(u) && !/pending|failed/.test(String(g.type || ''));
-    });
-    if (!items.length) { showEmpty(); return; }
-    if (empty) empty.style.display = 'none';
-    grid.innerHTML = '';
-    items.forEach(function (g) {
-      var u = g.output_url || g.preview_url, k = kind(g.type, u);
-      var cell = document.createElement('div');
-      cell.className = 'gallery-item';
-      cell.style.cursor = 'zoom-in';
-      cell.title = g.prompt || '';
-      var media;
-      if (k === 'video') {
-        media = document.createElement('video');
-        media.src = u; media.muted = true; media.preload = 'metadata'; media.playsInline = true;
-      } else {
-        media = document.createElement('img');
-        media.src = g.preview_url || u; media.loading = 'lazy'; media.alt = '';
-      }
-      var badge = document.createElement('span');
-      badge.className = 'type-badge';
-      badge.textContent = k;
-      cell.appendChild(media); cell.appendChild(badge);
-      cell.addEventListener('click', function () { lightbox(g.output_url || u, k === 'video'); });
-      grid.appendChild(cell);
-    });
-  }
-
-  msg('Loading your library…');
-  fetch('/percfectstudios/library', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-    .then(function (r) {
-      if (r.status === 401 || r.redirected) throw 'login';
-      return r.json();
-    })
-    .then(render)
-    .catch(function (e) {
-      if (e === 'login') {
-        msg('<a href="/login?next=/library" style="color:var(--accent-2,#c084fc);">Log in</a> to see your library.');
-      } else {
-        msg('Couldn’t load your library right now — refresh to try again.');
-      }
-    });
-})();
-</script>
-{% endblock %}
+/* ---- renderers ---- */
+function empty(title,body){return `<div class="empty"><b>${esc(title)}</b>${body}</div>`}
+function tileGrid(items,make,cls){const g=document.createElement("div");g.className="grid";items.forEach((it,i)=>g.appendChild(make(it,i)));return g}
+function tile(html,cls){const d=document.createElement("div");d.className="tile "+(cls||"");d.tabIndex=0;d.innerHTML=html;return d}
+function bindActs(el){el.querySelectorAll("[data-act]").forEach(b=>b.addEventListener("click",e=>e.stopPropagation()))}
+function render(){const p=$("pane"),acts=$("baracts");p.innerHTML="";acts.innerHTML="";$("hint").textContent=T[tab].hint;
+ if(D.err.lib==="login"){p.innerHTML=empty("Log in to see your library",'<a class="btn pri" style="margin-top:10px" href="/login?next=/library">Log in</a>');return}
+ const need={photos:"photos",videos:"videos",characters:"characters",cards:"cards",models:"models",prompts:"saved",refs:"refs"}[tab];
+ if(D[need]==null||(tab==="prompts"&&D.recent==null)){p.innerHTML=empty("Loading…","");return}
+ const addZip=urls=>{if(!urls.length)return;const b=document.createElement("button");b.className="btn";b.textContent="⬇ Download all (zip)";b.onclick=()=>zip(urls);acts.appendChild(b)};
+ const goBtn=(label,href)=>{const a=document.createElement("a");a.className="btn pri";a.textContent=label;a.href=href;acts.appendChild(a)};
+ if(tab==="photos"){goBtn("+ New picture","/studios/all#pictures");
+  if(!D.photos.length){p.innerHTML=empty("No photos yet","Make one in Studios → Pictures and it shows up here.");return}
+  addZip(D.photos.map(x=>x.url));
+  p.appendChild(tileGrid(D.photos,x=>{const t=tile(`<img loading="lazy" src="${esc(x.thumb||x.url)}" alt=""><div class="acts"><button class="mini pri" data-act>Use as ref</button><button class="mini" data-act>⬇</button></div><div class="cap"><span></span><small>${esc(when(x.created_at))}</small></div>`);
+   const [u,dl]=t.querySelectorAll("[data-act]");bindActs(t);u.onclick=()=>sendTo("pictures",{ref:x.url});dl.onclick=()=>download(x.url);
+   t.onclick=()=>ql({urls:[x.url],info:x.prompt,actions:[["Use as reference in Pictures",()=>sendTo("pictures",{ref:x.url}),1],["Use in Videos",()=>sendTo("videos",{ref:x.url})],["Copy prompt",()=>copy(x.prompt||"")],["⬇ Download",()=>download(x.url)]]});return t}));return}
+ if(tab==="videos"){goBtn("+ New video","/studios/all#videos");
+  if(!D.videos.length){p.innerHTML=empty("No videos yet","Make one in Studios → Videos and it shows up here.");return}
+  addZip(D.videos.map(x=>x.url));
+  p.appendChild(tileGrid(D.videos,x=>{const media=x.thumb?`<img loading="lazy" src="${esc(x.thumb)}" alt="">`:`<video muted preload="metadata" playsinline src="${esc(x.url)}#t=0.1"></video>`;
+   const t=tile(`${media}<span class="play">▶</span><div class="acts"><button class="mini" data-act>⬇</button></div><div class="cap"><span></span><small>${esc(when(x.created_at))}</small></div>`);
+   const [dl]=t.querySelectorAll("[data-act]");bindActs(t);dl.onclick=()=>download(x.url);
+   t.onclick=()=>ql({urls:[x.url],video:true,info:x.prompt,actions:[["Send prompt to Videos",()=>sendTo("videos",{prompt:x.prompt||""}),1],["Copy prompt",()=>copy(x.prompt||"")],["⬇ Download",()=>download(x.url)]]});return t}));return}
+ if(tab==="characters"){goBtn("+ New character","/studios/all#characters");
+  if(!D.characters.length){p.innerHTML=empty("No characters yet","Build one in Studios → Characters.");return}
+  p.appendChild(tileGrid(D.characters,x=>{const img=x.thumb||x.primary_image_url||(x.images||[])[0]||"";
+   const t=tile(`${img?`<img loading="lazy" src="${esc(img)}" alt="">`:""}${x.spin_video_url?'<span class="play" title="Has 360 spin">360</span>':""}<div class="acts"><button class="mini pri" data-act>Use as ref</button></div><div class="cap"><span>${esc(x.name||"Character")}</span><small>${(x.images||[]).length||1} shots</small></div>`);
+   const [u]=t.querySelectorAll("[data-act]");bindActs(t);u.onclick=()=>img&&sendTo("pictures",{ref:img});
+   const shots=(x.images&&x.images.length?x.images:[img]).filter(Boolean);
+   t.onclick=()=>ql({urls:shots,info:x.name||"",actions:[...(x.spin_video_url?[["▶ 360 spin",()=>ql({urls:[x.spin_video_url],video:true,info:(x.name||"")+" · 360 spin",actions:[["⬇ Download spin",()=>download(x.spin_video_url)]]})]]:[]),["Use as reference in Pictures",()=>img&&sendTo("pictures",{ref:img}),1],["Open Characters",()=>location.href="/studios/all#characters"],["⬇ Download all shots",()=>zip(shots)]]});return t}));return}
+ if(tab==="cards"){
+  if(!D.cards.length){p.innerHTML=empty("No cards yet","Trading cards appear here once card art is made for one of your characters.");return}
+  addZip(D.cards.map(x=>x.url));
+  p.appendChild(tileGrid(D.cards,x=>{const t=tile(`<img loading="lazy" src="${esc(x.thumb||x.url)}" alt=""><div class="acts"><button class="mini" data-act>⬇</button></div><div class="cap"><span>${esc(x.name)}</span><small>${x.serial?"#"+esc(x.serial)+" · ":""}Lv ${esc(x.level||1)}</small></div>`,"card");
+   const [dl]=t.querySelectorAll("[data-act]");bindActs(t);dl.onclick=()=>download(x.url);
+   t.onclick=()=>ql({urls:[x.url],info:`${x.name}${x.serial?" · #"+x.serial:""} · Level ${x.level||1} · ${x.xp||0} XP`,actions:[["⬇ Download",()=>download(x.url),1]]});return t}));return}
+ if(tab==="models"){goBtn("Open 3D","/studios/3d");
+  if(!D.models.length){p.innerHTML=empty("No 3D models yet","Turn a 4-angle character into a 3D body from the 3D page.");return}
+  p.appendChild(tileGrid(D.models,x=>{const u=x.glb_url||x.url||"";const t=tile(`<div class="cube">🧊</div><div class="cap"><span>${esc(x.name||"3D body")}</span><small>${esc(when(x.created_at))}</small></div><div class="acts" style="opacity:1"><button class="mini" data-act>⬇ GLB</button></div>`,"model");
+   const [dl]=t.querySelectorAll("[data-act]");bindActs(t);dl.onclick=()=>u&&download(u,(x.name||"model")+".glb");t.onclick=()=>location.href="/studios/3d";t.style.cursor="pointer";return t}));return}
+ if(tab==="prompts"){
+  const row=(x,saved)=>{const d=document.createElement("div");d.className="prow";const txt=x.prompt_text||"";
+   d.innerHTML=`<div style="flex:1"><div class="txt">${esc(txt)}</div><div class="meta">${saved?"Saved":"Used in "+esc(x.from)}${x.created_at?" · "+esc(when(x.created_at)):""}</div></div><div class="pacts"><button class="btn">Copy</button><button class="btn pri">→ Pictures</button><button class="btn">→ Videos</button></div>`;
+   const [c,p1,v1]=d.querySelectorAll("button");c.onclick=()=>copy(txt);p1.onclick=()=>sendTo("pictures",{prompt:txt});v1.onclick=()=>sendTo("videos",{prompt:txt});return d};
+  const h1=document.createElement("h3");h1.className="sub";h1.textContent="SAVED PROMPTS";p.appendChild(h1);
+  const l1=document.createElement("div");l1.className="list";if(D.saved.length)D.saved.forEach(x=>l1.appendChild(row(x,true)));else l1.innerHTML=empty("No saved prompts yet","Save one with the save button under any Studios prompt box.");p.appendChild(l1);
+  const h2=document.createElement("h3");h2.className="sub";h2.textContent="RECENT PROMPTS FROM YOUR GENERATIONS";p.appendChild(h2);
+  const l2=document.createElement("div");l2.className="list";if(D.recent.length)D.recent.forEach(x=>l2.appendChild(row(x,false)));else l2.innerHTML=empty("No recent prompts","Prompts from your photos and videos show up here.");p.appendChild(l2);return}
+ if(tab==="refs"){
+  if(!D.refs.length){p.innerHTML=empty("No reference photos yet","Reference photos you upload in Pictures, Videos or Characters show up here after you generate with them. Older uploads may not be listed.");return}
+  addZip(D.refs.map(x=>x.url));
+  p.appendChild(tileGrid(D.refs,x=>{const t=tile(`<img loading="lazy" src="${esc(x.url)}" alt=""><div class="acts"><button class="mini pri" data-act>Use in Pictures</button><button class="mini" data-act>Use in Videos</button></div><div class="cap"><span style="text-transform:capitalize">${esc(x.used_in)}</span><small>${esc(when(x.used_at))}</small></div>`);
+   const [a,b]=t.querySelectorAll("[data-act]");bindActs(t);a.onclick=()=>sendTo("pictures",{ref:x.url});b.onclick=()=>sendTo("videos",{ref:x.url});
+   t.onclick=()=>ql({urls:[x.url],info:"Used in "+x.used_in+(x.used_at?" · "+when(x.used_at):""),actions:[["Use in Pictures",()=>sendTo("pictures",{ref:x.url}),1],["Use in Videos",()=>sendTo("videos",{ref:x.url})],["⬇ Download",()=>download(x.url)]]});return t}));return}
+}
+function show(t){tab=t;document.body.dataset.t=t;$("title").textContent=T[t].t;$("tag").textContent=T[t].tag;
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));centerTab();render();try{history.replaceState(null,"","#"+t)}catch(e){}}
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b)show(b.dataset.t)};
+const nav=$("nav");$("logoBtn").onclick=e=>{e.stopPropagation();nav.classList.toggle("open")};document.addEventListener("click",()=>nav.classList.remove("open"));
+async function credits(){try{const r=await fetch("/api/user-credits",{credentials:"same-origin"});if(r.ok){const j=await r.json();$("cr").textContent=Number(j.credits||0).toLocaleString()}}catch(e){}}
+const start=location.hash.slice(1);show(T[start]?start:"photos");credits();document.fonts&&document.fonts.ready.then(centerTab);
+Object.values(loads).forEach(f=>f().then(()=>{counts();render()}));
+}
+</script></body></html>

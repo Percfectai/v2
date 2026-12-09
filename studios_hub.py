@@ -497,6 +497,71 @@ def library_page():
     return render_template("library_page.html")
 
 
+# Library → References tab. Read-only. Reference photos are not saved anywhere
+# on their own; the only history is the job payload each Pictures / Videos /
+# Characters generate wrote to generation_jobs (refs already rehosted to https).
+# Spicy jobs (payload "_spicy") are skipped: nothing spicy is shown on this site.
+_REF_KIND_LABEL = {
+    "image": "photos", "batch": "photos", "video": "videos", "extend": "videos",
+    "character_one": "characters", "character_pack": "characters",
+    "character_precision_seed": "characters",
+}
+
+
+def _refs_from_job_rows(rows) -> list:
+    """Unique https reference URLs from job payloads, newest first."""
+    out, seen = [], set()
+    for row in rows or []:
+        payload = row.get("payload") or {}
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except Exception:
+                payload = {}
+        if not isinstance(payload, dict) or payload.get("_spicy"):
+            continue
+        kind = str(row.get("kind") or "")
+        if "spicy" in kind.lower():
+            continue
+        urls = []
+        for key in ("source_images", "reference_images"):
+            v = payload.get(key)
+            if isinstance(v, list):
+                urls.extend(v)
+        for key in ("source_image", "image_url"):
+            urls.append(payload.get(key))
+        for u in urls:
+            if not isinstance(u, str) or not u.startswith(("http://", "https://")) or u in seen:
+                continue
+            seen.add(u)
+            out.append({
+                "url": u,
+                "used_in": _REF_KIND_LABEL.get(kind, "photos"),
+                "used_at": row.get("created_at"),
+            })
+    return out
+
+
+@bp.route("/api/my-library/references", methods=["GET"])
+@login_required
+def library_references():
+    """Reference photos this user uploaded, from their generation_jobs history."""
+    try:
+        res = (
+            supabase.table("generation_jobs")
+            .select("kind,payload,created_at")
+            .eq("user_id", current_user.id)
+            .order("created_at", desc=True)
+            .limit(300)
+            .execute()
+        )
+    except Exception:
+        current_app.logger.exception("library references query failed")
+        return jsonify({"references": [], "note": "unavailable"})
+    refs = _refs_from_job_rows(res.data or [])[:120]
+    return jsonify({"references": refs, "count": len(refs)})
+
+
 @bp.route("/api/my-library/download", methods=["POST"])
 @login_required
 def library_download_selected():
