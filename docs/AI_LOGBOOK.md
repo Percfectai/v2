@@ -53,7 +53,11 @@ Notes for the builder (facts found on `main` 2026-12-08, not decisions):
 
 1. **Read before you start.** Read [../AGENTS.md](../AGENTS.md), the Generation providers section above, then at least the **latest 20 entries** below (and every entry for the lane you are touching). Also run `git log --oneline -15` — someone may have pushed since the last entry.
 2. **Log every change, in the same push.** One dated entry per change you push or open as a PR (code, config, Render env, Supabase SQL, docs), in the same commit or PR as the change. Also log any fact Nick tells you (prices, providers, rules) so the next agent knows it.
-3. **Newest at the top.** Add your entry directly under `## Entries`
+3. **Newest at the top.** Add your entry directly under `## 2026-12-09 (agent log) — Agent action log added
+
+New file `docs/AGENT_LOG.md`: one line per agent action (time, action, commit/PR, who approved). Backfilled the reverts and PRs #68–#71 from git history. Code is unchanged.
+
+## Entries`
 **2026-12-08** — **Percfect Studios + site header + Spicy Characters** (owner-approved):
 - `/studios/all` Percfect Studios: Pictures · Videos · Characters in one page (`templates/studio_all.html`); each mode is the full existing studio page in `?embed=<mode>` (base.html hides header/footer, adds `static/css/percfect-studios-skin.css`). One credits chip; Login / Create account when logged out.
 - Site header (`partials/site_header.html`, `static/js/site_header.js`, `site_header.css`) matches: credits + gold Re-Up, or Create account + Login. Crown library button on every page opens the last 10 creations (`static/js/pf_library_tray.js`, reads `/percfectstudios/library`; never inside an iframe).
