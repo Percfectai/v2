@@ -6,10 +6,11 @@ Read in this order (every session, no exceptions):
 
 1. **This file** (rules, test, deploy).
 2. **[docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md): the Generation providers section at the top, then the latest 20 entries** (and every entry for your lane). Then `git log --oneline -15`. Others push to `main` daily; the logbook is how you stay current.
-3. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
-4. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
-5. [README.md](README.md): the human overview (stack, setup, env var names).
-6. Only the files for the lane you were asked to change. [archive/handoffs/](archive/handoffs/README.md) only for history and long specs.
+3. **[docs/SPICY_SITES.md](docs/SPICY_SITES.md)** before touching anything Spicy, credits, or pornvault.si: how percfectai.com and pornvault.si split the work and share one credit balance.
+4. [docs/NAVIGATION.md](docs/NAVIGATION.md): where each feature lives (files, routes, templates, JS, tables, env vars) and the known landmines.
+5. [docs/ROUTES.md](docs/ROUTES.md): every URL → file:line, generated from the live app.
+6. [README.md](README.md): the human overview (stack, setup, env var names).
+7. Only the files for the lane you were asked to change. [archive/handoffs/](archive/handoffs/README.md) only for history and long specs.
 
 **When you finish, add an entry at the top of [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md)** (template and rules are at the top of that file): date/time ET, agent, lane, what and why, files, commit/PR, status, how you tested, and anything Nick must do. If it is not logged, it did not happen.
 
