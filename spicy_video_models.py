@@ -17,16 +17,10 @@ from __future__ import annotations
 
 # (tier id in VIDEO_TIER_MODELS, tier number, owner's code shown on the button, full name (tooltip only), note or "")
 VIDEO_TIER_LAYOUT = [
-    # Grouping and order set by the owner 2026-12-06. Tier ids are stable keys (saved browser picks, the
-    # server allow-list); only the tier number and the order here decide where a button shows.
-    ("t3_lora", 1, "LX", "LTX 2.3 Spicy LoRA", "Up to 20 seconds. One photo."),
-    ("t3_low", 1, "LX2", "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
-    ("t3_high", 1, "MH3", "MiniMax H3 Spicy", "Up to 15 seconds."),
-    ("t1_high", 2, "SD2.5", "Seedance 2.5 Spicy", ""),
-    ("t2_low", 2, "SD2", "Seedance 2.0 Mini Spicy", "Up to 720p."),
-    ("t2_pv2", 2, "PV2", "P-Video 2 Pro", "5 to 15 seconds, up to 768p, with sound. Needs a prompt."),
-    ("t2_high", 3, "W3", "Wan 3.0 Spicy", ""),
-    ("t1_low", 3, "W27", "Wan 2.7 Spicy", "Needs a prompt. Starts at 720p."),
+    # Owner 2026-12-11: three tiers only.
+    ("t3_lora", 1, "T1", "LTX 2.3 Spicy", "Up to 20 seconds. One photo."),
+    ("t3_high", 2, "T2", "MiniMax H3 Spicy", "Up to 15 seconds."),
+    ("t2_high", 3, "T3", "Wan 3.0 Spicy", ""),
 ]
 
 
