@@ -7,6 +7,7 @@ import os
 import re
 import uuid
 import datetime
+import secrets
 import json
 import base64
 import requests
@@ -651,3 +652,59 @@ def logout():
 
 
 
+
+
+# ---- Stay logged in between percfectai.com and pornvault.si ----
+# One-time passes in the shared Supabase table sso_passes (same users table on both
+# sites). A pass works once, for one account, for 2 minutes.
+_PV_SITE = "https://pornvault.si"
+
+
+def _safe_next(nxt: str, default: str = "/") -> str:
+    nxt = (nxt or "").strip()
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else default
+
+
+def _take_pass(pass_id: str, target: str):
+    if not pass_id or len(pass_id) > 100:
+        return None
+    try:
+        row = (supabase.table("sso_passes").select("user_id, created_at")
+               .eq("pass", pass_id).eq("target", target).limit(1).execute().data or [None])[0]
+        supabase.table("sso_passes").delete().eq("pass", pass_id).execute()
+    except Exception:
+        return None
+    if not row:
+        return None
+    made = datetime.datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+    if (datetime.datetime.now(datetime.timezone.utc) - made).total_seconds() > 120:
+        return None
+    return row["user_id"]
+
+
+@bp.route("/sso/pv")
+def sso_from_pornvault():
+    """Arriving from pornvault.si already logged in there."""
+    nxt = _safe_next(request.args.get("next", ""))
+    uid = _take_pass(request.args.get("pass", ""), "percfectai")
+    if uid and not (current_user.is_authenticated and str(current_user.id) == str(uid)):
+        res = supabase.table("users").select("*").eq("id", uid).limit(1).execute()
+        if res.data:
+            login_user(User(res.data[0]), remember=True)
+    return redirect(nxt)
+
+
+@bp.route("/go/pornvault")
+def go_pornvault():
+    """Going to pornvault.si: carry the login across."""
+    from urllib.parse import quote
+    nxt = _safe_next(request.args.get("next", ""), "/photos/")
+    if not current_user.is_authenticated:
+        return redirect(_PV_SITE + nxt)
+    pass_id = secrets.token_urlsafe(32)
+    try:
+        supabase.table("sso_passes").insert(
+            {"pass": pass_id, "user_id": current_user.id, "target": "pornvault"}).execute()
+    except Exception:
+        return redirect(_PV_SITE + nxt)
+    return redirect(f"{_PV_SITE}/?sso={pass_id}&next={quote(nxt)}")
