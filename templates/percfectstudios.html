@@ -1515,7 +1515,7 @@ let _extendSec = 6;
 window._duration = 6;
 window._extendSec = 6;
 function videoCreditCost(secs) {
-  const s = Math.max(1, Math.min(30, parseInt(secs, 10) || 6));
+  const s = Math.max(1, Math.min(60, parseInt(secs, 10) || 6));
   const n = (typeof videoRefCount === 'function') ? videoRefCount() : 0;
   const rate = n >= 2 ? VIDEO_REF_RATE : VIDEO_RATE;
   return s * rate;
@@ -3517,7 +3517,7 @@ function showError(panel, msg) {
 function pfDurRange() {
   const spicy = document.body.classList.contains('spicy-mode');
   const r = spicy ? (window.pfVidRange || [3, 30]) : [3, 15];
-  const lo = Math.max(1, parseInt(r[0], 10) || 3), hi = Math.min(30, parseInt(r[1], 10) || 30);
+  const lo = Math.max(1, parseInt(r[0], 10) || 3), hi = parseInt(r[1], 10) || 30;
   return [lo, Math.max(lo, hi)];
 }
 function setDuration(chip, secs) {
