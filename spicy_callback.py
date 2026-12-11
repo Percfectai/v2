@@ -165,6 +165,29 @@ def _vault_upload(user_id, task_id, kind, raw_bytes, content_type):
     return path
 
 
+def _vault_thumb(user_id, task_id, ref_links) -> str | None:
+    """Preview picture for a vault video: the first reference photo, saved next to the video.
+    Returns its storage path (the vault site signs it), or None. Never blocks the save."""
+    if not ref_links:
+        return None
+    try:
+        import requests
+        r = requests.get(ref_links[0], timeout=30)
+        r.raise_for_status()
+        ctype = (r.headers.get("Content-Type") or "image/jpeg").lower().split(";")[0].strip()
+        if not ctype.startswith("image/"):
+            return None
+        ext = {"image/png": "png", "image/webp": "webp"}.get(ctype, "jpg")
+        path = f"{int(user_id)}/{task_id}_thumb.{ext}"
+        _vault_client().storage.from_(VAULT_BUCKET).upload(
+            path, r.content, file_options={"content-type": ctype, "upsert": "true"}
+        )
+        return path
+    except Exception:
+        log.exception("vault preview picture failed for task %s (video is stored)", task_id)
+        return None
+
+
 def _update(sb, task_id, fields: dict) -> None:
     fields = dict(fields)
     if fields.get("status") in ("ready", "failed"):
@@ -229,6 +252,8 @@ def spicy_callback():
         _fail(sb, task_id, row, f"asset download failed: {e}")
         return {"ok": True, "error": "download failed"}, 200
 
+    # The task row holds the reference photo links until the line below overwrites them.
+    ref_links = [u for u in str(row.get("storage_path") or "").split(",") if u.startswith("https://")]
     try:
         storage_path = _vault_upload(user_id, task_id, kind, body, ctype)
     except Exception as e:
@@ -242,12 +267,14 @@ def spicy_callback():
     # the vault site returns this row to the user's browser.
     try:
         title = "PercfectAI video" if kind == "video" else "PercfectAI image"
+        thumb = _vault_thumb(user_id, task_id, ref_links) if kind == "video" else None
         sb.table(VAULT_TABLE).insert([{
             "user_id": user_id,
             "title": title,
             "prompt": row.get("prompt") or None,
             "media_type": "video" if kind == "video" else "image",
             "storage_path": storage_path,
+            "thumbnail_url": thumb,
             "collection": "PercfectAI",
             "tags": ["percfectai"],
             "source_app": "percfectai",

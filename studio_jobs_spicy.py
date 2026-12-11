@@ -674,6 +674,9 @@ def run_spicy_video(user_id, payload: dict) -> dict:
         raise SpicyUserError("One of your reference photos couldn't be read. Please re-add it and try again. You were not charged.")
     if len(refs) > VIDEO_R2V_REF_LIMIT:
         raise SpicyUserError(f"Videos take up to {VIDEO_R2V_REF_LIMIT} reference photos. Remove {len(refs) - VIDEO_R2V_REF_LIMIT} and try again. You were not charged.")
+    # Carry the prepared (signed) refs on the payload so the task row stores those links,
+    # not base64. The callback uses the first one as the video's preview picture in the vault.
+    payload = {**payload, "image_urls": refs, "image_url": refs[0]}
     q = video_quote(len(refs), payload.get("duration_seconds"), payload.get("resolution"),
                     tier_id=payload.get("tier_id"))
     if VIDEO_MODELS[q["model"]].get("requires_prompt") and not prompt:
