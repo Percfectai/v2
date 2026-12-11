@@ -28,6 +28,14 @@
 
 ---
 
+## 2026-12-09 (late) — Fit the free Render plan (512 MB)
+
+- OOM-killed 2026-12-08 20:07; idle 250–350 MB because gunicorn ran 2 workers (~140 MB each).
+- Now 1 worker × 12 threads (site is I/O-bound) and STUDIO_MAX_CONCURRENT_JOBS 8→4. Local test, 30 parallel requests: 161 MB vs 292 MB before.
+- No --max-requests: recycling the only worker would kill in-flight inline generations.
+
+---
+
 ## Generation providers — read this before touching any photo or video code
 
 These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.
