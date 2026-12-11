@@ -1,11 +1,1337 @@
-{% extends "base.html" %}
-{% block title %}Percfect Posts — Percfect Studios{% endblock %}
-{% block content %}
-<div id="posts-app">
-    <!-- STUB: Restore from Posts handoff -->
-    <h1>Percfect Posts</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Percfect Posts</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+/* ── Tokens ─────────────────────────────────────────── */
+:root {
+  /* Deep base — not flat black-gray only */
+  --bg:        #07060c;
+  --bg-2:      #100e18;
+  --bg-3:      #181522;
+  --border:    #2a2438;
+  --border-2:  #3a3350;
+  /* Brand still violet, but pages can override with themes */
+  --accent:    #a855f7;
+  --accent-2:  #c084fc;
+  --accent-3:  #e9d5ff;
+  --text:      #faf5ff;
+  --text-muted:#a89bc4;
+  --success:   #34d399;
+  --danger:    #fb7185;
+  --font-main: 'Inter', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+  --radius:    14px;
+  --radius-lg: 22px;
+  /* Multi-hue spectrum — use on studio pages so nothing is one purple wash */
+  --hue-amber:  #fbbf24;
+  --hue-orange: #fb923c;
+  --hue-rose:   #f43f5e;
+  --hue-cyan:   #22d3ee;
+  --hue-mint:   #34d399;
+  --hue-sand:   #e8c48a;
+  --hue-stone:  #c4b5a0;
+  --hue-bronze: #d4a056;
+  --grad-brand: linear-gradient(135deg, #a855f7 0%, #ec4899 55%, #fb923c 100%);
+  --grad-arena: linear-gradient(135deg, #e8a54b 0%, #c45c2a 45%, #8b2942 100%);
+  --mesh:
+    radial-gradient(ellipse 70% 45% at 12% -8%, rgba(168, 85, 247, 0.22), transparent 55%),
+    radial-gradient(ellipse 55% 40% at 92% 0%, rgba(236, 72, 153, 0.12), transparent 50%),
+    radial-gradient(ellipse 50% 35% at 50% 100%, rgba(34, 211, 238, 0.08), transparent 55%);
+  --theme-soft: rgba(168, 85, 247, 0.12);
+}
+
+/* Arena = Colosseum: sand, stone, bronze, blood-ember — not purple chrome */
+body.theme-arena {
+  --bg: #0c0907;
+  --bg-2: #16110d;
+  --bg-3: #221a14;
+  --border: #3d2e22;
+  --border-2: #5c4330;
+  --accent: #e8a54b;
+  --accent-2: #f0c674;
+  --accent-3: #f5e0b8;
+  --text: #fff6ea;
+  --text-muted: #b8a08a;
+  --theme-soft: rgba(232, 165, 75, 0.14);
+  --mesh:
+    radial-gradient(ellipse 80% 50% at 50% -15%, rgba(232, 165, 75, 0.18), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 0% 80%, rgba(139, 41, 66, 0.2), transparent 50%),
+    radial-gradient(ellipse 50% 35% at 100% 60%, rgba(196, 92, 42, 0.12), transparent 50%);
+}
+
+/* Photos = cool cyan/violet; Videos = rose/ember; Characters = magenta */
+body.theme-photos {
+  --accent: #38bdf8; --accent-2: #7dd3fc; --accent-3: #e0f2fe;
+  --theme-soft: rgba(56, 189, 248, 0.12);
+}
+body.theme-videos {
+  --accent: #f43f5e; --accent-2: #fb7185; --accent-3: #fecdd3;
+  --theme-soft: rgba(244, 63, 94, 0.12);
+}
+body.theme-characters {
+  --accent: #ec4899; --accent-2: #f472b6; --accent-3: #fbcfe8;
+  --theme-soft: rgba(236, 72, 153, 0.12);
+}
+body.theme-motion {
+  --accent: #34d399; --accent-2: #6ee7b7; --accent-3: #d1fae5;
+  --theme-soft: rgba(52, 211, 153, 0.14);
+  --mesh:
+    radial-gradient(ellipse 70% 45% at 15% -10%, rgba(52, 211, 153, 0.2), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(34, 211, 238, 0.12), transparent 50%);
+}
+
+/* ── Reset ──────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  background-color: var(--bg);
+  background-image: var(--mesh);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: var(--font-main);
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a { color: var(--accent-2); }
+a:hover { color: var(--accent-3); }
+
+/* ── Navbar ─────────────────────────────────────────── */
+.navbar {
+  background: rgba(5,5,8,0.88) !important;
+  backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--border) !important;
+  padding: 0.85rem 0;
+  position: sticky; top: 0; z-index: 100;
+}
+
+.navbar-brand {
+  font-family: var(--font-mono);
+  font-size: 1.1rem; font-weight: 700;
+  color: var(--text) !important;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+}
+.navbar-brand img {
+  height: 36px;
+  width: auto;
+  display: block;
+  max-width: 180px;
+  object-fit: contain;
+}
+.brand-accent { color: var(--accent-2); }
+
+.nav-link { color: var(--text-muted) !important; font-size: 0.875rem; transition: color 0.2s; padding: 0.4rem 0.75rem !important; }
+.nav-link:hover { color: var(--text) !important; }
+
+.navbar-toggler { border: 1px solid var(--border-2); border-radius: 10px; padding: 0.4rem 0.65rem; }
+.navbar-toggler-icon { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath stroke='rgba(244,244,255,0.7)' stroke-width='2' stroke-linecap='round' d='M4 7h22M4 15h22M4 23h22'/%3E%3C/svg%3E"); }
+
+.dropdown-menu {
+  background: var(--bg-3) !important;
+  border: 1px solid var(--border-2) !important;
+  border-radius: var(--radius) !important;
+  padding: 0.5rem !important;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.6) !important;
+}
+.dropdown-item { color: var(--text) !important; border-radius: 10px; padding: 0.65rem 0.9rem !important; font-size: 0.875rem; transition: background 0.15s; }
+.dropdown-item:hover, .dropdown-item:focus { background: var(--theme-soft) !important; }
+.dropdown-item small { color: var(--text-muted) !important; }
+.dropdown-icon { margin-right: 0.5rem; color: var(--accent-2); }
+.dropdown-divider { border-color: var(--border) !important; }
+
+/* ── Buttons ────────────────────────────────────────── */
+.btn-accent {
+  background: var(--accent); color: #fff !important;
+  border: none; border-radius: 12px;
+  padding: 0.55rem 1.4rem; font-weight: 700;
+  font-family: var(--font-main); font-size: 0.875rem;
+  transition: all 0.2s; cursor: pointer; text-decoration: none; display: inline-block;
+}
+.btn-accent:hover { background: var(--accent-2); transform: translateY(-1px); box-shadow: 0 8px 24px var(--theme-soft); color: #fff !important; }
+
+.btn-outline-accent {
+  background: transparent; color: var(--accent-3) !important;
+  border: 1px solid var(--border-2); border-radius: 12px;
+  padding: 0.55rem 1.4rem; font-weight: 600;
+  font-family: var(--font-main); font-size: 0.875rem;
+  transition: all 0.2s; cursor: pointer; text-decoration: none; display: inline-block;
+}
+.btn-outline-accent:hover { border-color: var(--accent); background: var(--theme-soft); color: var(--accent-3) !important; }
+
+.btn-share-x {
+  background: #000 !important; color: #fff !important;
+  border: 1px solid #333 !important; border-radius: 12px;
+  padding: 0.45rem 1rem; font-weight: 600; font-size: 0.8rem;
+  cursor: pointer; text-decoration: none; display: inline-flex;
+  align-items: center; gap: 0.35rem; transition: all 0.2s;
+}
+.btn-share-x:hover { background: #1a1a1a !important; color: #fff !important; transform: translateY(-1px); }
+
+/* ── Cards ──────────────────────────────────────────── */
+.card {
+  background: var(--bg-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg) !important;
+  color: var(--text) !important;
+}
+.card-header { background: transparent !important; border-bottom: 1px solid var(--border) !important; padding: 1.25rem 1.5rem; }
+
+/* ── Forms ──────────────────────────────────────────── */
+.form-control, .form-select {
+  background: var(--bg-3) !important;
+  border: 1px solid var(--border-2) !important;
+  color: var(--text) !important;
+  border-radius: 12px !important;
+  padding: 0.7rem 1rem;
+  font-family: var(--font-main); font-size: 0.9rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.form-control:focus, .form-select:focus {
+  background: var(--bg-3) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(124,92,252,0.18) !important;
+  color: var(--text) !important;
+}
+.form-control::placeholder { color: var(--text-muted) !important; opacity: 1; }
+.form-label { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 0.4rem; font-weight: 600; letter-spacing: 0.02em; }
+textarea.form-control { resize: vertical; min-height: 96px; }
+
+/* ── Credit badge ───────────────────────────────────── */
+.credit-badge {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  background: var(--bg-3); border: 1px solid var(--border-2);
+  border-radius: 99px; padding: 0.35rem 1rem;
+  font-size: 0.8rem; font-family: var(--font-mono);
+  color: var(--text-muted); transition: all 0.2s;
+}
+.credit-badge:hover { border-color: var(--accent); }
+.credit-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); }
+
+/* ── Studio page ────────────────────────────────────── */
+.studio-hero { padding: 3rem 0 2rem; text-align: center; }
+.studio-hero h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; }
+.studio-hero .subtitle { color: var(--text-muted); font-size: 0.95rem; margin-top: 0.5rem; }
+
+.studio-panel {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.75rem; height: 100%;
+  transition: border-color 0.2s;
+}
+.studio-panel:hover { border-color: var(--border-2); }
+
+.panel-label {
+  font-family: var(--font-mono); font-size: 0.72rem;
+  font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--accent-2);
+  margin-bottom: 1.25rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+
+.output-area {
+  background: var(--bg-3); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); min-height: 320px;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; position: relative;
+}
+.output-area img, .output-area video {
+  max-width: 100%; max-height: 500px;
+  border-radius: var(--radius); display: none; object-fit: contain;
+}
+.output-placeholder { text-align: center; color: var(--text-muted); padding: 2rem; }
+.output-placeholder .icon { font-size: 2.5rem; margin-bottom: 0.75rem; opacity: 0.25; display: block; }
+.output-placeholder p { font-size: 0.85rem; opacity: 0.5; margin: 0; }
+
+.spinner-ring {
+  width: 44px; height: 44px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  display: none; position: absolute;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Style chips ────────────────────────────────────── */
+.style-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.style-chip {
+  padding: 0.3rem 0.85rem; border-radius: 99px;
+  border: 1px solid var(--border-2); background: var(--bg-3);
+  color: var(--text-muted); font-size: 0.78rem;
+  cursor: pointer; transition: all 0.15s; user-select: none;
+}
+.style-chip:hover { border-color: var(--accent); color: var(--text); }
+.style-chip.selected, .style-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ── Gallery ────────────────────────────────────────── */
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+.gallery-item {
+  border-radius: var(--radius); overflow: hidden;
+  background: var(--bg-3); border: 1px solid var(--border);
+  aspect-ratio: 1; position: relative;
+  transition: border-color 0.2s, transform 0.2s;
+}
+.gallery-item:hover { border-color: var(--border-2); transform: scale(1.02); }
+.gallery-item img, .gallery-item video { width: 100%; height: 100%; object-fit: cover; }
+.gallery-item .type-badge {
+  position: absolute; top: 0.5rem; right: 0.5rem;
+  background: rgba(0,0,0,0.75); border-radius: 6px;
+  padding: 0.15rem 0.5rem; font-size: 0.68rem;
+  font-family: var(--font-mono); color: var(--accent-3);
+  backdrop-filter: blur(4px);
+}
+
+/* ── Auth ───────────────────────────────────────────── */
+.auth-wrap {
+  min-height: calc(100vh - 120px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 2rem 1rem;
+}
+.auth-card {
+  width: 100%; max-width: 420px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 2.5rem;
+}
+.auth-card h2 { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.04em; margin-bottom: 0.35rem; }
+.auth-card .auth-sub { color: var(--text-muted); font-size: 0.875rem; margin-bottom: 2rem; }
+
+/* ── Pricing ─────────────────────────────────────────── */
+.featured-plan {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent), 0 24px 80px rgba(124,92,252,0.12) !important;
+}
+
+/* ── Dashboard ──────────────────────────────────────── */
+.dash-stat {
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1.75rem;
+  transition: border-color 0.2s;
+}
+.dash-stat:hover { border-color: var(--border-2); }
+.dash-stat .label { color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; font-family: var(--font-mono); margin-bottom: 0.6rem; }
+.dash-stat .value { font-size: 2.5rem; font-weight: 800; font-family: var(--font-mono); color: var(--accent-2); line-height: 1; }
+
+/* ── Alerts ─────────────────────────────────────────── */
+.alert { border-radius: var(--radius) !important; border: none !important; font-size: 0.875rem; }
+.alert-success { background: rgba(52,211,153,0.1) !important; color: var(--success) !important; border: 1px solid rgba(52,211,153,0.2) !important; }
+.alert-danger  { background: rgba(248,113,113,0.1) !important; color: var(--danger) !important;  border: 1px solid rgba(248,113,113,0.2) !important; }
+.alert-info    { background: rgba(124,92,252,0.1) !important;  color: var(--accent-3) !important; border: 1px solid rgba(124,92,252,0.2) !important; }
+.btn-close { filter: invert(1) opacity(0.5); }
+
+/* ── Footer ─────────────────────────────────────────── */
+.footer { border-top: 1px solid var(--border); margin-top: auto; padding: 1.25rem 0 1.5rem; }
+.footer .text-muted { color: var(--text-muted) !important; font-size: 0.75rem; }
+.footer-inner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem 1rem; }
+.footer-links { display:flex; flex-wrap:wrap; gap:.35rem .85rem; align-items:center; justify-content:flex-end; }
+.footer-links a { color: var(--text-muted) !important; text-decoration:none; font-size:0.72rem; font-weight:500; }
+.footer-links a:hover { color: var(--accent-3) !important; }
+.footer-note { font-size:0.68rem; color:var(--text-muted); opacity:.85; max-width:36rem; line-height:1.4; margin:0; text-align:left; }
+@media (max-width: 640px) {
+  .footer-inner { flex-direction:column; align-items:flex-start; }
+  .footer-links { justify-content:flex-start; }
+}
+.pw-rule{font-size:.7rem;padding:.2rem .6rem;border-radius:99px;border:1px solid var(--border-2);background:var(--bg-3);color:var(--text-muted);transition:all .2s;font-family:var(--font-mono)}
+.field-err{display:none;color:var(--danger);font-size:0.78rem;margin-top:0.3rem;}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.shake{animation:shake 0.4s ease;}
+
+/* ── Responsive ─────────────────────────────────────── */
+@media (max-width: 768px) {
+  .studio-panel { padding: 1.25rem; }
+  .studio-hero { padding: 1.75rem 0 1.25rem; }
+  .auth-card { padding: 1.75rem; }
+}
+  </style>
+  <link rel="stylesheet" href="/static/css/characters-front.css?v=cool3" />
+  <link rel="stylesheet" href="/static/css/photos-videos-front.css?v=neon1" />
+  
+</head>
+<body class="theme-posts">
+
+<nav class="navbar navbar-expand-lg">
+  <div class="container">
+    <a class="navbar-brand" href="/" title="PercfectAI">
+      <img src="/static/layouts/percfect-site/home/logo-clear.png" alt="PercfectAI"
+           onerror="this.onerror=null;this.src='/static/assets/brand/logo_percfect_studios.jpg'" />
+    </a>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="navMain">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
+            Studios
+          </a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li>
+              <a class="dropdown-item" href="/percfectstudios">
+                <span class="dropdown-icon">⬡</span>
+                All studios
+                <small class="d-block text-muted">Studios · pick a page</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/percfectstudios/photos">
+                <span class="dropdown-icon">🖼</span>
+                PERCFECT PHOTOS
+                <small class="d-block text-muted">Images · batch · library pictures</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/percfectstudios/videos">
+                <span class="dropdown-icon">🎬</span>
+                PERCFECT VIDEOS
+                <small class="d-block text-muted">Video · animate · extend</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/percfectcharacter">
+                <span class="dropdown-icon">🎭</span>
+                PERCFECT CHARACTERS
+                <small class="d-block text-muted">Build, spin & roster packs</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/trading-cards">
+                <span class="dropdown-icon">🃏</span>
+                PERCFECT CARDS
+                <small class="d-block text-muted">360 on card · save 2/5 cr · Battle Cards</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/battle-cards">
+                <span class="dropdown-icon">⚔</span>
+                BATTLE CARDS
+                <small class="d-block text-muted">Two cards fight · stats drive match</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/character-shop">
+                <span class="dropdown-icon">🛒</span>
+                Premade Characters
+                <small class="d-block text-muted">Buy finished roster ready-to-use</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/percfectcharacter/arena">
+                <span class="dropdown-icon">⚔</span>
+                PERCFECT ARENA
+                <small class="d-block text-muted">Scenes · dual cast · actions</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/percfectmotion">
+                <span class="dropdown-icon">🦴</span>
+                PERCFECT MOTION
+                <small class="d-block text-muted">Extract · stage map · layover</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/studios/the-dome">
+                <span class="dropdown-icon">◉</span>
+                THE DOME
+                <small class="d-block text-muted">Living 3D stage · silent booth</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/3d">
+                <span class="dropdown-icon">🧊</span>
+                3D STAGE
+                <small class="d-block text-muted">Three.js board · GLB · world grid</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/percfectposts">
+                <span class="dropdown-icon">📣</span>
+                PERCFECT POSTS
+                <small class="d-block text-muted">One caption · every network · you publish</small>
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="/discord">
+                <span class="dropdown-icon">💬</span>
+                PERCFECT DISCORD
+                <small class="d-block text-muted">Bot · API keys · characters drop in Discord</small>
+              </a>
+            </li>
+          </ul>
+        </li>
+        
+        <li class="nav-item">
+          <a class="nav-link" href="/studios/support">Support</a>
+        </li>
+      </ul>
+
+      <ul class="navbar-nav ms-auto align-items-center">
+        
+          <li class="nav-item me-2">
+            <a class="nav-link" href="/login">Log in</a>
+          </li>
+          <li class="nav-item">
+            <a href="/register" class="btn btn-sm btn-accent">Get started</a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</nav>
+
+
+  
+
+
+
+<div class="pp-wrap">
+  <div class="pp-title-row">
+    <img class="pp-logo-mark" src="/static/assets/brand/crowned-p.png"
+         onerror="this.onerror=null;this.src='/static/assets/brand/percfect_p_crown_512.jpg'"
+         alt="Percfect crown-P logo">
+    <h1 class="pp-title">Percfect Posts</h1>
+    <p class="pp-title-sub">One picture · one caption · every network</p>
+  </div>
+
+  <div class="pp-main">
+    <!-- LEFT: toolbar -->
+    <aside class="pp-col pp-tools glass">
+      <span class="pp-tool-label">Tools</span>
+      <button type="button" class="pp-tool" id="btn-settings"><span class="ic">⚙️</span> Settings &amp; AI keys</button>
+      <button type="button" class="pp-tool" id="btn-vault"><span class="ic">🗂️</span> Vault</button>
+      <button type="button" class="pp-tool" id="btn-more"><span class="ic">⋯</span> More</button>
+      <span class="pp-tool-label">AI</span>
+      <button type="button" class="pp-tool" id="tool-ai"><span class="ic">✨</span> <span id="tool-ai-name">AI</span></button>
+    </aside>
+
+    <!-- CENTER: library → blows up one photo -->
+    <section class="pp-col pp-center glass">
+      <div class="pp-center-head">
+        <span class="pp-label">Your library</span>
+        <div class="pp-filter" id="filter">
+          <button type="button" data-k="all" class="on">All</button>
+          <button type="button" data-k="photo">Photos</button>
+          <button type="button" data-k="video">Videos</button>
+          <button type="button" data-k="character">Characters</button>
+        </div>
+      </div>
+
+      <div class="pp-grid" id="grid"><div class="pp-grid-empty" id="grid-empty">Loading your library…</div></div>
+
+      <div class="pp-big" id="big">
+        <div class="pp-big-stage" id="big-stage" data-crop="4:5">
+          <div class="fill ph-tile" id="big-fill"></div>
+          <div class="pp-safe"></div>
+        </div>
+        <div class="pp-big-bar">
+          <button type="button" class="pp-back" id="big-back">← Back to library</button>
+          <div class="pp-crops" id="crops">
+            <button type="button" data-c="4:5" class="on">4:5</button>
+            <button type="button" data-c="1:1">1:1</button>
+            <button type="button" data-c="9:16">9:16</button>
+            <button type="button" data-c="16:9">16:9</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="pp-carousel-note" id="carousel-note" hidden></p>
+    </section>
+
+    <!-- RIGHT: composer -->
+    <aside class="pp-col pp-compose glass">
+      <div class="pp-field">
+        <div class="pp-field-head"><span class="pp-label">Caption</span>
+          <span class="pp-ai-tag" id="ai-active" title="Change in Settings">AI</span></div>
+        <div class="pp-cap-wrap">
+          <textarea class="pp-caption" id="caption" placeholder="Write a caption… or let AI do it from the image"></textarea>
+          <button type="button" class="pp-wand" data-f="caption" aria-label="AI write or finish caption from the image">✨</button>
+        </div>
+      </div>
+      <div class="pp-field">
+        <div class="pp-field-head"><span class="pp-label">Tags</span></div>
+        <div class="pp-cap-wrap">
+          <textarea class="pp-caption pp-tags" id="tags" placeholder="#tags… or let AI read the image"></textarea>
+          <button type="button" class="pp-wand" data-f="tags" aria-label="AI tags from the image">✨</button>
+        </div>
+      </div>
+      <p class="pp-free" id="plan-line">Free plan · 40 photos, no video. <a href="#" id="free-upg">Upgrade</a></p>
+
+      <span class="pp-label">Post to</span>
+      <div class="pp-nets" id="nets"></div>
+      <button type="button" class="pp-net-more" id="net-more">+ More networks</button>
+
+      <div class="pp-actions">
+        <button type="button" class="pp-sched" id="sched">Schedule</button>
+        <button type="button" class="pp-post" id="post" disabled>Post now</button>
+      </div>
+      <div class="pp-sched-row" id="sched-row"><input type="datetime-local" id="sched-at" aria-label="Schedule date and time"></div>
+      <p class="pp-netcount" id="netcount">Pick a photo + a network</p>
+    </aside>
+  </div>
 </div>
-{% endblock %}
-{% block scripts %}
-<script src="/static/js/percfect_posts.js"></script>
-{% endblock %}
+
+<!-- wand popover -->
+<div class="pp-wandpop glass" id="wandpop" hidden>
+  <div class="wp-head" id="wp-head">AI · reads the image</div>
+  <button type="button" data-a="fresh">✍️ Write from scratch</button>
+  <button type="button" data-a="fill">➕ Finish what I started</button>
+</div>
+
+<!-- scrim + sheets -->
+<div class="pp-scrim" id="scrim" hidden></div>
+
+<aside class="pp-sheet right glass" id="sheet-more">
+  <button type="button" class="close" data-close aria-label="Close">×</button>
+  <h3>More</h3>
+  <div class="pp-group"><span class="pp-label">Create</span>
+    <a href="/studios/picturepercfect"><span>🖼️</span> Watermark &amp; brand</a>
+    <a href="/studios/percfectvideos"><span>🎬</span> Video Studio · 9:16 <span class="pp-badge">PRO</span></a>
+    <a href="/studios/picturepercfect"><span>⬆️</span> Upscale</a>
+    <a href="/studios/percfectphotos"><span>✨</span> Generate new</a></div>
+  <div class="pp-group"><span class="pp-label">Grow</span>
+    <a href="#" id="link-analytics"><span>📊</span> Analytics &amp; history</a>
+    <a href="/buy-credits"><span>⭐</span> Upgrade to Pro <span class="pp-badge">PRO</span></a></div>
+  <div class="pp-group"><span class="pp-label">Tools</span>
+    <a href="#"><span>🧩</span> Chrome web clipper</a>
+    <a href="#"><span>📱</span> Install app (PWA)</a></div>
+</aside>
+
+<aside class="pp-sheet left glass" id="sheet-settings">
+  <button type="button" class="close" data-close aria-label="Close">×</button>
+  <h3>Settings</h3>
+  <div class="pp-group"><span class="pp-label">AI integrations · for captions &amp; tags</span>
+    <div class="ai-row" data-ai="grok"><span class="ai-name">⚡ Grok</span>
+      <input type="password" class="ai-key" placeholder="xAI API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="grok"> Use for writing</label>
+      <span class="ai-plat">★ or use the Percfect platform key (no key of your own needed)</span></div>
+    <div class="ai-row" data-ai="claude"><span class="ai-name">◆ Claude</span>
+      <input type="password" class="ai-key" placeholder="Anthropic API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="claude"> Use for writing</label></div>
+    <div class="ai-row" data-ai="gemini"><span class="ai-name">✦ Gemini</span>
+      <input type="password" class="ai-key" placeholder="Google AI key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="gemini"> Use for writing</label></div>
+    <div class="ai-row" data-ai="openai"><span class="ai-name">○ OpenAI</span>
+      <input type="password" class="ai-key" placeholder="OpenAI API key" autocomplete="off"><button type="button" class="ai-connect">Connect</button>
+      <label class="ai-use"><input type="radio" name="ai-active" value="openai"> Use for writing</label></div>
+    <p class="pp-free" style="margin-top:.2rem">Keys stored encrypted. Used only to write descriptions + tags from your image — never for image generation.</p></div>
+  <div class="pp-group"><span class="pp-label">Accounts &amp; networks</span>
+    <a href="#"><span>🔗</span> Linked social accounts</a>
+    <a href="#"><span>➕</span> Custom networks</a>
+    <a href="#"><span>🔑</span> Extension pairing key</a></div>
+  <div class="pp-group"><span class="pp-label">Defaults</span>
+    <a href="#"><span>📋</span> Per-network templates</a></div>
+</aside>
+
+<!-- Review & post -->
+<div class="pp-review" id="review">
+  <div class="pp-review-box glass">
+    <button type="button" class="close" id="review-close" aria-label="Close">×</button>
+    <h3>Review &amp; post</h3>
+    <p class="pp-review-sub">One template per network — pick the native <b>post type</b>, caption pre-filled. <b>⚡ API</b> posts in a click; the rest open with <b>your login</b> and auto-fill (Playwright).</p>
+    <div id="rv-list"></div>
+    <div class="pp-review-allrow"><span class="rv-note" id="rv-count"></span><button type="button" class="pp-post" id="rv-all" style="flex:0 0 auto">Post to all</button></div>
+  </div>
+</div>
+
+
+
+<footer class="footer mt-auto">
+  <div class="container footer-inner">
+    <div>
+      <div class="text-muted">© 2026 PercfectAI</div>
+      <p class="footer-note">AI images &amp; video are generated via xAI and are <strong>pre-moderated</strong> by that provider. Characters are original fan-art style creations and do <strong>not</strong> represent any real person or specific copyrighted character. Not legal, medical, or financial advice.</p>
+    </div>
+    <nav class="footer-links" aria-label="Legal">
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/disclaimer">Disclaimer</a>
+      <a href="/studios/support">Support</a>
+      <a href="mailto:support@percfectai.com">Email</a>
+    </nav>
+  </div>
+</footer>
+
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- ── Auth Modal ─────────────────────────────────────── -->
+<div class="modal fade" id="authModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+    <div class="modal-content" style="background:var(--bg-2);border:1px solid var(--border-2);border-radius:20px;">
+      <div class="modal-body p-4">
+        <button type="button" class="btn-close" data-bs-dismiss="modal" style="filter:invert(1);opacity:0.5;position:absolute;top:1.25rem;right:1.25rem;"></button>
+
+        <!-- Tab switcher -->
+        <div style="display:flex;background:var(--bg-3);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:1.75rem;">
+          <button id="tab-signup" onclick="switchAuthTab('signup')"
+            style="flex:1;padding:0.5rem;border:none;border-radius:9px;font-family:var(--font-main);font-weight:600;font-size:0.9rem;cursor:pointer;transition:all 0.2s;background:var(--accent);color:#fff;">
+            Sign Up
+          </button>
+          <button id="tab-login" onclick="switchAuthTab('login')"
+            style="flex:1;padding:0.5rem;border:none;border-radius:9px;font-family:var(--font-main);font-weight:600;font-size:0.9rem;cursor:pointer;transition:all 0.2s;background:transparent;color:var(--text-muted);">
+            Log in
+          </button>
+        </div>
+
+        <!-- Sign up form -->
+        <div id="form-signup">
+          <h5 style="font-weight:700;letter-spacing:-0.02em;margin-bottom:0.25rem;">Sign up now</h5>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.25rem;">No credit card needed. You get <strong style="color:var(--accent-3);">10 free credits</strong> instantly — buy more anytime.</p>
+
+          <div class="mb-3">
+            <label class="form-label">Email address</label>
+            <input class="form-control" type="email" id="su-email" placeholder="you@example.com" autocomplete="email" />
+            <div class="field-err" id="err-email"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input class="form-control" id="su-username" placeholder="pick a username" autocomplete="username" />
+            <div class="field-err" id="err-username"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input class="form-control" type="password" id="su-password" placeholder="Min 8 chars, uppercase, number, symbol" autocomplete="new-password" />
+            <div id="pw-rules" style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.3rem;">
+              <span class="pw-rule" id="pr-len">8+ chars</span>
+              <span class="pw-rule" id="pr-upper">A–Z</span>
+              <span class="pw-rule" id="pr-num">0–9</span>
+              <span class="pw-rule" id="pr-sym">!@#...</span>
+            </div>
+            <div class="field-err" id="err-password"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Confirm Password</label>
+            <input class="form-control" type="password" id="su-confirm" placeholder="Re-enter your password" autocomplete="new-password" />
+            <div class="field-err" id="err-confirm"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Date of Birth <span style="color:var(--danger);font-size:0.75rem;">16+</span></label>
+            <input class="form-control" type="date" id="su-birthday" />
+            <div class="field-err" id="err-birthday"></div>
+          </div>
+          <label style="display:flex;gap:0.5rem;align-items:flex-start;margin-bottom:1rem;color:var(--text-muted);font-size:0.8rem;cursor:pointer;">
+            <input type="checkbox" id="su-news" style="margin-top:0.15rem;accent-color:var(--accent);" />
+            <span>Email me about new characters, cards and features. Unsubscribe anytime.</span>
+          </label>
+          <div id="su-error" class="alert alert-danger mb-3" style="display:none;font-size:0.85rem;"></div>
+          <button onclick="submitSignup()" class="btn-accent w-100 py-2" style="border-radius:10px;border:none;cursor:pointer;font-size:0.95rem;" id="su-btn">
+            Create account →
+          </button>
+        </div>
+
+        <!-- Log in form -->
+        <div id="form-login" style="display:none">
+          <h5 style="font-weight:700;letter-spacing:-0.02em;margin-bottom:0.25rem;">Welcome back</h5>
+          <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:1.5rem;">Log in to continue generating</p>
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input class="form-control" id="li-username" placeholder="your username" autocomplete="username" />
+          </div>
+          <div class="mb-4">
+            <label class="form-label">Password</label>
+            <input class="form-control" type="password" id="li-password" placeholder="your password" autocomplete="current-password" />
+          </div>
+          <div id="li-error" class="alert alert-danger mb-3" style="display:none;font-size:0.85rem;"></div>
+          <button onclick="submitLogin()" class="btn-accent w-100 py-2" style="border-radius:10px;border:none;cursor:pointer;font-size:0.95rem;" id="li-btn">
+            Log in →
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function switchAuthTab(tab) {
+    const isSignup = tab === 'signup';
+    document.getElementById('form-signup').style.display = isSignup ? '' : 'none';
+    document.getElementById('form-login').style.display  = isSignup ? 'none' : '';
+    document.getElementById('tab-signup').style.background = isSignup ? 'var(--accent)' : 'transparent';
+    document.getElementById('tab-signup').style.color      = isSignup ? '#fff' : 'var(--text-muted)';
+    document.getElementById('tab-login').style.background  = isSignup ? 'transparent' : 'var(--accent)';
+    document.getElementById('tab-login').style.color       = isSignup ? 'var(--text-muted)' : '#fff';
+  }
+
+  // Field error helpers
+  function fieldErr(id, msg) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = msg;
+    // '.field-err' is display:none in CSS, so '' would fall back to hidden — use 'block'
+    el.style.display = msg ? 'block' : 'none';
+  }
+  function fieldShake(inputId) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    el.style.borderColor = 'var(--danger)';
+    el.classList.add('shake');
+    setTimeout(() => el.classList.remove('shake'), 500);
+  }
+  function clearFieldErr(id) { fieldErr(id, ''); }
+
+  // Clear field errors on input
+  ['su-email','su-username','su-password','su-confirm','su-birthday'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', () => {
+      const errId = 'err-' + id.replace('su-','');
+      clearFieldErr(errId);
+      if (el) el.style.borderColor = '';
+    });
+  });
+
+  // Password rule chip highlighting
+  document.addEventListener('input', function(e) {
+    if (e.target.id !== 'su-password') return;
+    const v = e.target.value;
+    const mark = (id, ok) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.background = ok ? 'rgba(52,211,153,0.15)' : 'var(--bg-3)';
+      el.style.borderColor = ok ? 'rgba(52,211,153,0.4)' : 'var(--border-2)';
+      el.style.color = ok ? 'var(--success)' : 'var(--text-muted)';
+    };
+    mark('pr-len',   v.length >= 8);
+    mark('pr-upper', /[A-Z]/.test(v));
+    mark('pr-num',   /[0-9]/.test(v));
+    mark('pr-sym',   /[^A-Za-z0-9]/.test(v));
+  });
+
+  async function submitSignup() {
+    const btn = document.getElementById('su-btn');
+    const email    = document.getElementById('su-email').value.trim();
+    const username = document.getElementById('su-username').value.trim();
+    const pw       = document.getElementById('su-password').value;
+    const confirm  = document.getElementById('su-confirm').value;
+    const dob      = document.getElementById('su-birthday').value;
+
+    // Clear all inline errors first
+    ['email','username','password','confirm','birthday'].forEach(f => clearFieldErr('err-'+f));
+    document.getElementById('su-error').style.display = 'none';
+
+    let valid = true;
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      fieldErr('err-email', 'Enter a valid email address.');
+      fieldShake('su-email'); valid = false;
+    }
+    if (!username) {
+      fieldErr('err-username', 'Username is required.');
+      fieldShake('su-username'); valid = false;
+    }
+    if (pw.length < 8 || !/[A-Z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
+      fieldErr('err-password', 'Needs 8+ chars, uppercase, number, and symbol.');
+      fieldShake('su-password'); valid = false;
+    } else if (pw !== confirm) {
+      fieldErr('err-confirm', 'Passwords do not match.');
+      fieldShake('su-confirm'); valid = false;
+    }
+    if (!dob) {
+      fieldErr('err-birthday', 'Date of birth is required.');
+      fieldShake('su-birthday'); valid = false;
+    } else {
+      const age = (Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000);
+      if (age < 16) { fieldErr('err-birthday', 'You must be at least 16.'); fieldShake('su-birthday'); valid = false; }
+    }
+    if (!valid) return;
+
+    btn.disabled = true; btn.textContent = 'Creating…';
+    try {
+      const res = await fetch('/auth/register', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ email, username, password: pw, birthday: dob, marketing_opt_in: document.getElementById('su-news').checked })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || 'Something went wrong.';
+        if (msg.toLowerCase().includes('email')) { fieldErr('err-email', msg); fieldShake('su-email'); }
+        else if (msg.toLowerCase().includes('username')) { fieldErr('err-username', msg); fieldShake('su-username'); }
+        else { document.getElementById('su-error').textContent = msg; document.getElementById('su-error').style.display = ''; }
+        btn.disabled = false; btn.textContent = 'Create account →'; return;
+      }
+      bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+      if (typeof onAuthSuccess === 'function') onAuthSuccess(data);
+      else location.reload();
+    } catch(e) {
+      document.getElementById('su-error').textContent = 'Network error. Please try again.';
+      document.getElementById('su-error').style.display = '';
+      btn.disabled = false; btn.textContent = 'Create account →';
+    }
+  }
+
+  async function submitLogin() {
+    const btn = document.getElementById('li-btn');
+    const err = document.getElementById('li-error');
+    btn.disabled = true; btn.textContent = 'Logging in…'; err.style.display = 'none';
+    try {
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          username: document.getElementById('li-username').value.trim(),
+          password: document.getElementById('li-password').value,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) { err.textContent = data.error; err.style.display = ''; btn.disabled = false; btn.textContent = 'Log in →'; return; }
+      bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+      if (typeof onAuthSuccess === 'function') onAuthSuccess(data);
+      else location.reload();
+    } catch(e) { err.textContent = 'Network error.'; err.style.display = ''; btn.disabled = false; btn.textContent = 'Log in →'; }
+  }
+
+  function openAuthModal(tab) {
+    switchAuthTab(tab || 'signup');
+    new bootstrap.Modal(document.getElementById('authModal')).show();
+  }
+
+  /** Post image or video to X / Twitter */
+  async function shareToX(mediaUrl, type, promptText) {
+    if (!mediaUrl) return;
+    const site = 'https://percfectai.com/percfectstudios';
+    const xHandle = "";
+    const tag = xHandle ? '@' + xHandle : '@PercfectAI';
+    let line = 'Made with PercfectAI ✨';
+    if (promptText) {
+      const short = promptText.length > 100 ? promptText.slice(0, 97) + '…' : promptText;
+      line = '"' + short + '" — AI ' + (type === 'video' ? 'video' : 'art') + ' via PercfectAI';
+    }
+    const tweetText = line + ' ' + tag + '\n' + site;
+
+    try {
+      const proxy = '/share/fetch?url=' + encodeURIComponent(mediaUrl);
+      const resp = await fetch(proxy);
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const ext = type === 'video' ? 'mp4' : 'jpg';
+        const mime = type === 'video' ? 'video/mp4' : (blob.type || 'image/jpeg');
+        const file = new File([blob], 'percfect-' + type + '.' + ext, { type: mime });
+        const shareData = { text: line, files: [file] };
+        if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
+          await navigator.share(shareData);
+          return;
+        }
+      }
+    } catch (e) { /* fall through to X compose */ }
+
+    // Desktop fallback: X can't attach media from a link (and the media URL is
+    // temporary), so get the actual file to the user — clipboard if the browser
+    // allows it, otherwise a download — then open the composer with text only.
+    let hint = 'Attach your saved file to the post.';
+    try {
+      const resp = await fetch('/share/fetch?url=' + encodeURIComponent(mediaUrl));
+      const blob = await resp.blob();
+      let copied = false;
+      if (type !== 'video' && navigator.clipboard && window.ClipboardItem) {
+        // Clipboard images must be PNG — redraw the JPEG through a canvas.
+        const png = await new Promise((res) => {
+          const im = new Image();
+          im.onload = () => { const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); cv.toBlob(res, 'image/png'); };
+          im.onerror = () => res(null);
+          im.src = URL.createObjectURL(blob);
+        });
+        if (png) {
+          try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); copied = true; } catch (_c) {}
+        }
+      }
+      if (copied) {
+        hint = 'Your image is copied — press Ctrl/Cmd + V in the post to attach it.';
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'percfect-' + type + '.' + (type === 'video' ? 'mp4' : 'jpg');
+        document.body.appendChild(a); a.click(); a.remove();
+        hint = 'Your ' + (type === 'video' ? 'video' : 'image') + ' was downloaded — drag it into the post to attach it.';
+      }
+    } catch (_e) { /* keep default hint */ }
+
+    // Text only — no media URL, since the picture is now on the clipboard / downloaded.
+    const intent = 'https://x.com/intent/tweet?text=' + encodeURIComponent(tweetText);
+    window.open(intent, '_blank', 'noopener,noreferrer,width=580,height=520');
+    alert(hint);
+  }
+
+  // Shared cross-origin download (via same-origin /share/fetch proxy). Global so every
+  // page can use it — studio, motion, arena, character.
+  async function downloadFile(url, filename) {
+    if (!url || url === '#') return;
+    try {
+      const res = await fetch('/share/fetch?url=' + encodeURIComponent(url));
+      if (!res.ok) throw new Error('proxy failed');
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = obj; a.download = filename || 'percfect.mp4';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(obj), 8000);
+    } catch (e) { window.open(url, '_blank'); }
+  }
+</script>
+
+<!-- Shared character profile modal (roster, arena, motion) -->
+<style>
+.profile-modal { background:var(--bg-2); border:1px solid var(--border-2); border-radius:22px; overflow:hidden; }
+.profile-close { filter:invert(1); opacity:.55; position:absolute; top:1rem; right:1rem; z-index:3; }
+.profile-layout { display:grid; grid-template-columns:92px 1fr; min-height:520px; }
+.profile-side { display:flex; flex-direction:column; gap:.45rem; padding:.85rem .55rem; background:var(--bg-3); border-right:1px solid var(--border); overflow-y:auto; }
+.profile-shots { display:flex; flex-direction:column; gap:.45rem; }
+.profile-shot { width:72px; height:72px; border-radius:10px; overflow:hidden; border:2px solid transparent; cursor:pointer; flex-shrink:0; transition:border-color .15s,transform .15s; background:var(--bg-2); padding:0; position:relative; }
+.profile-shot img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+.profile-shot.active { border-color:var(--accent); box-shadow:0 0 0 1px rgba(124,92,252,.35); }
+.profile-shot:hover { transform:scale(1.03); }
+.profile-shot-spin { display:flex; align-items:center; justify-content:center; background:var(--bg-2); color:var(--accent-3); font-family:var(--font-mono); font-size:.62rem; font-weight:700; letter-spacing:.04em; }
+.profile-shot-spin .spin-lbl { pointer-events:none; }
+.profile-main { display:grid; grid-template-rows:auto 1fr; min-width:0; }
+.profile-hero { background:var(--bg-3); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:center; min-height:300px; max-height:48vh; padding:1rem; position:relative; }
+.profile-hero img { max-width:100%; max-height:44vh; width:auto; object-fit:contain; object-position:center; border-radius:12px; cursor:zoom-in; }
+.profile-hero video { width:100%; max-height:44vh; object-fit:contain; object-position:center; border-radius:12px; background:#000; }
+.profile-hero video[draggable="true"] { cursor:grab; }
+.profile-hero video[draggable="true"]:active { cursor:grabbing; }
+.profile-shot-spin[draggable="true"] { cursor:grab; }
+.profile-hero-ph { margin:0; padding:2rem; color:var(--text-muted); font-size:.85rem; text-align:center; }
+.profile-info { padding:1.15rem 1.5rem 1.5rem; overflow-y:auto; max-height:42vh; }
+.profile-name-row { display:flex; align-items:center; gap:.5rem; margin-bottom:.35rem; flex-wrap:wrap; }
+.profile-name-display { font-size:1.35rem; font-weight:800; letter-spacing:-.03em; margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.profile-name-edit-btn { width:32px; height:32px; border-radius:8px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text-muted); cursor:pointer; font-size:.85rem; flex-shrink:0; transition:all .15s; }
+.profile-name-edit-btn:hover { border-color:var(--accent); color:var(--accent-3); }
+.profile-name-input { font-size:1.1rem; font-weight:700; flex:1; min-width:140px; background:var(--bg-3); border:1px solid var(--accent); border-radius:10px; color:var(--text); padding:.4rem .6rem; }
+.profile-name-save, .profile-name-cancel { padding:.35rem .65rem; border-radius:8px; border:1px solid var(--border-2); background:var(--bg-3); font-size:.78rem; cursor:pointer; }
+.profile-name-save { border-color:var(--accent); color:var(--accent-3); font-weight:600; }
+.profile-meta { color:var(--text-muted); font-size:.82rem; margin:0 0 .85rem; }
+.profile-label { font-family:var(--font-mono); font-size:.66rem; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted); margin-bottom:.35rem; }
+.profile-desc { color:var(--text); font-size:.9rem; line-height:1.55; margin:0 0 1rem; white-space:pre-wrap; }
+.profile-desc.empty { color:var(--text-muted); font-style:italic; }
+.profile-panel { margin-bottom:.85rem; padding:.85rem .95rem; border:1px solid var(--border); border-radius:12px; background:rgba(124,92,252,.04); }
+.profile-panel .form-control { margin-bottom:.5rem; font-size:.88rem; }
+.profile-panel .rbtn { margin-top:.15rem; }
+.profile-gender-toggle { display:flex; background:var(--bg-3); border:1px solid var(--border); border-radius:10px; padding:3px; margin-bottom:.5rem; }
+.profile-gender-btn { flex:1; padding:.45rem; border:none; border-radius:8px; background:transparent; color:var(--text-muted); font-weight:600; font-size:.82rem; cursor:pointer; transition:all .15s; }
+.profile-gender-btn.active { background:var(--accent); color:#fff; }
+.profile-actions { display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.5rem; }
+.profile-actions .rbtn { flex:0 1 auto; padding:.45rem .75rem; font-size:.78rem; }
+.profile-err { display:none; font-size:.8rem; color:var(--danger); margin-top:.35rem; }
+.profile-celebrate-pill { display:inline-flex; align-items:center; gap:.35rem; color:var(--success); background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.25); border-radius:99px; padding:.35rem .9rem; font-size:.78rem; font-weight:600; margin-bottom:1rem; }
+.profile-celebrate .profile-hero { min-height:340px; }
+.profile-celebrate .profile-hero video { max-height:52vh; }
+.profile-celebrate .profile-panel { display:none !important; }
+.profile-celebrate .profile-name-display,
+.profile-celebrate .profile-name-edit-btn { display:none !important; }
+.profile-celebrate .profile-name-input { display:block !important; flex:1; min-width:0; }
+.profile-celebrate .profile-name-save,
+.profile-celebrate .profile-name-cancel { display:none !important; }
+.profile-celebrate .profile-desc { display:none !important; }
+.profile-celebrate #profile-desc-input { display:block !important; }
+.profile-celebrate .profile-actions { display:none !important; }
+.profile-celebrate #profile-celebrate-bar { display:block !important; }
+.profile-celebrate #profile-shot-panel { display:none !important; }
+.rbtn { padding:.35rem .65rem; border-radius:9px; border:1px solid var(--border-2); background:var(--bg-3); color:var(--text); font-size:.78rem; cursor:pointer; transition:all .15s; text-decoration:none; text-align:center; white-space:nowrap; display:inline-block; }
+.rbtn:hover { border-color:var(--accent); color:var(--accent-3); }
+.rbtn.locked { opacity:.55; }
+.rchar.clickable, .acard.viewable { cursor:pointer; }
+.rchar.clickable:hover, .acard.viewable:hover { border-color:rgba(124,92,252,.45); box-shadow:0 12px 40px rgba(124,92,252,.12); transform:translateY(-2px); }
+.rchar-tap, .acard-tap { position:absolute; inset:auto .55rem .55rem auto; background:rgba(0,0,0,.72); color:var(--accent-3); font-size:.62rem; font-family:var(--font-mono); padding:.2rem .5rem; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .2s; }
+.rchar.clickable:hover .rchar-tap, .acard.viewable:hover .acard-tap { opacity:1; }
+.acard-profile-btn { pointer-events:auto; cursor:pointer; border:none; }
+.acard-hint { font-size:.58rem; max-width:8.5rem; text-align:right; line-height:1.25; }
+@media(max-width:720px){
+  .profile-layout { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+  .profile-side { flex-direction:row; border-right:none; border-bottom:1px solid var(--border); overflow-x:auto; padding:.65rem; }
+  .profile-shots { flex-direction:row; }
+  .profile-shot { width:64px; height:64px; }
+  .profile-info { max-height:none; }
+}
+</style>
+
+<div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content profile-modal">
+      <div class="modal-body p-0">
+        <button type="button" class="btn-close profile-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="profile-layout">
+          <div class="profile-side">
+            <div class="profile-shots" id="profile-shots"></div>
+            <button type="button" class="profile-shot profile-shot-spin" id="profile-spin-thumb" style="display:none" onclick="CharProfile.viewSpin()" title="360° spin">
+              <span class="spin-lbl">360°</span>
+            </button>
+          </div>
+          <div class="profile-main">
+            <div class="profile-hero" id="profile-hero">
+              <p class="profile-hero-ph" id="profile-hero-ph" style="display:none">No 360° spin yet — create one below.</p>
+              <video id="profile-hero-spin" controls loop muted playsinline style="display:none"></video>
+              <img id="profile-hero-img" src="" alt="" style="display:none" onclick="openLightbox(this.src)" />
+            </div>
+            <div class="profile-info">
+              <div class="profile-name-row">
+                <h2 class="profile-name-display" id="profile-name-display" title="Current name"></h2>
+                <button type="button" class="profile-name-edit-btn" id="profile-name-edit-btn" onclick="CharProfile.toggleNameEdit()" title="Edit name">✎ Rename</button>
+                <input class="profile-name-input form-control" id="profile-name-input" maxlength="80" placeholder="Character name" style="display:none;min-width:12rem" onkeydown="if(event.key==='Enter'){event.preventDefault();CharProfile.saveName();}" />
+                <button type="button" class="profile-name-save rbtn" id="profile-name-save" style="display:none" onclick="CharProfile.saveName()">Save name</button>
+                <button type="button" class="profile-name-cancel rbtn" id="profile-name-cancel" style="display:none" onclick="CharProfile.cancelNameEdit()">Cancel</button>
+              </div>
+              <p class="profile-meta" id="profile-meta"></p>
+
+              <div class="profile-panel">
+                <div class="profile-label">Gender</div>
+                <div class="profile-gender-toggle">
+                  <button type="button" class="profile-gender-btn" id="profile-gender-male" onclick="CharProfile.setProfileGender('male')">♂ Male</button>
+                  <button type="button" class="profile-gender-btn" id="profile-gender-female" onclick="CharProfile.setProfileGender('female')">♀ Female</button>
+                  <button type="button" class="profile-gender-btn" id="profile-gender-other" onclick="CharProfile.setProfileGender('other')">Other</button>
+                </div>
+                <div class="profile-label">Outfits</div>
+                <div id="profile-versions" class="profile-versions" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem"></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .5rem;font-size:.72rem">
+                  <strong>Original</strong> = first look. New outfits stay on <strong>this same player card</strong>.
+                  Want a whole new card with its own 360°? Use “Separate player card” below (30 credits).
+                </p>
+              </div>
+
+              <div class="profile-desc-wrap">
+                <div class="profile-label">Description</div>
+                <p class="profile-desc" id="profile-desc"></p>
+                <textarea class="form-control" id="profile-desc-input" rows="3" placeholder="Describe your character…" style="display:none"></textarea>
+              </div>
+
+              <div id="profile-celebrate-bar" style="display:none">
+                <div class="profile-celebrate-pill" id="profile-celebrate-pill">✓ Complete character profile — 4 angles + 360°</div>
+                <div class="profile-gender-toggle" style="margin-bottom:.75rem">
+                  <button type="button" class="profile-gender-btn" id="profile-celebrate-gender-male" onclick="CharProfile.setProfileGender('male')">♂ Male</button>
+                  <button type="button" class="profile-gender-btn" id="profile-celebrate-gender-female" onclick="CharProfile.setProfileGender('female')">♀ Female</button>
+                  <button type="button" class="profile-gender-btn" id="profile-celebrate-gender-other" onclick="CharProfile.setProfileGender('other')">Other</button>
+                </div>
+                <button type="button" class="btn-accent w-100 py-2 mb-2" style="border-radius:10px;border:none" onclick="CharProfile.saveCelebrate()">Save profile &amp; done</button>
+                <a id="profile-celebrate-dl" class="rbtn w-100 d-block text-center" href="#" style="display:none">↓ Download pack (4 angles + 360°)</a>
+              </div>
+
+              <div class="profile-panel">
+                <div class="profile-label">New outfit <span style="font-weight:400;text-transform:none;letter-spacing:0">· same player card</span></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
+                  Same character, new outfit / look on <strong>this</strong> roster card.
+                  Switch outfits in Arena &amp; Motion. <strong>10 credits</strong>. Original stays Original.
+                </p>
+                <input type="hidden" id="profile-version-tier" value="full" />
+                <input class="form-control" id="profile-accessories-input" placeholder='e.g. red leather jacket and boots, cyberpunk armor, beach look…' />
+                <button type="button" class="rbtn" id="profile-accessories-btn" onclick="CharProfile.applyAccessories()">✨ Build outfit · 10 credits</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">
+                  Rebuilds all 4 angles for the new outfit. Same player card — not a separate character.
+                </p>
+                <hr style="border:none;border-top:1px solid var(--border);margin:.85rem 0">
+                <div class="profile-label" style="margin-bottom:.35rem">Separate player card <span style="font-weight:400;text-transform:none;letter-spacing:0">· own 360°</span></div>
+                <p class="credit-note" style="text-align:left;margin:0 0 .45rem;font-size:.72rem">
+                  Clone the <strong>active outfit</strong> into a brand-new roster character with its own 360° spin.
+                  This card keeps all outfits. <strong>30 credits</strong>.
+                </p>
+                <button type="button" class="rbtn" id="profile-split-btn" onclick="CharProfile.splitToNewCard()">🃏 Separate player card + 360° · 30 credits</button>
+                <input type="hidden" id="profile-adjust-input" value="" />
+                <button type="button" id="profile-adjust-btn" style="display:none" onclick="CharProfile.applyAccessories()"></button>
+              </div>
+
+              <div class="profile-panel" id="profile-shop-panel" style="display:none">
+                <div class="profile-label">Sell as premade <span style="font-weight:400;text-transform:none;letter-spacing:0">· admin only · up to 25 · default 30 credits</span></div>
+                <label class="credit-note" style="display:block;text-align:left;margin:0 0 .25rem;font-size:.72rem">Price (credits)</label>
+                <input class="form-control" id="profile-shop-price" type="number" min="1" max="500" value="30" placeholder="30" style="margin-bottom:.45rem" />
+                <input class="form-control" id="profile-shop-blurb" maxlength="280" placeholder="Short blurb for the shop (optional)" style="margin-bottom:.45rem" />
+                <button type="button" class="rbtn" id="profile-shop-btn" onclick="CharProfile.listInShop()">🛒 List in Character Shop · 30 credits default</button>
+                <p class="credit-note" style="text-align:left;margin:.35rem 0 0;font-size:.72rem">
+                  <strong>Only you (admin)</strong> can list. Buyers pay the price you set and get a copy on their roster.
+                  Open <a href="/studios/character-shop">Premade Characters</a> to review / unlist.
+                </p>
+              </div>
+
+              <div class="profile-panel" id="profile-shot-panel" style="display:none">
+                <div class="profile-label">Edit selected angle <span id="profile-shot-label" style="font-weight:400;text-transform:none;letter-spacing:0"></span></div>
+                <input class="form-control" id="profile-shot-fix" placeholder='e.g. "ponytail not hair down", "add sword in right hand"' />
+                <button type="button" class="rbtn" id="profile-shot-btn" onclick="CharProfile.applyShotFix()">✎ Fix this angle (1 credit)</button>
+              </div>
+
+              <div id="profile-err" class="profile-err gen-error"></div>
+              <div class="profile-actions" id="profile-actions"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script src="/static/js/character_profile.js?v=no-prop-tier-1"></script>
+<script src="/static/js/user_library_sidebar.js?v=lib-fab-2"></script>
+<script src="/static/js/paste_drop.js?v=paste-image-tag-1"></script>
+<script src="/static/js/extend_byo.js"></script>
+<script src="/static/js/video_extend.js?v=arena-extend-2"></script>
+
+
+<style>
+/* ===== PERCFECT POSTS — STREAMLINE V5 (scoped to body.theme-posts; base.html vars untouched) ===== */
+body.theme-posts{
+  --opal-cyan:#3aa0ff; --opal-violet:#5b86ff; --opal-amber:#e8b45c; --opal-mint:#9fe0ff; --gold-hi:#ffd98a;
+  --accent:var(--opal-cyan);
+  --glass:rgba(255,255,255,.04); --glass-hi:rgba(120,180,255,.10);
+  --rim:conic-gradient(from 200deg,var(--opal-mint),var(--opal-cyan),var(--opal-amber),var(--opal-cyan),var(--opal-mint));
+}
+body.theme-posts::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 70% 50% at 18% -8%, rgba(58,160,255,.26), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 88% 108%, rgba(91,134,255,.2), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 100% 0%, rgba(255,210,122,.08), transparent 50%);}
+.pp-wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:1rem 1rem 3rem;}
+.pp-wrap :focus-visible{outline:2px solid var(--opal-mint);outline-offset:2px;border-radius:6px;}
+@media (prefers-reduced-motion:reduce){.pp-wrap *{transition:none!important;animation:none!important;}}
+.glass{position:relative;background:linear-gradient(150deg,var(--glass-hi),var(--glass) 60%);
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border:1px solid rgba(255,255,255,.08);border-radius:var(--radius-lg,22px);
+  box-shadow:0 10px 40px rgba(4,6,14,.55), inset 0 1px 0 rgba(255,255,255,.10);}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);opacity:.34;
+  pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;}
+
+.pp-title-row{display:flex;flex-direction:column;align-items:center;gap:.3rem;margin:.4rem 0 1.1rem;text-align:center;}
+.pp-logo-mark{width:46px;height:58px;object-fit:contain;filter:drop-shadow(0 0 12px rgba(58,160,255,.55));}
+.pp-title{font-weight:900;letter-spacing:-.04em;font-size:clamp(1.5rem,3.6vw,2.3rem);margin:0;
+  background:linear-gradient(100deg,var(--opal-mint),var(--opal-cyan) 55%,var(--opal-amber));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.pp-title-sub{color:var(--text-muted);font-size:.8rem;margin:0;}
+
+.pp-main{display:grid;grid-template-columns:190px 1fr 330px;gap:1rem;align-items:start;}
+@media (max-width:980px){.pp-main{grid-template-columns:1fr;}}
+.pp-col{min-width:0;}
+.pp-tools{padding:.8rem;display:flex;flex-direction:column;gap:.5rem;position:sticky;top:1rem;}
+.pp-tool{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.6rem .7rem;border-radius:12px;
+  border:1px solid rgba(255,255,255,.1);background:var(--glass);color:var(--text);font-size:.82rem;font-weight:700;text-align:left;cursor:pointer;}
+.pp-tool:hover{border-color:var(--opal-cyan);background:rgba(58,160,255,.08);}
+.pp-tool .ic{font-size:1rem;width:1.3rem;text-align:center;}
+.pp-tool-label{font-family:var(--font-mono);font-size:.62rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);margin:.4rem 0 .1rem .2rem;}
+
+.pp-center{padding:.85rem;display:flex;flex-direction:column;gap:.75rem;min-height:72vh;}
+.pp-center-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;}
+.pp-label{font-family:var(--font-mono);font-size:.64rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);}
+.pp-filter{display:flex;gap:.3rem;flex-wrap:wrap;}
+.pp-filter button{min-height:32px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--text-muted);border-radius:99px;padding:.3rem .7rem;font-size:.7rem;font-weight:700;cursor:pointer;}
+.pp-filter button.on{background:rgba(58,160,255,.16);color:var(--text);border-color:rgba(58,160,255,.4);}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:.6rem;}
+.pp-grid-empty{grid-column:1/-1;color:var(--text-muted);font-size:.85rem;text-align:center;padding:2rem 0;}
+.pp-thumb{position:relative;aspect-ratio:4/5;border-radius:14px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:.16s;padding:0;background:var(--bg-2);}
+.pp-thumb:hover{border-color:rgba(255,255,255,.25);}
+.pp-thumb.picked{border-color:var(--opal-cyan);box-shadow:0 0 0 3px rgba(58,160,255,.22);}
+.pp-thumb .fill{width:100%;height:100%;object-fit:cover;display:block;}
+.pp-thumb .dot{position:absolute;top:.35rem;right:.35rem;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5);}
+.dot.posted{background:var(--opal-mint);} .dot.scheduled{background:var(--opal-amber);} .dot.failed{background:#fb7185;}
+.pp-thumb .pick-n{position:absolute;top:.3rem;left:.3rem;min-width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:.66rem;font-weight:800;color:#07060c;background:var(--opal-cyan);}
+.ph-tile{width:100%;height:100%;display:grid;place-items:center;font-family:var(--font-mono);font-size:.6rem;color:rgba(255,255,255,.5);letter-spacing:.05em;
+  background:radial-gradient(120% 90% at 20% 10%, rgba(58,160,255,.22), transparent 60%),radial-gradient(120% 90% at 85% 95%, rgba(91,134,255,.22), transparent 60%),linear-gradient(135deg,#141020,#0d0a16);}
+.pp-carousel-note{font-size:.76rem;color:var(--opal-cyan);font-weight:700;margin:0;}
+.pp-big{display:none;flex-direction:column;gap:.7rem;flex:1;}
+.pp-big.show{display:flex;}
+.pp-grid.hide{display:none;}
+.pp-big-stage{position:relative;flex:1;min-height:52vh;border-radius:var(--radius-lg,22px);overflow:hidden;
+  background:linear-gradient(150deg,var(--glass-hi),var(--glass));border:1px solid rgba(255,255,255,.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 0 50px rgba(58,160,255,.1);display:grid;place-items:center;transition:aspect-ratio .25s;}
+.pp-big-stage::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:var(--rim);opacity:.4;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;}
+.pp-big-stage .fill{width:100%;height:100%;object-fit:cover;}
+.pp-safe{position:absolute;inset:8%;border:1px dashed rgba(255,255,255,.2);border-radius:10px;pointer-events:none;}
+.pp-big-bar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;}
+.pp-back{min-height:36px;border:1px solid rgba(255,255,255,.14);background:var(--glass);color:var(--text);border-radius:99px;padding:.35rem .8rem;font-size:.76rem;font-weight:700;cursor:pointer;}
+.pp-back:hover{border-color:var(--opal-cyan);}
+.pp-crops{display:flex;gap:.4rem;margin-left:auto;}
+.pp-crops button{min-height:36px;border:1px solid rgba(255,255,255,.12);background:var(--glass);color:var(--text-muted);border-radius:99px;padding:.3rem .7rem;font-size:.7rem;font-weight:700;font-family:var(--font-mono);cursor:pointer;}
+.pp-crops button.on{color:#07060c;background:linear-gradient(120deg,var(--opal-cyan),var(--opal-violet));border-color:transparent;}
+
+.pp-compose{padding:1rem;display:flex;flex-direction:column;gap:.7rem;position:sticky;top:1rem;}
+.pp-field{display:flex;flex-direction:column;gap:.3rem;}
+.pp-field-head{display:flex;align-items:center;justify-content:space-between;}
+.pp-ai-tag{font-family:var(--font-mono);font-size:.62rem;color:var(--opal-cyan);border:1px solid rgba(58,160,255,.4);border-radius:99px;padding:.1rem .5rem;min-height:24px;display:inline-flex;align-items:center;cursor:pointer;}
+.pp-cap-wrap{position:relative;}
+.pp-caption{width:100%;min-height:90px;resize:vertical;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(7,6,12,.4);color:var(--text);font-family:inherit;font-size:.9rem;line-height:1.4;padding:.7rem .7rem 2.4rem;}
+.pp-caption:focus{outline:none;border-color:var(--opal-cyan);box-shadow:0 0 0 3px rgba(58,160,255,.15);}
+.pp-tags{min-height:52px;}
+.pp-wand{position:absolute;right:.5rem;bottom:.5rem;min-width:40px;min-height:34px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:linear-gradient(120deg,rgba(58,160,255,.28),rgba(91,134,255,.28));color:var(--text);font-size:.9rem;font-weight:700;cursor:pointer;}
+.pp-wand:hover{border-color:var(--opal-violet);}
+.pp-free{margin:0;font-size:.7rem;color:var(--text-muted);}
+.pp-nets{display:flex;flex-wrap:wrap;gap:.4rem;}
+.pp-net{min-height:38px;border:1px solid rgba(255,255,255,.12);background:var(--glass);color:var(--text-muted);border-radius:99px;padding:.4rem .75rem;font-size:.76rem;font-weight:700;display:flex;align-items:center;gap:.35rem;transition:.14s;cursor:pointer;}
+.pp-net .ab{font-family:var(--font-mono);font-size:.62rem;opacity:.75;}
+.pp-net.on{color:var(--text);border-color:var(--opal-cyan);background:linear-gradient(120deg,rgba(58,160,255,.18),rgba(91,134,255,.18));box-shadow:0 0 0 2px rgba(58,160,255,.1);}
+.pp-net-more{align-self:flex-start;background:none;border:none;color:var(--opal-cyan);font-size:.74rem;font-weight:700;padding:.3rem 0;min-height:32px;cursor:pointer;}
+.pp-actions{display:flex;gap:.5rem;margin-top:.3rem;}
+.pp-sched{min-height:44px;border:1px solid rgba(255,255,255,.14);background:var(--glass);color:var(--text);border-radius:99px;padding:.5rem .95rem;font-size:.8rem;font-weight:700;cursor:pointer;}
+.pp-post{min-height:44px;border:none;border-radius:99px;padding:.55rem 1.3rem;font-size:.82rem;font-weight:800;color:#1a1206;background:linear-gradient(120deg,var(--opal-amber),var(--gold-hi));box-shadow:0 6px 22px rgba(232,180,92,.38),0 0 26px rgba(58,160,255,.22);transition:.18s;flex:1;cursor:pointer;}
+.pp-post:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 30px rgba(232,180,92,.5),0 0 34px rgba(58,160,255,.3);}
+.pp-post:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.3);box-shadow:none;}
+.pp-sched-row{display:none;gap:.4rem;margin-top:.1rem;}
+.pp-sched-row.show{display:flex;}
+.pp-sched-row input{flex:1;min-height:40px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(7,6,12,.4);color:var(--text);padding:.4rem .5rem;font-family:inherit;font-size:.78rem;}
+.pp-netcount{margin:0;font-size:.68rem;color:var(--text-muted);font-family:var(--font-mono);}
+
+.pp-wandpop{position:fixed;z-index:1200;min-width:200px;padding:.4rem;border-radius:12px;display:flex;flex-direction:column;gap:.25rem;}
+.pp-wandpop .wp-head{font-family:var(--font-mono);font-size:.6rem;color:var(--text-muted);padding:.2rem .4rem .1rem;}
+.pp-wandpop button{min-height:40px;text-align:left;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--text);border-radius:9px;padding:.45rem .55rem;font-size:.78rem;font-weight:600;cursor:pointer;}
+.pp-wandpop button:hover{border-color:var(--opal-cyan);background:rgba(58,160,255,.1);}
+
+.pp-scrim{position:fixed;inset:0;background:rgba(4,4,10,.6);backdrop-filter:blur(3px);z-index:1100;}
+.pp-sheet{position:fixed;top:0;height:100%;width:min(390px,93vw);z-index:1101;padding:1.2rem;overflow-y:auto;transition:transform .25s ease;}
+.pp-sheet.right{right:0;border-radius:22px 0 0 22px;transform:translateX(100%);}
+.pp-sheet.right.open{transform:translateX(0);}
+.pp-sheet.left{left:0;border-radius:0 22px 22px 0;transform:translateX(-100%);}
+.pp-sheet.left.open{transform:translateX(0);}
+.pp-sheet h3{margin:.2rem 0 1rem;font-size:1.05rem;}
+.pp-sheet .close{position:absolute;top:1rem;right:1rem;min-width:40px;min-height:40px;background:none;border:none;color:var(--text-muted);font-size:1.4rem;cursor:pointer;}
+.pp-group{margin-bottom:1.1rem;}
+.pp-group .pp-label{margin-bottom:.5rem;display:block;}
+.pp-group a{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:.6rem .7rem;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);color:var(--text);font-size:.82rem;font-weight:600;margin-bottom:.4rem;text-decoration:none;}
+.pp-group a:hover{border-color:rgba(58,160,255,.4);background:rgba(58,160,255,.08);}
+.pp-badge{font-family:var(--font-mono);font-size:.56rem;color:var(--opal-amber);margin-left:auto;border:1px solid rgba(255,210,122,.4);border-radius:6px;padding:.05rem .3rem;}
+.ai-row{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.5rem .55rem;border-radius:12px;margin-bottom:.45rem;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
+.ai-row.active{border-color:var(--opal-cyan);box-shadow:0 0 0 2px rgba(58,160,255,.12);}
+.ai-row .ai-name{display:flex;align-items:center;gap:.4rem;font-weight:700;font-size:.82rem;min-width:5.2rem;}
+.ai-row input.ai-key{flex:1;min-width:130px;min-height:38px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(7,6,12,.45);color:var(--text);padding:.4rem .5rem;font-size:.74rem;font-family:var(--font-mono);}
+.ai-row .ai-connect{min-height:38px;border:1px solid rgba(58,160,255,.5);background:rgba(58,160,255,.14);color:var(--text);border-radius:9px;padding:.4rem .7rem;font-size:.73rem;font-weight:700;cursor:pointer;}
+.ai-row .ai-use{display:flex;align-items:center;gap:.3rem;font-size:.66rem;color:var(--text-muted);width:100%;}
+.ai-row .ai-use input{flex:0;min-width:0;min-height:0;accent-color:var(--opal-cyan);}
+.ai-row .ai-plat{font-size:.63rem;color:var(--opal-amber);width:100%;}
+.ai-row .ai-ok{font-size:.66rem;font-weight:800;color:var(--opal-mint);width:100%;}
+
+.pp-review{position:fixed;inset:0;z-index:1200;display:none;place-items:center;padding:1rem;overflow:auto;background:rgba(4,4,10,.62);backdrop-filter:blur(3px);}
+.pp-review.open{display:grid;}
+.pp-review-box{position:relative;width:min(660px,96vw);max-height:90vh;overflow:auto;padding:1.2rem;}
+.pp-review-box h3{margin:.1rem 0 .3rem;}
+.pp-review-sub{color:var(--text-muted);font-size:.76rem;margin:0 0 1rem;line-height:1.45;}
+.rv-card{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);border-radius:14px;padding:.8rem;margin-bottom:.7rem;}
+.rv-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;}
+.rv-name{font-weight:800;font-size:.9rem;}
+.rv-badge{font-family:var(--font-mono);font-size:.6rem;padding:.14rem .45rem;border-radius:6px;border:1px solid;white-space:nowrap;}
+.rv-badge.api{color:#8ef0c0;border-color:rgba(142,240,192,.5);background:rgba(142,240,192,.08);}
+.rv-badge.review{color:var(--opal-cyan);border-color:rgba(58,160,255,.5);background:rgba(58,160,255,.08);}
+.rv-badge.browser{color:var(--opal-amber);border-color:rgba(232,180,92,.5);background:rgba(232,180,92,.08);}
+.rv-fields{display:flex;flex-direction:column;gap:.4rem;}
+.rv-fields label{font-size:.63rem;color:var(--text-muted);font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.06em;}
+.rv-fields input,.rv-fields textarea,.rv-fields select{width:100%;min-height:38px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(7,6,12,.45);color:var(--text);padding:.4rem .5rem;font-size:.78rem;font-family:inherit;}
+.rv-type{border-color:rgba(58,160,255,.4)!important;}
+.rv-foot{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.55rem;}
+.rv-note{font-size:.64rem;color:var(--text-muted);line-height:1.35;}
+.rv-go{min-height:40px;border:none;border-radius:9px;padding:.42rem .85rem;font-size:.74rem;font-weight:700;color:#1a1206;background:linear-gradient(120deg,var(--opal-amber),var(--gold-hi));white-space:nowrap;cursor:pointer;}
+.pp-review-allrow{display:flex;align-items:center;gap:.6rem;margin-top:.4rem;}
+[hidden]{display:none!important;}
+</style>
+<script src="/static/js/percfect_posts.js?v=streamline-v5-1"></script>
+
+
+
+
+
+<script src="/static/js/percfect_playlist.js?v=playlist-mutex-2" defer></script>
+</body>
+</html>
