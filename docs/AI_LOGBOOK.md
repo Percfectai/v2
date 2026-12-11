@@ -13,6 +13,15 @@
 
 ---
 
+## 2026-12-11 — Percfect Posts page restored to live design
+
+- `templates/percfect_posts.html` was a stub ("STUB: Restore from Posts handoff"). Replaced it with the markup of the live page at percfectstudios.onrender.com/percfectposts. The served page's scripts (`percfect_posts.js`, `percfect_playlist.js`, profile/library/extend scripts) were already byte-identical to the live copies, so no JS changed.
+- Template is now standalone (does not extend `base.html`), matching the live page. Asset paths are unchanged.
+- Not verified in a browser yet; behavior of the nav and AI keys panel should be checked against the live site.
+- `percfect_posts_bp.py`: `/percfectposts` now renders `percfect_posts.html` instead of the Media Center SPA (`serve_spa()`). The SPA stays at `/percfectposts/classic`. Until this change, merging the template alone would not change what percfectai.com serves.
+
+---
+
 ## 2026-12-09 (late) — P-Video 2 Pro restored
 
 - Owner: the model went missing after tonight's reverts. Re-applied #62 (undo of revert e031f99). Nothing else changed.
