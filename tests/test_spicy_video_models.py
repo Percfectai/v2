@@ -49,7 +49,7 @@ def test_catalog_shape_and_updates_with_settings():
     c = vm.catalog(1, 5, "480p")
     assert [t["label"] for t in c["tiers"]] == ["Tier 1", "Tier 2", "Tier 3"]
     lora = next(m for t in c["tiers"] for m in t["models"] if m["id"] == "t3_lora")
-    assert lora["name"] == "LTX 2.3 Spicy LoRA" and lora["credits"] == 57 and lora["usd_text"] == "$0.1425" and lora["default"] and lora["enabled"]
+    assert lora["name"] == "LTX 2.3 Spicy LoRA" and lora["credits"] == 57 and "usd_text" not in lora and lora["default"] and lora["enabled"]
     assert next(m for t in vm.catalog(1, 10, "720p")["tiers"] for m in t["models"] if m["id"] == "t3_lora")["credits"] == 190
     assert vm.catalog(0)["multi_photo"] is False and all(m["enabled"] for t in vm.catalog(0)["tiers"] for m in t["models"])
     multi = vm.catalog(2)

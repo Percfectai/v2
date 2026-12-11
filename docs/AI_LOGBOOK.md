@@ -28,6 +28,12 @@
 
 ---
 
+## 2026-12-09 (late) — Customers no longer see our dollar cost
+
+- Owner: model buttons showed provider cost ("$0.02 · 8 credits"). /api/price photo_models and video_models no longer send `usd`/`usd_text`; buttons show credits only. Tests updated to require no dollars in that data.
+
+---
+
 ## Generation providers — read this before touching any photo or video code
 
 These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.

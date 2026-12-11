@@ -104,7 +104,7 @@
           (m.enabled ? '' : ' disabled') + ' title="' + (m.name + (m.hint ? ' · ' + m.hint : '')).replace(/"/g, '&quot;') + '"' +
           '>' +
           '<span class="pf-pm-name">' + (m.short || m.name) + '</span>' +
-          '<span class="pf-pm-price">' + m.usd_text + ' · ' + creditsText(m.credits) + '</span>' +
+          '<span class="pf-pm-price">' + creditsText(m.credits) + '</span>' +
           (m.enabled ? '' : '<span class="pf-pm-hint">' + m.hint + '</span>') +
           '</button>';
       });
