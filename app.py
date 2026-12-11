@@ -131,7 +131,17 @@ def _apply_motion_cors(response):
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Accept"
             response.headers["Vary"] = "Origin"
+    # pornvault.si "Create account" uses this same sign-up (same users table).
+    if origin in _PORNVAULT_ORIGINS and request.path in _PORNVAULT_SIGNUP_PATHS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Vary"] = "Origin"
     return response
+
+
+_PORNVAULT_ORIGINS = frozenset({"https://pornvault.si", "https://www.pornvault.si"})
+_PORNVAULT_SIGNUP_PATHS = frozenset({"/auth/register", "/auth/verify-code", "/auth/resend-code"})
 
 
 # Vendor (xAI, PoYo…) out of money / billing errors are for the owner only. Customers see a
