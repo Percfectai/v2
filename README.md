@@ -4,9 +4,9 @@ The live PercfectAI site: a Flask app where users sign up, buy or redeem credits
 
 > ## ⚠️ Read first
 >
-> - **`main` auto-deploys to production.** Every push to `main` ships to https://percfectai.com within minutes. Work on a branch and open a pull request.
-> - **This repo is public.** Never commit a key, token, password or `.env` file. Live keys live only in Render → service `percfectai-v2` → Environment.
-> - **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), read the latest entries in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file). **Log every change in the logbook.**
+- **`main` auto-deploys to production.** Every push to `main` ships to https://percfectai.com within minutes. Work on a branch and open a pull request.
+- **This repo is public.** Never commit a key, token, password or `.env` file. Live keys live only in Render → service `percfectai-v2` → Environment.
+- **AI agents: start at [AGENTS.md](AGENTS.md)** (rules, tests, deploy), read the latest entries in [docs/AI_LOGBOOK.md](docs/AI_LOGBOOK.md), then [docs/NAVIGATION.md](docs/NAVIGATION.md) (where every feature lives) and [docs/ROUTES.md](docs/ROUTES.md) (every URL → file). **Log every change in the logbook.**
 
 ## Where everything lives
 
@@ -116,7 +116,7 @@ Names only. Values are set in Render → `percfectai-v2` → Environment (a save
 | Vault | `VAULT_SHARED_SECRET`, `MEGA_EMAIL`, `MEGA_PASSWORD` |
 | 3-D / media | `PERCFECT_3D_PROVIDER`, `TRIPO_API_KEY`, `REPLICATE_API_TOKEN`, `FAL_KEY` |
 | Agents / search | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_MAPS_API_KEY`, `SERPAPI_KEY` |
-| Job queue | `STUDIO_QUEUE_BACKEND`, `STUDIO_INLINE_WORKERS`, `STUDIO_MAX_CONCURRENT_JOBS` (defaults set in the Dockerfile) |
+| Job queue | `STUDIO_QUEUE_BACKEND`, `STUDIO_INLINE_WORKERS`, `STUDIO_MAX_CONCURRENT_JOBS` |
 
 ## Deploy
 
@@ -160,6 +160,38 @@ Short version below; the full map (routes, templates, JS, tables, env vars per f
 | GitHub and Actions | `.grok/skills/` and `.claude/skills/` |
 
 `Percfectai/percfectai-site` is a GitHub Pages copy of `static/layouts/percfect-site/`. The live site is this repo on Render; change the hub here.
+
+---
+
+## Spicy Video & Photo Model System (Dec 2026)
+
+**Source of truth:** `studio_jobs_spicy.py` → `VIDEO_MODELS` and `VIDEO_TIER_MODELS`. The same table the server charges with. `spicy_video_models.py` only adds display names and tier order for the buttons; the page reads `video_models` from `/api/price`.
+
+| File | Role |
+|---|---|
+| `studio_jobs_spicy.py` | Model ids, prices, lengths, resolutions, routing by reference count |
+| `spicy_video_models.py` | Button catalog for the Videos page (Tier 1/2/3) |
+| `spicy_photo_models.py` | Photo model tiers + pricing |
+| `spicy_generate_route.py` | Validates model/duration/refs, charges credits |
+| `spicy_media.py` | Submits to SpicyAPI with callback URL |
+| `spicy_callback.py` | Webhook: charges or refunds |
+| `spicy_keys.py` | Round-robin key pool |
+| `price_route.py` | Serves live catalogs + quotes to both sites |
+| `credit_wallet.py` | `usd_to_credits`: cost rounded up to cent, **4 credits per cent** |
+| `video_chains.py` | Writes spicy gens to `private_library_items` |
+
+**Pricing rule (owner, 2026-12-06):** provider cost → round up to nearest cent → × 4. 1 credit = 1 cent. The generate button must show **dollars** (the 4× price) before the click, not raw credit counts.
+
+**Tests (no network, no Supabase):** `python tests/test_spicy_video_models.py`
+
+### Known bugs — full list in pornvaultsi-site/AUDIT_RULES.md
+
+1. Tier pricing inverted (`VIDEO_TIER_MODELS`: Tier 1 high = 76 credits < Tier 1 low = 115).
+2. Seedance 2.2 listed at 800 credits — does not match the 4× formula.
+3. No prompt isolation between character sessions (shared prompt box carries over).
+4. No starting credits on signup; Vault has no top-up button.
+5. All spicy generators must route through pornvault.si only — zero through percfectai.com.
+6. Shared Supabase auth tables mean one login across both sites; schema changes must not break percfectai.com.
 
 ## License
 
