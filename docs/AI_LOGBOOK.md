@@ -28,6 +28,14 @@
 
 ---
 
+## 2026-12-09 (late) — Video length is a slider
+
+- Owner: length was preset chips (6/10/15/20/30). Now a slider from 3s to the selected model's max (Spicy: per-model `min_seconds`/`max_seconds` from /api/price, up to 30 — no SpicyAPI model goes past 30; Regular: 3–15).
+- `credit_wallet.snap_video_duration` clamps 3–15 instead of snapping to 6/10/15. Spicy server already clamped to the model's range.
+- Not browser-tested in the cloud session (page needs a logged-in user).
+
+---
+
 ## Generation providers — read this before touching any photo or video code
 
 These are owner facts (Nick, 2026-12-06 and again 2026-12-08). Every agent must know them.

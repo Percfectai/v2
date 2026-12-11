@@ -178,9 +178,7 @@ def snap_video_duration(seconds, default: int = 6) -> int:
         s = int(seconds)
     except (TypeError, ValueError):
         return 6 if default not in VIDEO_DURATION_OPTIONS else int(default)
-    if s in VIDEO_DURATION_OPTIONS:
-        return s
-    return min(VIDEO_DURATION_OPTIONS, key=lambda x: abs(x - s))
+    return max(3, min(REGULAR_VIDEO_MAX_SECONDS, s))
 
 
 def snap_extend_duration(seconds, default: int = 6) -> int:
