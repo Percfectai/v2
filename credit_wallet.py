@@ -261,28 +261,36 @@ def custom_package(usd: int) -> Optional[Dict[str, Any]]:
     }
 
 SUBSCRIPTION_PLANS: Dict[str, Dict[str, Any]] = {
+    "starter": {
+        "name": "Starter",
+        "price": 2500,
+        "credits_per_month": 3000,
+        "topup_bonus_pct": 10,
+        "tagline": "Get started",
+        "price_id": None,
+    },
     "creator": {
         "name": "Creator",
-        "price": 1900,
-        "credits_per_month": 3000,
+        "price": 5000,
+        "credits_per_month": 6000,
         "topup_bonus_pct": 15,
         "tagline": "Steady creator flow",
+        "featured": True,
         "price_id": None,
     },
     "pro": {
         "name": "Pro",
-        "price": 3900,
-        "credits_per_month": 7500,
-        "topup_bonus_pct": 25,
+        "price": 7500,
+        "credits_per_month": 9000,
+        "topup_bonus_pct": 20,
         "tagline": "Daily production",
-        "featured": True,
         "price_id": None,
     },
     "studio": {
         "name": "Studio",
-        "price": 7900,
-        "credits_per_month": 20000,
-        "topup_bonus_pct": 35,
+        "price": 10000,
+        "credits_per_month": 12000,
+        "topup_bonus_pct": 25,
         "tagline": "Team-scale output",
         "price_id": None,
     },
@@ -417,7 +425,7 @@ def _grant_credits(user_id, amount: int) -> None:
     add_credits(current_app.supabase, user_id, int(amount))
 
 
-# ── Race-safe wallet moves ──────────────────────────────────────────────────────────────────────
+# ── Race-safe wallet moves ─────────────────────────────────────────────────────────────────────────────────────────────
 # Reading a balance and writing back "balance - cost" lets two jobs that start together both pass the
 # check and both write the same new balance, so the second video is free. These helpers write only if the
 # balance is still what we just read (a compare-and-set on the row), and read again if it moved.
